@@ -1,2 +1,156 @@
 # Add dog-sitting work here using the BacklogItem schema in src/tools/backlog/types.ts.
 # Run npm run backlog:render after editing this file.
+- id: 'booking-handoff-windows'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'booking-and-contact'
+  title: 'Generate one-hour drop-off and pickup windows for boarding and daycare'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Collect the scheduled drop-off and pickup times. For each approved booking, add a Google Calendar window from 30 minutes before to 30 minutes after each scheduled time, in Omaha time, for either service. Link both windows to the booking so a retry does not duplicate them, a schedule change moves them, and cancellation removes them. The windows do not consume extra dog capacity. Verify both service types and a window that crosses midnight.'
+- id: 'booking-owner-alerts'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'booking-and-contact'
+  title: 'Let the owner configure email and text alerts before bookings'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Add admin settings to enable email, text, both, or neither and specify the lead time before the scheduled booking start. Apply the preferences to approved bookings, prevent duplicate reminders on retries, and reschedule or cancel reminders when the booking changes. Verify with isolated email and SMS delivery.'
+- id: 'admin-customer-reviews'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'reviews-and-stats'
+  title: 'Let the owner add or remove individual customer reviews in admin'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Start with the current published reviews. Let the signed-in owner add an attributed customer review and remove an individual review from the public site. Preserve existing attributions and source links. Verify that a saved addition or removal persists on reload, changes only the intended review, and cannot be performed while signed out.'
+- id: 'admin-page-section-order'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'site-pages'
+  title: 'Let the owner reorder public homepage sections by dragging and dropping in admin'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Show the current order in admin with drag-and-drop and keyboard controls. After the owner saves, use the new order on the single-page site and in the top navigation for the sections it links to. Keep existing section anchors and bookmarked links working. Verify persistence, keyboard reordering, and signed-out write rejection.'
+- id: 'admin-page-typography'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'site-pages'
+  title: 'Let the owner set font family, size, and color for each public text block'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Identify public text blocks individually in admin. Provide independent font family, font size, and text color controls with a preview and reset to the current defaults. Apply saved settings on the public page and retain readable mobile layouts and keyboard focus. Verify that changing one block does not alter the others.'
+- id: 'admin-site-icons'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'site-pages'
+  title: 'Let the owner replace the site icon and browser favicon independently'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Add separate upload, preview, and reset controls for the visible site icon and browser favicon. Keep the current Nextdoor logo as the default. Validate supported image files, and ensure saving one icon leaves the other selection intact. Verify the header and favicon metadata on a fresh page load.'
+- id: 'admin-site-background'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'site-pages'
+  title: 'Let the owner change the site background color'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Add a page background color control to admin with a live preview and reset to the current default. Save it independently of text colors. Verify the public page uses the saved background at desktop and mobile widths and that the setting persists after reload.'
+- id: 'admin-button-photo-corners'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'site-pages'
+  title: 'Let the owner set button and photo corner radii independently'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Add one admin control for public buttons and a separate control for public photos. Preview and save each value independently. Allow square corners and a reset to the current default. Verify saved values on desktop and mobile and confirm that changing one control has no effect on the other.'
+- id: 'rover-review-excerpts'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'reviews-and-stats'
+  title: 'Choose stronger Rover reviews and quote them directly'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Select reviews with specific examples of care, repeat stays, or communication. Replace the public summaries with brief exact excerpts from verified Rover reviews, preserving reviewer attribution and the source link. Verify each excerpt word for word and keep the quote readable at mobile widths.'
+- id: 'admin-service-rates'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'booking-and-contact'
+  title: 'Let the owner update daycare and overnight boarding rates in admin'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Allow the owner to set daycare and overnight boarding prices independently and keep the option to ask for a quote. Show saved amounts consistently across all public price displays, with the service and billing unit clear. Verify that saved rates persist, invalid amounts are rejected, and signed-out visitors cannot change them.'
+- id: 'homepage-smooth-scroll'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'site-pages'
+  title: 'Scroll smoothly when a homepage button jumps to another section'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Apply smooth scrolling to in-page buttons and verify that the destination heading remains visible. Respect reduced-motion preferences with an immediate jump. Keep hash links, destination focus, and the next keyboard tab stop working.'
+- id: 'nextdoor-logo-transparency'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'site-pages'
+  title: 'Remove the white backdrop from the Nextdoor logo'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Start from the same Nextdoor logo currently in use. Remove the white backdrop to create transparent edges while preserving the logo artwork. Verify the resulting mark on light and dark backgrounds and at the displayed header size.'
+- id: 'homepage-booking-layout'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'site-pages'
+  title: 'Move service and price details into the opening section, with the calendar directly below'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Place the daycare and boarding service descriptions and pricing within the opening Boarding and Daycare section. Put the availability and booking calendar immediately after it. Preserve all other sections in their current relative order, with their current content and styling. Keep top navigation and existing service, rate, and availability anchors working. Verify the layout on desktop and mobile.'
+- id: 'calendar-select-and-email-request'
+  state: 'unscoped'
+  kind: 'feature'
+  area: 'booking-and-contact'
+  title: 'Let visitors select an available date and service and email the owner a booking request'
+  owns: []
+  verify: null
+  blocked_by: []
+  instrument: ''
+  from: 'Owner request, December 15, 2026'
+  note: 'Make available dates selectable in the public calendar and carry the selected date and daycare or boarding service into the request form. Before sending, collect the dog name, weight, whether the dog is crate-trained, duration of stay, drop-off time, pickup time, and a reply email address. Use the selected start date and duration to determine the end date so visitors enter the stay length only once. Recheck availability on submission, save the request for owner approval, and send the owner an email with these details. Verify keyboard selection, shared and separate capacity, zero and unknown dates, and duplicate submission through an isolated email provider.'

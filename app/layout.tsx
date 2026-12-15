@@ -1,48 +1,35 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Newsreader } from "next/font/google";
+import { SiteFooter, SiteHeader } from "@/components/site-chrome";
+import { siteName, siteUrl } from "@/lib/site";
 import "./globals.css";
 
-
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const sans = Geist({ variable: "--font-site-sans", subsets: ["latin"] });
+const serif = Newsreader({ variable: "--font-site-serif", subsets: ["latin"], weight: ["400", "500", "600"] });
+const description = "In-home dog boarding and daycare with Alex and Sarah in Elkhorn, Nebraska.";
 
 export const metadata: Metadata = {
-  title: {
-    default: "Trusted Dog Sitting in Omaha",
-    template: "%s | Omaha Dog Sitting",
-  },
-  description:
-    "Reliable in-home dog sitting with daily updates. Serving Omaha and nearby areas.",
+  metadataBase: new URL(siteUrl),
+  title: { default: "Omaha Dog Den | Dog Boarding & Daycare in Elkhorn", template: "%s | Omaha Dog Den" },
+  description,
   openGraph: {
-    title: "Trusted Dog Sitting in Omaha",
-    description:
-      "Professional, in-home dog sitting with daily photo updates.",
-    url: "https://yourdomain.com",
-    siteName: "Omaha Dog Sitting",
-    locale: "en_US",
     type: "website",
+    locale: "en_US",
+    siteName,
+    title: siteName,
+    description,
+    images: [{ url: "/dogs/george-and-milo.webp", alt: "George and Milo on the deck at Omaha Dog Den" }],
   },
+  icons: { icon: "/den-icon.png" },
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+      <body className={`${sans.variable} ${serif.variable}`}>
+        <SiteHeader />
         {children}
+        <SiteFooter />
       </body>
     </html>
   );

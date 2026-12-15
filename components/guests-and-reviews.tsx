@@ -2,16 +2,28 @@ import Image from "next/image";
 import { roverUrl } from "@/lib/site";
 
 const photos = [
-  { file: "guests-hounds.webp", alt: "Two hounds sitting side by side indoors" },
-  { file: "guest-black-dog.webp", alt: "A small black dog relaxing on a blanket" },
-  { file: "guest-blue-sweater.webp", alt: "A small tan dog in a blue sweater resting on a rug" },
-  { file: "guest-tricolor-dog.webp", alt: "A black, brown, and white dog lounging indoors" },
+  { file: "guest-on-deck.webp", alt: "A small black-and-gray dog looking up from the deck" },
+  { file: "guest-portrait.webp", alt: "A small tan-and-white dog looking up from the sunny floor" },
+  { file: "guests-resting.webp", alt: "Two dogs resting together on a soft pink blanket" },
+  { file: "guest-by-window.webp", alt: "A curly-coated dog resting in the daylight beside a window" },
 ];
 
 const reviews = [
-  { author: "Hannah B.", service: "Daycare", quote: "Alex and Sarah are so great and very flexible!!" },
-  { author: "Chris J.", service: "Boarding", quote: "my dog gets so excited when he gets there" },
-  { author: "Dina S.", service: "Boarding", quote: "They sent texts and pictures" },
+  {
+    author: "Chris J.",
+    service: "Repeat Boarding Client",
+    summary: "Chris has booked several stays with Alex and Sarah. The dog’s excitement at drop-off gives Chris confidence in the care.",
+  },
+  {
+    author: "민정 정.",
+    service: "Boarding Client",
+    summary: "Summer settled in comfortably and played with the other dogs. Photo updates helped his family see how he was doing during the stay.",
+  },
+  {
+    author: "Dina S.",
+    service: "Boarding Client",
+    summary: "Alex and Sarah sent Dina texts and photos during the stay. Her dog made friends, and she recommended them to other dog owners.",
+  },
 ];
 
 export function GuestsAndReviews() {
@@ -19,8 +31,8 @@ export function GuestsAndReviews() {
     <section className="guest-band" aria-labelledby="guest-title">
       <div className="site-wrap guest-inner">
         <header className="guest-header">
-          <h2 id="guest-title">Our guests</h2>
-          <a className="text-link" href={roverUrl}>More photos on Rover</a>
+          <h2 id="guest-title">Our Guests</h2>
+          <a className="text-link" href={roverUrl}>More Photos on Rover</a>
         </header>
         <ul className="guest-photos" aria-label="Guest dog photos">
           {photos.map((photo) => (
@@ -37,15 +49,18 @@ export function GuestsAndReviews() {
 
         <section className="reviews-section" aria-labelledby="review-title">
           <header className="guest-header">
-            <h2 id="review-title">Customer reviews</h2>
-            <a className="text-link" href={roverUrl}>Read reviews on Rover</a>
+            <div>
+              <h2 id="review-title">Customer Reviews</h2>
+              <p className="review-source">Summaries of customer reviews on Rover.</p>
+            </div>
+            <a className="text-link" href={roverUrl}>Read Reviews on Rover</a>
           </header>
           <div className="review-grid">
             {reviews.map((review) => (
-              <figure className="review-card" key={review.author}>
-                <blockquote><p>“{review.quote}”</p></blockquote>
-                <figcaption><strong>{review.author}</strong><span>{review.service}</span></figcaption>
-              </figure>
+              <article className="review-card" key={review.author}>
+                <p>{review.summary}</p>
+                <footer><strong>{review.author}</strong><span>{review.service}</span></footer>
+              </article>
             ))}
           </div>
         </section>

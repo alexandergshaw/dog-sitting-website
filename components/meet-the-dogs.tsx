@@ -5,13 +5,13 @@ const dogs = [
     name: "George",
     breed: "Basset Hound",
     photo: "/dogs/george.webp",
-    alt: "George, a brown-and-white Basset Hound, sitting on a couch",
+    alt: "George, a brown-and-white Basset Hound, lying in the grass",
   },
   {
     name: "Milo",
     breed: "Maltese",
     photo: "/dogs/milo.webp",
-    alt: "Milo, a small white Maltese, with his front paws on a sofa",
+    alt: "Milo, a small white Maltese, standing on a cream cushion",
   },
 ];
 

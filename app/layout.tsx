@@ -18,9 +18,9 @@ export const metadata: Metadata = {
     siteName,
     title: siteName,
     description,
-    images: [{ url: "/dogs/george-and-milo.webp", alt: "George and Milo on the deck at Omaha Dog Den" }],
+    images: [{ url: "/dogs/george-on-deck.webp", alt: "George on the deck at Omaha Dog Den" }],
   },
-  icons: { icon: "/den-icon.png" },
+  icons: { icon: { url: "/omaha-dog-den-logo.jpeg", type: "image/jpeg" } },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

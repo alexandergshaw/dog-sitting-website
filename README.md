@@ -24,6 +24,18 @@ See [the development loop](docs/DEV_LOOP.md) for repository checks, independent
 review, and delivery evidence. After installing dependencies, run
 `npm run loop -- demo <new-directory>` to try the workflow offline.
 
+## Availability Calendar
+
+Set the server-only `DOG_DEN_SLOT_FEED_URL` to the HTTPS endpoint for an
+authoritative feed of aggregate openings. The feed returns a `validUntil`
+timestamp and an `openSlots` object keyed by Elkhorn calendar date. Each entry
+is the number of remaining openings for that date. An explicit zero shows a
+full day, and an omitted date invites the visitor to ask by email.
+
+The site publishes the counts and keeps the feed URL on the server. An expired
+or unavailable feed falls back to email inquiries. Configure the feed from
+the booking system that knows your real capacity and includes direct bookings.
+
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More

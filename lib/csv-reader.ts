@@ -19,16 +19,24 @@ export interface Stats {
   happy_families: number;
 }
 
+type ReviewCsvRow = {
+  dog_name: string;
+  owner_name: string;
+  rating: string;
+  comment?: string;
+  date: string;
+};
+
 export async function getReviews(): Promise<Review[]> {
   const csvPath = path.join(process.cwd(), 'data', 'reviews.csv');
   const fileContent = fs.readFileSync(csvPath, 'utf-8');
   
   return new Promise((resolve, reject) => {
-    Papa.parse(fileContent, {
+    Papa.parse<ReviewCsvRow>(fileContent, {
       header: true,
       skipEmptyLines: true,
       complete: (results) => {
-        const reviews = results.data.map((row: any) => ({
+        const reviews = results.data.map((row) => ({
           dog_name: row.dog_name,
           owner_name: row.owner_name,
           rating: parseInt(row.rating),
@@ -37,7 +45,7 @@ export async function getReviews(): Promise<Review[]> {
         }));
         resolve(reviews);
       },
-      error: (error: any) => reject(error),
+      error: reject,
     });
   });
 }

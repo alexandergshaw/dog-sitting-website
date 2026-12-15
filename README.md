@@ -24,17 +24,29 @@ See [the development loop](docs/DEV_LOOP.md) for repository checks, independent
 review, and delivery evidence. After installing dependencies, run
 `npm run loop -- demo <new-directory>` to try the workflow offline.
 
-## Availability Calendar
+## Website Admin
 
-Set the server-only `DOG_DEN_SLOT_FEED_URL` to the HTTPS endpoint for an
-authoritative feed of aggregate openings. The feed returns a `validUntil`
-timestamp and an `openSlots` object keyed by Elkhorn calendar date. Each entry
-is the number of remaining openings for that date. An explicit zero shows a
-full day, and an omitted date invites the visitor to ask by email.
+Connect a private Vercel Blob store to the project. Use its injected
+`BLOB_STORE_ID` and Vercel OIDC token, or use `BLOB_READ_WRITE_TOKEN` for a private
+development store. Keep the production store and owner access key out of preview
+environments. Set the server-only production variable `DOG_DEN_ADMIN_ACCESS_KEY`
+to a 32-byte base64url key generated with:
 
-The site publishes the counts and keeps the feed URL on the server. An expired
-or unavailable feed falls back to email inquiries. Configure the feed from
-the booking system that knows your real capacity and includes direct bookings.
+```sh
+node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+```
+
+Redeploy and sign in at `/admin` with that key. To revoke existing sessions,
+replace the key and redeploy.
+
+- **Availability** lets you set totals and booked counts for a date or date
+  range. Use a shared limit or separate daycare and boarding limits. The public
+  calendar shows remaining slots for the current and next two Omaha months.
+  Unknown dates prompt an email inquiry, and zero means the service is full.
+- **Photos** accepts JPEG, PNG and WebP. After uploading, choose the hero,
+  George and Milo photos and which images appear in the guest gallery. Save
+  those selections to update the public page. Uploaded images are resized and
+  saved without their original metadata.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 

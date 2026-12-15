@@ -1,0 +1,48 @@
+import type Image from "next/image";
+
+export const photoPlacements = ["hero", "george", "milo"] as const;
+export type PhotoPlacement = typeof photoPlacements[number];
+export type Photo = { id: string; src: string; alt: string; caption?: string; uploaded?: true };
+export type PhotoLibrary = {
+  uploaded: Photo[];
+  selected: Record<PhotoPlacement, string> & { gallery: string[] };
+};
+
+export const defaultPhotos: Photo[] = [
+  { id: "george-on-deck", src: "/dogs/george-on-deck.webp", alt: "George, our Basset Hound, resting in a wicker chair on the deck", caption: "George on the deck at our home in Elkhorn." },
+  { id: "george", src: "/dogs/george.webp", alt: "George, a brown-and-white Basset Hound, lying in the grass" },
+  { id: "milo", src: "/dogs/milo.webp", alt: "Milo, a small white Maltese, standing on a cream cushion" },
+  { id: "guest-on-deck", src: "/dogs/guest-on-deck.webp", alt: "A small black-and-gray dog looking up from the deck" },
+  { id: "guest-portrait", src: "/dogs/guest-portrait.webp", alt: "A small tan-and-white dog looking up from the sunny floor" },
+  { id: "guests-resting", src: "/dogs/guests-resting.webp", alt: "Two dogs resting together on a soft pink blanket" },
+  { id: "guest-by-window", src: "/dogs/guest-by-window.webp", alt: "A curly-coated dog resting in the daylight beside a window" },
+];
+
+export const defaultLibrary: PhotoLibrary = {
+  uploaded: [],
+  selected: {
+    hero: "george-on-deck",
+    george: "george",
+    milo: "milo",
+    gallery: ["guest-on-deck", "guest-portrait", "guests-resting", "guest-by-window"],
+  },
+};
+
+export function publicPhotos({ uploaded, selected }: PhotoLibrary) {
+  const photos = new Map([...defaultPhotos, ...uploaded].map((photo) => [photo.id, photo]));
+  return {
+    hero: photos.get(selected.hero),
+    george: photos.get(selected.george),
+    milo: photos.get(selected.milo),
+    gallery: selected.gallery.flatMap((id) => {
+      const photo = photos.get(id);
+      return photo ? [photo] : [];
+    }),
+  };
+}
+
+export function photoIsPublic(id: string, selected: PhotoLibrary["selected"]) {
+  return photoPlacements.some((placement) => selected[placement] === id) || selected.gallery.includes(id);
+}
+
+export type SitePhotoProps = Pick<React.ComponentProps<typeof Image>, "sizes" | "preload" | "fill" | "width" | "height"> & { photo: Photo };

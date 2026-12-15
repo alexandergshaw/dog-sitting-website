@@ -1,0 +1,169 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { SitePhoto } from "@/components/site-photo";
+import { adminConfigured, adminSignedIn } from "@/lib/admin-auth";
+import { storageConfigured } from "@/lib/admin-store";
+import { datesInRange, omahaToday } from "@/lib/availability";
+import { readCalendar, readPhotoLibrary } from "@/lib/site-content";
+import { defaultPhotos, photoIsPublic, photoPlacements } from "@/lib/site-photos";
+import { deletePhoto, saveCalendar, savePhotos, signIn, signOut } from "./actions";
+import { CalendarFields } from "./calendar-fields";
+import { PhotoUpload } from "./photo-upload";
+
+export const metadata: Metadata = {
+  title: "Admin",
+  robots: { index: false, follow: false },
+};
+export const dynamic = "force-dynamic";
+
+const notices: Record<string, string> = {
+  "invalid-key": "That access key didn’t match. Copy it from your Vercel project settings.",
+  signin: "Sign in to make changes.",
+  storage: "The private store couldn’t be reached. Please try again.",
+  "invalid-date": "Choose a date starting today, no more than two years ahead. A range can cover up to 366 days.",
+  "invalid-count": "Enter whole numbers from 0 to 100 for total and booked slots.",
+  conflict: "Someone saved a change after this page opened. Review the latest values and try again.",
+  "invalid-photo": "Choose photos from the current library.",
+  "invalid-upload": "Choose a still JPEG, PNG, or WebP and add a description.",
+  "photo-limit": "The library holds up to 50 uploads. Remove a hidden upload to make room.",
+  uploaded: "Photo uploaded. Choose where to display it below, then save your selections.",
+  saved: "Changes saved.",
+  removed: "Photo removed from the library.",
+};
+
+const placementLabels = { hero: "Homepage Hero", george: "George", milo: "Milo" } as const;
+
+async function CalendarAdmin({ date }: { date: string }) {
+  const today = omahaToday();
+  const selected = datesInRange(date, date, today).length ? date : today;
+  const result = await readCalendar().catch(() => null);
+  if (!result) return <p role="status">{notices.storage}</p>;
+  const plan = result.data[selected];
+  const upcoming = Object.entries(result.data).filter(([day]) => day >= today).sort(([a], [b]) => a.localeCompare(b));
+  return (
+    <>
+      <form action="/admin" className="admin-form admin-date-picker">
+        <input type="hidden" name="section" value="calendar" />
+        <label>Date to Edit<input name="date" type="date" min={today} defaultValue={selected} required /></label>
+        <button className="button" type="submit">Load Date</button>
+      </form>
+      <form action={saveCalendar} className="admin-form">
+        <input type="hidden" name="revision" value={result.revision} />
+        <input type="hidden" name="date" value={selected} />
+        <h2>Availability for <time dateTime={selected}>{selected}</time></h2>
+        <p>{plan ? "Slot counts are saved for this date." : "No slot counts are set for this date."}</p>
+        <CalendarFields key={selected + result.revision} plan={plan} />
+        <label>Apply Through (Optional)<input type="date" name="end" min={selected} /></label>
+        <p className="admin-help">A date range replaces the slot counts for every day in the range. Leave it blank to change one day.</p>
+        <div className="actions">
+          <button className="button" type="submit" name="intent" value="save">Save Availability</button>
+          {plan && <button className="admin-secondary" type="submit" name="intent" value="clear" formNoValidate>Clear Availability</button>}
+        </div>
+      </form>
+      {upcoming.length > 0 && (
+        <details className="admin-dates">
+          <summary>Dates With Saved Counts ({upcoming.length})</summary>
+          <ul>
+            {upcoming.map(([day]) => (
+              <li key={day}><Link href={"/admin?section=calendar&date=" + day}><time dateTime={day}>{day}</time></Link></li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+
+async function PhotosAdmin() {
+  const result = await readPhotoLibrary().catch(() => null);
+  if (!result) return <p role="status">{notices.storage}</p>;
+  const { selected, uploaded } = result.data;
+  const photos = [...defaultPhotos, ...uploaded];
+  const hiddenUploads = uploaded.filter(({ id }) => !photoIsPublic(id, selected));
+  return (
+    <>
+      <section className="admin-panel" aria-labelledby="upload-title">
+        <h2 id="upload-title">Upload a Photo</h2>
+        <p>Choose a JPEG, PNG, or WebP photo, then select where it should appear.</p>
+        <PhotoUpload revision={result.revision} />
+      </section>
+      <form action={savePhotos} className="admin-form">
+        <input type="hidden" name="revision" value={result.revision} />
+        <h2>Photo Placement</h2>
+        {photoPlacements.map((placement) => (
+          <label key={placement}>{placementLabels[placement]}
+            <select name={placement} defaultValue={selected[placement]}>
+              <option value="">Hide Photo</option>
+              {photos.map((photo) => <option key={photo.id} value={photo.id}>{photo.alt}</option>)}
+            </select>
+          </label>
+        ))}
+        <fieldset>
+          <legend>Guest Gallery</legend>
+          <ul className="admin-photo-grid">
+            {photos.map((photo) => (
+              <li key={photo.id}>
+                <div className="admin-thumbnail"><SitePhoto photo={photo} fill sizes="180px" /></div>
+                <label className="admin-photo-choice">
+                  <input type="checkbox" name="gallery" value={photo.id} defaultChecked={selected.gallery.includes(photo.id)} />
+                  <span>{photo.alt}</span>
+                </label>
+                <small>{photoIsPublic(photo.id, selected) ? "Visible on the site" : "Hidden"}</small>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+        <button className="button" type="submit">Save Photo Selections</button>
+      </form>
+      {hiddenUploads.length > 0 && (
+        <form action={deletePhoto} className="admin-form">
+          <input type="hidden" name="revision" value={result.revision} />
+          <label>Remove a Hidden Upload
+            <select name="id" defaultValue="" required>
+              <option value="" disabled>Choose a Photo</option>
+              {hiddenUploads.map((photo) => <option key={photo.id} value={photo.id}>{photo.alt}</option>)}
+            </select>
+          </label>
+          <button type="submit" className="admin-secondary">Remove From Library</button>
+        </form>
+      )}
+    </>
+  );
+}
+
+export default async function AdminPage({ searchParams }: {
+  searchParams: Promise<{ section?: string; date?: string; status?: string }>;
+}) {
+  const query = await searchParams;
+  const active = query.section === "photos" ? "photos" : "calendar";
+  const notice = typeof query.status === "string" && Object.hasOwn(notices, query.status) ? notices[query.status] : "";
+  const signedIn = await adminSignedIn();
+  return (
+    <main id="main" tabIndex={-1} className="site-wrap admin-layout">
+      <div className="admin-heading">
+        <h1>Omaha Dog Den Admin</h1>
+        {signedIn && <form action={signOut}><button className="admin-secondary" type="submit">Sign Out</button></form>}
+      </div>
+      {notice && <p role="status" className="admin-status">{notice}</p>}
+      {!signedIn ? (
+        adminConfigured() ? (
+          <form action={signIn} className="admin-form">
+            <label>Admin Access Key
+              <input type="password" name="accessKey" autoComplete="current-password" maxLength={43} required />
+            </label>
+            <button className="button" type="submit">Sign In</button>
+          </form>
+        ) : <p>Admin sign-in is currently unavailable.</p>
+      ) : !storageConfigured() ? <p>{notices.storage}</p> : (
+        <>
+          <nav aria-label="Admin Sections" className="admin-tabs">
+            <Link href="/admin?section=calendar" aria-current={active === "calendar" ? "page" : undefined}>Availability</Link>
+            <Link href="/admin?section=photos" aria-current={active === "photos" ? "page" : undefined}>Photos</Link>
+          </nav>
+          {active === "calendar" ?
+            <CalendarAdmin date={typeof query.date === "string" ? query.date : omahaToday()} /> : <PhotosAdmin />}
+        </>
+      )}
+    </main>
+  );
+}

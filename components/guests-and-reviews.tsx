@@ -1,12 +1,6 @@
-import Image from "next/image";
+import { SitePhoto } from "@/components/site-photo";
 import { roverUrl } from "@/lib/site";
-
-const photos = [
-  { file: "guest-on-deck.webp", alt: "A small black-and-gray dog looking up from the deck" },
-  { file: "guest-portrait.webp", alt: "A small tan-and-white dog looking up from the sunny floor" },
-  { file: "guests-resting.webp", alt: "Two dogs resting together on a soft pink blanket" },
-  { file: "guest-by-window.webp", alt: "A curly-coated dog resting in the daylight beside a window" },
-];
+import type { Photo } from "@/lib/site-photos";
 
 const reviews = [
   {
@@ -26,7 +20,7 @@ const reviews = [
   },
 ];
 
-export function GuestsAndReviews() {
+export function GuestsAndReviews({ photos }: { photos: Photo[] }) {
   return (
     <section className="guest-band" aria-labelledby="guest-title">
       <div className="site-wrap guest-inner">
@@ -34,18 +28,17 @@ export function GuestsAndReviews() {
           <h2 id="guest-title">Our Guests</h2>
           <a className="text-link" href={roverUrl}>More Photos on Rover</a>
         </header>
-        <ul className="guest-photos" aria-label="Guest dog photos">
+        {photos.length > 0 && <ul className="guest-photos" aria-label="Guest Dog Photos">
           {photos.map((photo) => (
-            <li key={photo.file}>
-              <Image
-                src={`/dogs/${photo.file}`}
-                alt={photo.alt}
+            <li key={photo.id}>
+              <SitePhoto
+                photo={photo}
                 fill
                 sizes="(max-width: 680px) 45vw, (max-width: 1250px) 23vw, 275px"
               />
             </li>
           ))}
-        </ul>
+        </ul>}
 
         <section className="reviews-section" aria-labelledby="review-title">
           <header className="guest-header">

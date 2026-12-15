@@ -1,39 +1,55 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { DailySlots } from "@/lib/availability";
 
 const monthLabel = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
 const dateLabel = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" });
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function AvailabilityCalendar({ today, slots, validUntil }: { today: string; slots: Record<string, number>; validUntil: number | null }) {
+export function AvailabilityCalendar({ today, slots, publishedAt }: {
+  today: string;
+  slots: Record<string, DailySlots>;
+  publishedAt: number;
+}) {
+  const router = useRouter();
   const [year, month] = today.split("-").map(Number);
   const [offset, setOffset] = useState(0);
-  const [expired, setExpired] = useState(false);
+  const [service, setService] = useState<"boarding" | "daycare">("boarding");
+  const [expiredSnapshot, setExpiredSnapshot] = useState<number>();
+  const expired = expiredSnapshot === publishedAt;
   useEffect(() => {
-    if (validUntil === null) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const checkExpiry = () => {
-      const remaining = validUntil - Date.now();
-      if (remaining <= 0) {
-        setExpired(true);
-      } else {
-        timer = setTimeout(checkExpiry, Math.min(remaining, 2_147_483_647));
-      }
+    // Use the time since receipt so a mis-set visitor clock cannot prolong old counts.
+    const expire = () => setExpiredSnapshot(publishedAt);
+    const refresh = () => {
+      if (document.visibilityState === "visible") router.refresh();
     };
-    timer = setTimeout(checkExpiry, 0);
-    return () => clearTimeout(timer);
-  }, [validUntil]);
+    const refreshTimer = setInterval(refresh, 120_000);
+    const expiryTimer = setTimeout(expire, 180_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(refreshTimer);
+      clearTimeout(expiryTimer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [publishedAt, router]);
   const first = new Date(Date.UTC(year, month - 1 + offset, 1));
   const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
   const cells = Array.from({ length: first.getUTCDay() + days }, (_, index) => {
     const day = index - first.getUTCDay() + 1;
     return day > 0 ? new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), day)) : null;
   });
-  const connected = !expired && Object.keys(slots).length > 0;
+  const hasCounts = !expired && Object.keys(slots).length > 0;
 
   return (
     <div className="availability-calendar">
+      <label className="calendar-service">Service
+        <select value={service} onChange={(event) => setService(event.target.value === "daycare" ? "daycare" : "boarding")}>
+          <option value="boarding">Overnight Boarding</option>
+          <option value="daycare">Daycare</option>
+        </select>
+      </label>
       <div className="calendar-heading">
         <button type="button" onClick={() => setOffset(offset - 1)} disabled={offset === 0} aria-label="Previous Month">‹</button>
         <h3 aria-live="polite">{monthLabel.format(first)}</h3>
@@ -45,18 +61,21 @@ export function AvailabilityCalendar({ today, slots, validUntil }: { today: stri
           if (!date) return <span aria-hidden="true" key={`blank-${index}`} />;
           const key = date.toISOString().slice(0, 10);
           const past = key < today;
-          const count = past || !connected ? undefined : slots[key];
-          const label = past ? "past date" : count === undefined ? "ask for availability" : `${count} ${count === 1 ? "slot" : "slots"} available`;
+          const entry = past || expired ? undefined : slots[key];
+          const shared = entry && "shared" in entry;
+          const count = entry ? ("shared" in entry ? entry.shared : entry[service]) : undefined;
+          const label = past ? "past date" : count === undefined ? "ask for availability" :
+            `${count} ${count === 1 ? "slot" : "slots"} available${shared ? " across both services" : ""}`;
           return (
             <div className={past ? "calendar-day calendar-past" : "calendar-day"} key={key}>
               <span className="sr-only">{dateLabel.format(date)}, {label}</span>
               <time dateTime={key} aria-hidden="true">{date.getUTCDate()}</time>
-              <small aria-hidden="true">{past ? "" : count ?? "—"}</small>
+              <small aria-hidden="true">{past ? "" : count ?? "—"}{shared && <sup>*</sup>}</small>
             </div>
           );
         })}
       </div>
-      <p className="calendar-note">{connected ? "Numbers show open slots. A dash means availability needs confirmation." : "Email us to confirm openings for your dates."}</p>
+      <p className="calendar-note">{hasCounts ? "Numbers show open slots. Asterisks mark slots shared by both services. A dash means availability needs confirmation." : "Email us to confirm openings for your dates."}</p>
     </div>
   );
 }

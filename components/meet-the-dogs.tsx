@@ -1,31 +1,33 @@
-import Image from "next/image";
+import { SitePhoto } from "@/components/site-photo";
+import type { Photo } from "@/lib/site-photos";
 
 const dogs = [
   {
     name: "George",
     breed: "Basset Hound",
-    photo: "/dogs/george.webp",
-    alt: "George, a brown-and-white Basset Hound, lying in the grass",
+    id: "george",
   },
   {
     name: "Milo",
     breed: "Maltese",
-    photo: "/dogs/milo.webp",
-    alt: "Milo, a small white Maltese, standing on a cream cushion",
+    id: "milo",
   },
-];
+] as const;
 
-export function MeetTheDogs() {
+export function MeetTheDogs(photos: { george?: Photo; milo?: Photo }) {
   return (
     <div className="dog-grid">
-      {dogs.map((dog) => (
-        <figure className="dog-card" key={dog.name}>
-          <div className="dog-photo">
-            <Image src={dog.photo} alt={dog.alt} fill sizes="(max-width: 580px) 44vw, 280px" />
-          </div>
-          <figcaption><strong>{dog.name}</strong><span>{dog.breed}</span></figcaption>
-        </figure>
-      ))}
+      {dogs.map((dog) => {
+        const photo = photos[dog.id];
+        return (
+          <figure className="dog-card" key={dog.name}>
+            {photo && <div className="dog-photo">
+              <SitePhoto photo={photo} fill sizes="(max-width: 580px) 44vw, 280px" />
+            </div>}
+            <figcaption><strong>{dog.name}</strong><span>{dog.breed}</span></figcaption>
+          </figure>
+        );
+      })}
     </div>
   );
 }

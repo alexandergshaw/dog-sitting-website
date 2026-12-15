@@ -1,31 +1,22 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { AvailabilityCalendar } from "@/components/availability-calendar";
 import { CareOptions } from "@/components/care-options";
 import { ContactForm } from "@/components/contact-form";
 import { GuestsAndReviews } from "@/components/guests-and-reviews";
 import { MeetTheDogs } from "@/components/meet-the-dogs";
-import { getAvailability } from "@/lib/availability";
+import { SitePhoto } from "@/components/site-photo";
+import { getSiteContent } from "@/lib/site-content";
 import { boardingRate, contactEmail, roverUrl } from "@/lib/site";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 export const dynamic = "force-dynamic";
 
-const centralDate = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/Chicago",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
 export default async function HomePage() {
-  const dateParts = Object.fromEntries(centralDate.formatToParts(new Date()).map(({ type, value }) => [type, value]));
-  const today = [dateParts.year, dateParts.month, dateParts.day].join("-");
-  const availability = await getAvailability(today);
+  const { today, slots, photos, publishedAt } = await getSiteContent();
 
   return (
     <main id="main" tabIndex={-1}>
-      <section className="site-wrap hero" aria-labelledby="home-title">
+      <section className={photos.hero ? "site-wrap hero" : "site-wrap hero hero-without-photo"} aria-labelledby="home-title">
         <div className="hero-copy">
           <p className="eyebrow">Elkhorn, Nebraska</p>
           <h1 id="home-title">Small-Dog Boarding and Daycare</h1>
@@ -35,18 +26,17 @@ export default async function HomePage() {
             <a className="text-link" href="#rates">View Rates</a>
           </div>
         </div>
-        <figure className="hero-photo">
+        {photos.hero && <figure className="hero-photo">
           <div className="hero-photo-frame">
-            <Image
-            src="/dogs/george-on-deck.webp"
-            alt="George, our Basset Hound, resting in a wicker chair on the deck"
+            <SitePhoto
+              photo={photos.hero}
               fill
               preload
               sizes="(max-width: 760px) 92vw, (max-width: 1250px) 48vw, 610px"
             />
           </div>
-          <figcaption>George on the deck at our home in Elkhorn.</figcaption>
-        </figure>
+          {photos.hero.caption && <figcaption>{photos.hero.caption}</figcaption>}
+        </figure>}
       </section>
 
       <dl className="site-wrap home-facts">
@@ -83,7 +73,7 @@ export default async function HomePage() {
           <p>Check openings by date and contact us before making travel plans.</p>
           <a className="text-link" href="#contact">Ask About Your Dates</a>
         </div>
-        <AvailabilityCalendar key={availability.validUntil} today={today} {...availability} />
+        <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} />
       </section>
 
       <section id="about" tabIndex={-1} className="host-band" aria-labelledby="meet-title">
@@ -92,11 +82,11 @@ export default async function HomePage() {
             <h2 id="meet-title">Meet Alex and Sarah</h2>
             <p>We’re a husband-and-wife team who care for dogs in our Elkhorn home. Alex works remotely, so we can plan breaks and meals around your dog’s routine. At a meet-and-greet, you can see where your dog will stay and introduce them to George and Milo.</p>
           </div>
-          <MeetTheDogs />
+          <MeetTheDogs george={photos.george} milo={photos.milo} />
         </div>
       </section>
 
-      <GuestsAndReviews />
+      <GuestsAndReviews photos={photos.gallery} />
 
       <section id="contact" tabIndex={-1} className="contact-band" aria-labelledby="contact-title">
         <div className="site-wrap contact-layout content-section">

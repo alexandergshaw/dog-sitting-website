@@ -1,0 +1,136 @@
+"use server";
+
+import { revalidatePath, updateTag } from "next/cache";
+import { redirect } from "next/navigation";
+import { adminSignedIn } from "@/lib/admin-auth";
+import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
+import { omahaToday, publicSlots } from "@/lib/availability";
+import {
+  beginCalendarEdit, claimApproval, declineRequest, finishApproval, finishCalendarEdit,
+  hasCapacity, readBookingRequests, stillApproving, stillCalendarEditing,
+} from "@/lib/booking-requests";
+import {
+  googleBookingState, googleBookings, googleBookingsTag, googleServiceEmail,
+  googleSettingsPath, readGoogleSettings, writeGoogleBooking,
+} from "@/lib/google-calendar";
+import { readCalendar } from "@/lib/site-content";
+
+function value(form: FormData, name: string) {
+  const input = form.get(name);
+  return typeof input === "string" ? input.trim() : "";
+}
+
+function result(section: "bookings" | "google", status: string): never {
+  redirect("/admin?" + new URLSearchParams({ section, status }));
+}
+
+async function verifyOwner() {
+  if (!await adminSignedIn()) redirect("/admin?status=signin");
+  if (!storageConfigured()) redirect("/admin?status=storage");
+}
+
+export async function saveGoogleCalendar(form: FormData) {
+  await verifyOwner();
+  const bookingCalendarId = value(form, "bookingCalendarId");
+  const roverCalendarId = value(form, "roverCalendarId");
+  const boardingText = value(form, "boardingText");
+  const daycareText = value(form, "daycareText");
+  const confirmedText = value(form, "confirmedText");
+  const oneDogPerBooking = form.get("oneDogPerBooking") === "on";
+  const validId = (id: string) => /^[-+a-zA-Z0-9_.%#@]{3,255}$/.test(id) && id.includes("@");
+  if (!googleServiceEmail() || !validId(bookingCalendarId) ||
+      (roverCalendarId && !validId(roverCalendarId)) ||
+      [boardingText, daycareText, confirmedText].some((entry) => entry.length > 80)) result("google", "invalid-google");
+
+  let status = "google-error";
+  let edit: string | null = null;
+  try {
+    edit = await beginCalendarEdit();
+    const settings = { bookingCalendarId, roverCalendarId, boardingText, daycareText, confirmedText, oneDogPerBooking };
+    const current = await readGoogleSettings();
+    const today = omahaToday();
+    if (!edit) {
+      status = "calendar-busy";
+    } else if (current.revision !== value(form, "revision")) {
+      status = "conflict";
+    } else if (current.data.bookingCalendarId && current.data.bookingCalendarId !== bookingCalendarId &&
+        (await readBookingRequests()).data.requests.some((request) => request.status === "approved" && request.last >= today)) {
+      status = "calendar-has-bookings";
+    } else {
+      await googleBookings(settings, today);
+      status = await stillCalendarEditing(edit)
+        ? (await writeAdminDocument(googleSettingsPath, settings, current.revision) ? "google-saved" : "conflict")
+        : "calendar-busy";
+    }
+  } catch {
+    // Keep the last verified settings if Google cannot read the selected calendars.
+  } finally {
+    if (edit) await finishCalendarEdit(edit).catch(() => undefined);
+  }
+  if (status === "google-saved") {
+    updateTag(googleBookingsTag);
+    revalidatePath("/");
+  }
+  result("google", status);
+}
+
+export async function decideBooking(form: FormData) {
+  await verifyOwner();
+  const id = value(form, "id");
+  if (!/^[a-f0-9-]{36}$/.test(id)) result("bookings", "missing");
+  const intent = value(form, "intent");
+  if (intent !== "decline" && intent !== "approve" && intent !== "cancel") result("bookings", "missing");
+
+  let status = "booking-error";
+  try {
+    if (intent === "decline") {
+      status = await declineRequest(id);
+    } else {
+      status = await approveBooking(id, intent === "cancel");
+    }
+  } catch {
+    // An ambiguous Google write stays reserved for a safe retry with the same event ID.
+  }
+  if (status === "approved" || status === "calendar-cancelled") {
+    updateTag(googleBookingsTag);
+    revalidatePath("/");
+  }
+  result("bookings", status);
+}
+
+async function approveBooking(id: string, cancel: boolean) {
+  const { data: initialSettings } = await readGoogleSettings();
+  if (!initialSettings.bookingCalendarId || !googleServiceEmail()) return "connect-google";
+  const claim = await claimApproval(id, initialSettings.bookingCalendarId);
+  if (claim.status !== "claimed") return claim.status === "already-approved" ? "approved" : claim.status;
+  const { data: settings } = await readGoogleSettings();
+  if (claim.calendarId !== settings.bookingCalendarId) {
+    await finishApproval(claim.attempt, "pending");
+    return "calendar-busy";
+  }
+  const existing = await googleBookingState(claim.calendarId, claim.booking).catch(() => null);
+  if (existing === null) return "calendar-access";
+  if (existing === "different") return "calendar-changed";
+  if (cancel && existing === "matching") return "calendar-event-remains";
+  if (existing === "cancelled" || (existing === "missing" && cancel)) {
+    return await finishApproval(claim.attempt, "declined") ? "calendar-cancelled" : "booking-error";
+  }
+  if (existing === "missing") {
+    const today = omahaToday();
+    try {
+      const [{ data: plans }, { byDate }] = await Promise.all([readCalendar(), googleBookings(settings, today)]);
+      if (!hasCapacity(claim.booking, today, publicSlots(plans, today, byDate))) {
+        await finishApproval(claim.attempt, "pending");
+        return "no-capacity";
+      }
+    } catch {
+      // A successful lookup established there is no event yet, so this approval can be retried.
+      await finishApproval(claim.attempt, "pending");
+      return "google-error";
+    }
+    if (!await stillApproving(claim.attempt)) return "booking-error";
+    await writeGoogleBooking(claim.calendarId, claim.booking);
+  }
+  if (!await finishApproval(claim.attempt, "approved")) return "booking-error";
+  return "approved";
+}

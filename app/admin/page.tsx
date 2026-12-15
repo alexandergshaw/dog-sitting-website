@@ -9,6 +9,7 @@ import { defaultPhotos, photoIsPublic, photoPlacements } from "@/lib/site-photos
 import { deletePhoto, saveCalendar, savePhotos, signIn, signOut } from "./actions";
 import { CalendarFields } from "./calendar-fields";
 import { PhotoUpload } from "./photo-upload";
+import { BookingsAdmin, GoogleCalendarAdmin } from "./booking-panels";
 
 export const metadata: Metadata = {
   title: "Admin",
@@ -29,6 +30,22 @@ const notices: Record<string, string> = {
   uploaded: "Photo uploaded. Choose where to display it below, then save your selections.",
   saved: "Changes saved.",
   removed: "Photo removed from the library.",
+  "invalid-google": "Enter valid Google Calendar IDs and short matching text.",
+  "google-error": "Google Calendar could not be verified. Check the calendar IDs and sharing permissions.",
+  "google-saved": "The Google calendars were verified and saved.",
+  approved: "Booking approved and recorded in Google Calendar.",
+  declined: "Booking request declined.",
+  missing: "That booking request is no longer pending.",
+  "connect-google": "Connect the website booking calendar before approving requests.",
+  "no-capacity": "There are no longer enough verified slots for these dates.",
+  approving: "An approval is already in progress. Retry the highlighted request after a minute.",
+  "booking-error": "The booking outcome could not be verified. Retry the same request after a minute.",
+  "calendar-busy": "A calendar change or booking approval is in progress. Try again shortly.",
+  "calendar-has-bookings": "Keep using the current website calendar while it has upcoming approved bookings.",
+  "calendar-cancelled": "No active Google Calendar event remains. The request was declined.",
+  "calendar-changed": "The Google Calendar event changed during approval. Restore its original dates or cancel it in Google Calendar, then retry here.",
+  "calendar-event-remains": "The booking still has an active Google Calendar event. Cancel it there first, or retry approval to confirm it here.",
+  "calendar-access": "The event couldn’t be verified. Check write access to the website booking calendar, then retry this request.",
 };
 
 const placementLabels = { hero: "Homepage Hero", george: "George", milo: "Milo" } as const;
@@ -53,6 +70,7 @@ async function CalendarAdmin({ date }: { date: string }) {
         <h2>Availability for <time dateTime={selected}>{selected}</time></h2>
         <p>{plan ? "Slot counts are saved for this date." : "No slot counts are set for this date."}</p>
         <CalendarFields key={selected + result.revision} plan={plan} />
+        <p className="admin-help">When Google Calendar is connected, enter only booked slots kept outside Google Calendar.</p>
         <label>Apply Through (Optional)<input type="date" name="end" min={selected} /></label>
         <p className="admin-help">A date range replaces the slot counts for every day in the range. Leave it blank to change one day.</p>
         <div className="actions">
@@ -135,7 +153,8 @@ export default async function AdminPage({ searchParams }: {
   searchParams: Promise<{ section?: string; date?: string; status?: string }>;
 }) {
   const query = await searchParams;
-  const active = query.section === "photos" ? "photos" : "calendar";
+  const tabs = { calendar: "Availability", photos: "Photos", bookings: "Bookings", google: "Google Calendar" } as const;
+  const active = typeof query.section === "string" && Object.hasOwn(tabs, query.section) ? query.section : "calendar";
   const notice = typeof query.status === "string" && Object.hasOwn(notices, query.status) ? notices[query.status] : "";
   const signedIn = await adminSignedIn();
   return (
@@ -157,11 +176,14 @@ export default async function AdminPage({ searchParams }: {
       ) : !storageConfigured() ? <p>{notices.storage}</p> : (
         <>
           <nav aria-label="Admin Sections" className="admin-tabs">
-            <Link href="/admin?section=calendar" aria-current={active === "calendar" ? "page" : undefined}>Availability</Link>
-            <Link href="/admin?section=photos" aria-current={active === "photos" ? "page" : undefined}>Photos</Link>
+            {Object.entries(tabs).map(([section, label]) => (
+              <Link key={section} href={"/admin?section=" + section} aria-current={active === section ? "page" : undefined}>{label}</Link>
+            ))}
           </nav>
-          {active === "calendar" ?
-            <CalendarAdmin date={typeof query.date === "string" ? query.date : omahaToday()} /> : <PhotosAdmin />}
+          {active === "calendar" && <CalendarAdmin date={typeof query.date === "string" ? query.date : omahaToday()} />}
+          {active === "photos" && <PhotosAdmin />}
+          {active === "bookings" && <BookingsAdmin />}
+          {active === "google" && <GoogleCalendarAdmin />}
         </>
       )}
     </main>

@@ -24,12 +24,13 @@ export async function writeAdminDocument<T>(path: string, data: T, revision: str
       contentType: "application/json",
       allowOverwrite: revision !== "",
       ifMatch: revision || undefined,
+      abortSignal: AbortSignal.timeout(8000),
     });
     return true;
   } catch (error) {
     if (error instanceof BlobPreconditionFailedError) return false;
     // The first write has no ETag yet. Check for a competing create on this path.
-    if (!revision && await get(path, privateRead)) return false;
+    if (!revision && await get(path, { ...privateRead, abortSignal: AbortSignal.timeout(4000) })) return false;
     throw error;
   }
 }

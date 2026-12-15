@@ -8,6 +8,7 @@ import sharp from "sharp";
 import { adminSignedIn, endAdminSession, startAdminSession } from "@/lib/admin-auth";
 import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
 import { datesInRange, omahaToday, readDayPlan } from "@/lib/availability";
+import { beginCalendarEdit, finishCalendarEdit, stillCalendarEditing } from "@/lib/booking-requests";
 import { calendarPath, photosPath, readCalendar, readPhotoLibrary } from "@/lib/site-content";
 import { defaultPhotos, photoIsPublic, photoPlacements, type PhotoLibrary } from "@/lib/site-photos";
 
@@ -49,9 +50,13 @@ export async function saveCalendar(form: FormData) {
   if (!clear && !plan) returnTo("calendar", "invalid-count", date);
 
   let outcome = "storage";
+  let edit: string | null = null;
   try {
+    edit = await beginCalendarEdit();
     const current = await readCalendar();
-    if (current.revision !== field(form, "revision")) {
+    if (!edit || !await stillCalendarEditing(edit)) {
+      outcome = "calendar-busy";
+    } else if (current.revision !== field(form, "revision")) {
       outcome = "conflict";
     } else {
       const next = Object.fromEntries(Object.entries(current.data).filter(([day]) => day >= today));
@@ -63,6 +68,8 @@ export async function saveCalendar(form: FormData) {
     }
   } catch {
     // Keep the saved document intact if storage is unavailable.
+  } finally {
+    if (edit) await finishCalendarEdit(edit).catch(() => undefined);
   }
   if (outcome === "saved") revalidatePath("/");
   returnTo("calendar", outcome, date);

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AvailabilityCalendar } from "@/components/availability-calendar";
+import { BookingRequestForm } from "@/components/booking-request-form";
 import { CareOptions } from "@/components/care-options";
 import { ContactForm } from "@/components/contact-form";
 import { GuestsAndReviews } from "@/components/guests-and-reviews";
@@ -12,7 +13,7 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const { today, slots, photos, publishedAt } = await getSiteContent();
+  const { today, slots, photos, publishedAt, canRequest } = await getSiteContent();
 
   return (
     <main id="main" tabIndex={-1}>
@@ -73,7 +74,10 @@ export default async function HomePage() {
           <p>Check openings by date and contact us before making travel plans.</p>
           <a className="text-link" href="#contact">Ask About Your Dates</a>
         </div>
-        <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} />
+        <div>
+          <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} />
+          {canRequest && <BookingRequestForm today={today} />}
+        </div>
       </section>
 
       <section id="about" tabIndex={-1} className="host-band" aria-labelledby="meet-title">

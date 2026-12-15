@@ -48,6 +48,28 @@ replace the key and redeploy.
   those selections to update the public page. Uploaded images are resized and
   saved without their original metadata.
 
+### Google Calendar and Booking Approval
+
+Enable the [Google Calendar API](https://developers.google.com/workspace/calendar/api/guides/overview)
+in a Google Cloud project. Create a dedicated service account and add its JSON
+credential to the Vercel production environment as a sensitive
+`DOG_DEN_GOOGLE_SERVICE_ACCOUNT` variable. Redeploy. Share a private Google
+Calendar with that account and grant **Make Changes to Events**. For a separate
+Rover calendar, grant **See All Event Details**. The account only needs access
+to the calendars this site uses.
+
+In **Admin → Google Calendar**, enter the website bookings calendar ID and the
+optional calendar ID receiving Rover events. Enter the same ID twice if Rover
+syncs into the bookings calendar. Save to test the connection. Continue setting
+capacity in **Availability**. When Google is connected, manual booked counts
+should include only bookings kept outside Google Calendar.
+
+Visitors can request dates with available slots. Open **Admin → Bookings** to
+approve or decline a request. Approval checks the selected dates again and
+writes an all-day entry with the service and number of dogs to Google Calendar.
+The last day of care is included. Customer email remains in the private admin
+queue. Reply to the customer manually from the address shown on their request.
+
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More

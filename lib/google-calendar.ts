@@ -1,0 +1,200 @@
+import { JWT } from "google-auth-library";
+import { unstable_cache } from "next/cache";
+import { type CareService, lastPublicDay } from "./availability";
+import { readAdminDocument } from "./admin-store";
+import { type GoogleEvent, type GoogleSettings, indexGoogleBookings, serviceLabel, shiftDay } from "./google-bookings";
+
+const api = "https://www.googleapis.com/calendar/v3/calendars/";
+const scope = "https://www.googleapis.com/auth/calendar.events";
+const fields = "accessRole,nextPageToken,items(id,status,summary,start,end,extendedProperties/private)";
+export const googleSettingsPath = "calendar/google-settings-v1.json";
+export const googleBookingsTag = "omaha-google-bookings";
+const emptySettings: GoogleSettings = {
+  bookingCalendarId: "", roverCalendarId: "", boardingText: "boarding",
+  daycareText: "daycare", confirmedText: "", oneDogPerBooking: false,
+};
+
+let auth: { value: string; jwt: JWT; email: string } | undefined;
+
+function credentials() {
+  const value = process.env.DOG_DEN_GOOGLE_SERVICE_ACCOUNT;
+  if (!value) return null;
+  if (auth?.value === value) return auth;
+  try {
+    const json = JSON.parse(value);
+    if (json.type !== "service_account" || typeof json.client_email !== "string" ||
+        !json.client_email.endsWith(".iam.gserviceaccount.com") || typeof json.private_key !== "string") {
+      return null;
+    }
+    auth = {
+      value, email: json.client_email,
+      jwt: new JWT({ email: json.client_email, key: json.private_key, scopes: [scope] }),
+    };
+    return auth;
+  } catch {
+    return null;
+  }
+}
+
+export function googleServiceEmail() {
+  return credentials()?.email;
+}
+
+export function readGoogleSettings() {
+  return readAdminDocument(googleSettingsPath, emptySettings);
+}
+
+function eventsUrl(calendarId: string) {
+  return api + encodeURIComponent(calendarId) + "/events";
+}
+
+class GoogleCalendarError extends Error {
+  constructor(readonly status: number) {
+    super("Google Calendar rejected the request");
+  }
+}
+
+async function authorized<T>(url: string, data?: GoogleEvent, deadline?: AbortSignal): Promise<T> {
+  const configured = credentials();
+  if (!configured) throw new Error("Google Calendar service account is unavailable");
+  const signal = deadline ? AbortSignal.any([deadline, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000);
+  signal.throwIfAborted();
+  const tokenRequest = configured.jwt.getAccessToken();
+  const { token } = await new Promise<Awaited<typeof tokenRequest>>((resolve, reject) => {
+    const aborted = () => reject(signal.reason);
+    signal.addEventListener("abort", aborted, { once: true });
+    void tokenRequest.then(resolve, reject).finally(() => signal.removeEventListener("abort", aborted));
+  });
+  if (!token) throw new Error("Google Calendar authorization failed");
+  const response = await fetch(url, {
+    method: data ? "POST" : "GET",
+    headers: { Authorization: "Bearer " + token, ...(data ? { "Content-Type": "application/json" } : {}) },
+    body: data && JSON.stringify(data),
+    signal,
+    cache: "no-store",
+    redirect: "error",
+  });
+  if (!response.ok) throw new GoogleCalendarError(response.status);
+  return response.json() as Promise<T>;
+}
+
+async function events(calendarId: string, start: string, end: string, mustWrite: boolean, signal: AbortSignal) {
+  const results: GoogleEvent[] = [];
+  const pages = new Set<string>();
+  let pageToken: string | undefined;
+  do {
+    const query = new URLSearchParams({
+      timeMin: shiftDay(start, -1) + "T00:00:00Z",
+      timeMax: shiftDay(end, 2) + "T00:00:00Z",
+      timeZone: "America/Chicago",
+      singleEvents: "true",
+      showDeleted: "false",
+      maxResults: "250",
+      fields,
+    });
+    if (pageToken) query.set("pageToken", pageToken);
+    const data = await authorized<{ accessRole?: string; nextPageToken?: string; items?: GoogleEvent[] }>(
+      eventsUrl(calendarId) + "?" + query, undefined, signal,
+    );
+    const roles = mustWrite ? ["writer", "owner"] : ["reader", "writer", "writerWithoutPrivateAccess", "owner"];
+    if (!data.accessRole || !roles.includes(data.accessRole)) throw new Error("Google Calendar access is insufficient");
+    results.push(...(data.items ?? []));
+    pageToken = data.nextPageToken;
+    if (results.length > 2000 || (pageToken && (pages.has(pageToken) || pages.size >= 20))) {
+      throw new Error("Google Calendar response exceeded booking limits");
+    }
+    if (pageToken) pages.add(pageToken);
+  } while (pageToken);
+  return results;
+}
+
+export async function googleBookings(settings: GoogleSettings, today: string) {
+  const through = lastPublicDay(today);
+  const signal = AbortSignal.timeout(16_000);
+  const separateRover = settings.roverCalendarId && settings.roverCalendarId !== settings.bookingCalendarId;
+  const [website, rover] = await Promise.all([
+    events(settings.bookingCalendarId, today, through, true, signal),
+    separateRover ? events(settings.roverCalendarId, today, through, false, signal) : [],
+  ]);
+  const byDate = indexGoogleBookings([
+    { events: website, canBeRover: settings.roverCalendarId === settings.bookingCalendarId },
+    { events: rover, canBeRover: true },
+  ], settings, today, through);
+  return { byDate, verifiedAt: Date.now() };
+}
+
+const cachedGoogleBookings = unstable_cache(
+  async (settings: GoogleSettings, today: string) => googleBookings(settings, today).catch(() => null),
+  ["omaha-dog-den-google-calendar-bookings"], { revalidate: 90, tags: [googleBookingsTag] },
+);
+
+export async function recentGoogleBookings(settings: GoogleSettings, today: string) {
+  const result = await cachedGoogleBookings(settings, today);
+  return result && Date.now() - result.verifiedAt <= 180_000 ? result.byDate : null;
+}
+
+export type CalendarBooking = {
+  id: string;
+  service: CareService;
+  first: string;
+  last: string;
+  dogs: number;
+};
+
+function sameBooking(event: GoogleEvent, booking: CalendarBooking) {
+  const details = event.extendedProperties?.private;
+  return event.status !== "cancelled" && details?.dogDenBooking === booking.id &&
+    details.service === booking.service && details.dogs === String(booking.dogs) &&
+    event.start?.date === booking.first && event.end?.date === shiftDay(booking.last, 1);
+}
+
+function eventId(id: string) {
+  return "dogden" + id.replaceAll("-", "");
+}
+
+export async function googleBookingState(calendarId: string, booking: CalendarBooking): Promise<"missing" | "matching" | "cancelled" | "different"> {
+  const events = eventsUrl(calendarId);
+  const url = events + "/" + eventId(booking.id);
+  const signal = AbortSignal.timeout(16_000);
+  const state = async () => {
+    try {
+      const data = await authorized<GoogleEvent>(url, undefined, signal);
+      if (data.status === "cancelled") return "cancelled";
+      return sameBooking(data, booking) ? "matching" : "different";
+    } catch (error) {
+      if (error instanceof GoogleCalendarError && error.status === 404) return "missing";
+      if (error instanceof GoogleCalendarError && error.status === 410) return "cancelled";
+      throw error;
+    }
+  };
+  const checkAccess = async () => {
+    const { accessRole } = await authorized<{ accessRole?: string }>(
+      events + "?maxResults=1&fields=accessRole", undefined, signal,
+    );
+    if (accessRole !== "writer" && accessRole !== "owner") throw new Error("Google Calendar write access is unavailable");
+  };
+  const initial = await state();
+  if (initial !== "missing") return initial;
+  // Google also returns 404 when access to the calendar itself has been lost.
+  await checkAccess();
+  const rechecked = await state();
+  if (rechecked === "missing") await checkAccess();
+  return rechecked;
+}
+
+export async function writeGoogleBooking(calendarId: string, booking: CalendarBooking) {
+  try {
+    const data = await authorized<GoogleEvent>(eventsUrl(calendarId) + "?sendUpdates=none", {
+      id: eventId(booking.id),
+      summary: "Omaha Dog Den – " + serviceLabel[booking.service],
+      start: { date: booking.first },
+      end: { date: shiftDay(booking.last, 1) },
+      extendedProperties: {
+        private: { dogDenBooking: booking.id, service: booking.service, dogs: String(booking.dogs) },
+      },
+    });
+    if (!sameBooking(data, booking)) throw new Error("Google Calendar did not confirm the event");
+  } catch (error) {
+    if (await googleBookingState(calendarId, booking) !== "matching") throw error;
+  }
+}

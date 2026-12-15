@@ -5,7 +5,9 @@ export type DayPlan =
 export type CalendarPlans = Record<string, DayPlan>;
 export type DailySlots =
   | { shared: number }
-  | { daycare: number; boarding: number };
+  | { daycare?: number; boarding?: number };
+export type CareService = "daycare" | "boarding";
+export type BookedDogs = { service?: CareService; dogs?: number };
 
 export const maxCapacity = 100;
 const centralDate = new Intl.DateTimeFormat("en-CA", {
@@ -60,15 +62,41 @@ export function readDayPlan(form: FormData): DayPlan | null {
   return isDayPlan(plan) ? plan : null;
 }
 
-export function publicSlots(plans: CalendarPlans, today: string): Record<string, DailySlots> {
+export function lastPublicDay(today: string): string {
   const [year, month] = today.split("-").map(Number);
-  const through = new Date(Date.UTC(year, month + 2, 0)).toISOString().slice(0, 10);
+  return new Date(Date.UTC(year, month + 2, 0)).toISOString().slice(0, 10);
+}
+
+export function publicSlots(
+  plans: CalendarPlans,
+  today: string,
+  bookedByDate: Record<string, BookedDogs[]> = {},
+): Record<string, DailySlots> {
+  const through = lastPublicDay(today);
   const open = ({ capacity, booked }: Capacity) => Math.max(0, capacity - booked);
+  function remaining(limit: Capacity, visits: BookedDogs[], service?: CareService) {
+    const available = open(limit);
+    if (!available) return 0;
+    let total = available;
+    for (const visit of visits) {
+      if (visit.service && service && visit.service !== service) continue;
+      if (visit.dogs === undefined || (service && !visit.service)) return undefined;
+      total -= visit.dogs;
+    }
+    return Math.max(0, total);
+  }
   const result: Record<string, DailySlots> = {};
   for (const [date, plan] of Object.entries(plans)) {
     if (date < today || date > through || !isCalendarDay(date) || !isDayPlan(plan)) continue;
-    result[date] = plan.mode === "shared" ? { shared: open(plan.shared) } :
-      { daycare: open(plan.daycare), boarding: open(plan.boarding) };
+    const visits = bookedByDate[date] ?? [];
+    if (plan.mode === "shared") {
+      const shared = remaining(plan.shared, visits);
+      if (shared !== undefined) result[date] = { shared };
+    } else {
+      const daycare = remaining(plan.daycare, visits, "daycare");
+      const boarding = remaining(plan.boarding, visits, "boarding");
+      if (daycare !== undefined || boarding !== undefined) result[date] = { daycare, boarding };
+    }
   }
   return result;
 }

@@ -6,7 +6,23 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "delivery:check": "node src/tools/main-delivery-check.mjs",
+    "testing:check": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/agnostic-loop/testing-check.ts",
+    "loop": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/agnostic-loop/cli.ts",
+    "backlog:render": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/backlog/cli.ts render > docs/BACKLOG.md",
+    "backlog:check-generated": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/backlog/cli.ts check-generated",
+    "backlog:next": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/backlog/cli.ts next",
+    "backlog:wave": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/backlog/cli.ts wave",
+    "backlog:stop-guard": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/backlog/cli.ts stop-guard",
+    "backlog:touch-dispatch": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/backlog/cli.ts touch-dispatch",
+    "backlog:round-bump": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/backlog/cli.ts round-bump",
+    "backlog:round-status": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/backlog/cli.ts round-status",
+    "backlog:questions": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/backlog/cli.ts questions",
+    "test:loop": "vitest run src/tools",
+    "typecheck": "next typegen && tsc --noEmit --incremental false",
+    "test": "vitest run",
+    "test:paths": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/vitest-paths/cli.ts"
   },
   "dependencies": {
     "next": "16.1.1",
@@ -24,6 +40,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.1.1",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   }
 }

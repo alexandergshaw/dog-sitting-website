@@ -12,6 +12,8 @@
 
 # testing
 /coverage
+/.agnostic-loop/
+/dispatch-artifacts/
 
 # next.js
 /.next/

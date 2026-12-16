@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-html-link-for-pages -- Native fragment links move keyboard focus to the target section. */
 import Image from "next/image";
 import Link from "next/link";
 import { nextdoorUrl, roverUrl, siteName } from "@/lib/site";
@@ -18,11 +19,11 @@ export function SiteHeader() {
       <div className="site-wrap header-inner">
         <Wordmark />
         <nav className="site-nav" aria-label="Main navigation">
-          <Link href="/#services">Services</Link>
-          <Link href="/#rates">Rates</Link>
-          <Link href="/#availability">Availability</Link>
-          <Link href="/#about">About</Link>
-          <Link className="button button-small" href="/#contact">Contact</Link>
+          <a href="/#services">Services</a>
+          <a href="/#rates">Rates</a>
+          <a href="/#availability">Availability</a>
+          <a href="/#about">About</a>
+          <a className="button button-small" href="/#contact">Contact</a>
         </nav>
       </div>
     </header>
@@ -38,7 +39,7 @@ export function SiteFooter() {
           <p>In-home dog care in Elkhorn, Nebraska.</p>
         </div>
         <nav aria-label="Elsewhere">
-          <Link href="/#contact">Contact</Link>
+          <a href="/#contact">Contact</a>
           <a href={roverUrl}>Rover <span aria-hidden="true">↗</span></a>
           <a href={nextdoorUrl}>Nextdoor <span aria-hidden="true">↗</span></a>
         </nav>

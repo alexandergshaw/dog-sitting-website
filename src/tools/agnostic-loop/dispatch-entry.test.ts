@@ -99,16 +99,18 @@ describe('automatic dispatch public entry', () => {
     expect(taskFor(state,context,'testing-phase','author').gateNames).toEqual(['regression']); // Never acquire ungranted additional gates.
   });
   it('public CLI and actual MCP drive each complete the offline role loop without manual stage events', async () => {
+    // Each transport launches the full fixture workflow in real Node processes.
+    const transportTimeout = 360_000;
     try {
       const expectedRoles = ['specialist', 'checker', 'criteria', 'checker', 'architect', 'checker', 'planner', 'checker', 'test-designer', 'checker', 'implementer', 'checker', 'implementer', 'checker', 'verifier', 'checker', 'verifier', 'checker', 'specialist', 'checker', 'finalizer', 'checker'];
       for (const transport of ['cli', 'mcp']) {
-        const fixture = await supervisorFixture();
+        const fixture = await supervisorFixture({ deadlineMs: transportTimeout });
         const configPath = path.join(fixture.root, 'routing-source.json'); await writeFile(configPath, JSON.stringify(fixture.config));
         await writeFile(fixture.selection.sourcePath, JSON.stringify({ schemaVersion: 1, id: fixture.selection.id, objective: fixture.selection.objective, owns: [], verify: null, requirements: ['result'] }));
         const parameters = ['--state', fixture.store.directory, '--config', configPath, '--actor', 'owner', '--workflow', fixture.selection.sourcePath];
         let result: { steps: number; status: { jobs: { task: { role: string } }[]; checkpoints: Record<string, string> } };
         if (transport === 'cli') {
-          const executed = await execute(process.execPath, [...args, 'drive', '--item', fixture.selection.id, ...parameters], { timeout: 180000, maxBuffer: 4194304, windowsHide: true });
+          const executed = await execute(process.execPath, [...args, 'drive', '--item', fixture.selection.id, ...parameters], { timeout: transportTimeout, maxBuffer: 4194304, windowsHide: true });
           const envelope = JSON.parse(executed.stdout); expect(envelope.ok).toBe(true); result = envelope.result;
         } else {
           const replies = await mcpCli(parameters, [{ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'loop_drive', arguments: { item: fixture.selection.id } } }]);
@@ -121,5 +123,5 @@ describe('automatic dispatch public entry', () => {
         expect(await readFile(path.join(fixture.workspace, 'output.txt'), 'utf8')).toBe('done');
       }
     } finally { await cleanupSupervisorFixtures(); }
-  }, 240000);
+  }, 750_000);
 });

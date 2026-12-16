@@ -66,3 +66,12 @@ fencing, an idempotent email retry, and uncertain SMS delivery. The typography
 test verifies that only known public blocks and validated settings become CSS.
 Live reminder delivery requires configured email or SMS providers and a
 minute-capable scheduler.
+
+## AGN integration fixture timing
+
+Five imported AGN tests hit their fixture time budgets in the first unfiltered
+Linux run. Idle Linux retests isolated the short timeouts on Node 22 and
+Node 24. The longer cases run complete subprocess workflows. Their outer
+timeouts and the affected supervisor fixture deadlines now allow those
+workflows to finish on slower runners. Production policy defaults, the
+individual subprocess limits, and test assertions remain in place.

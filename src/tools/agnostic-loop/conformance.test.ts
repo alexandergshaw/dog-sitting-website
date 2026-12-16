@@ -39,7 +39,7 @@ describe('public CLI conformance', () => {
     expect(state.items.transform.status).toBe('shipped');
     expect(Object.values(state.evidence).every((record: unknown) => (record as { exitCode: number }).exitCode === 0)).toBe(true);
     expect(state.verificationReports['verification-report'].criteria.uppercase.length).toBeGreaterThan(0);
-  }, 300_000);
+  }, 480_000);
 
   it('rejects same instance and same context reviews without advancing durable state', async () => {
     const d = await fixture();
@@ -81,7 +81,7 @@ describe('public CLI conformance', () => {
     const result = d.command(['status'], false);
     expect(result.code).not.toBe(0);
     expect(await readFile(stateFile, 'utf8')).toBe('{"schemaVersion":1,');
-  });
+  }, 30_000);
 
   it('rejects path escapes, overlapping resources and new work during pause', async () => {
     const d = await fixture();

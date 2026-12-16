@@ -71,6 +71,12 @@ async function deliverAlert(settings: Settings, request: BookingRequest, channel
       body: JSON.stringify({ from: process.env.DOG_DEN_BOOKING_FROM, to: [settings.emailTo],
         subject: "Upcoming Omaha Dog Den booking", text }),
     });
+    if (response.status === 409) {
+      const error = await response.json().catch(() => null);
+      if (error?.name === "concurrent_idempotent_requests" || error?.code === "concurrent_idempotent_requests") {
+        return "retry";
+      }
+    }
     return providerOutcome(response);
   }
 

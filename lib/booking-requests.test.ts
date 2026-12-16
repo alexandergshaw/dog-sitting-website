@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { notifyOwnerOfRequest } from "./booking-notification";
+import { notifyOwnerOfRequest, retryPendingRequestEmails } from "./booking-notification";
 import {
   type BookingRequest, beginCalendarEdit, claimApproval, declineRequest, finishApproval,
   finishCalendarEdit, markOwnerNotified, queueRequest, requestFromForm, stillApproving, stillCalendarEditing,
@@ -116,5 +116,21 @@ describe("private booking request queue", () => {
     expect(JSON.parse(String(init.body))).toMatchObject({
       to: ["owner@example.com"], reply_to: request.email, text: expect.stringContaining("Dog: Basil"),
     });
+  });
+
+  it("backs off rejected request emails so later requests still reach the outbox", async () => {
+    vi.stubEnv("RESEND_API_KEY", "fixture");
+    vi.stubEnv("DOG_DEN_BOOKING_FROM", "owner@example.invalid");
+    const send = vi.fn(async () => Response.json({ error: "rejected" }, { status: 400 }));
+    vi.stubGlobal("fetch", send);
+    for (const number of [1, 2, 3, 4]) {
+      await queueRequest({ ...booking(number), details: {
+        dogName: "Basil", weight: 12, crateTrained: true, dropoff: "2026-12-15T13:00", pickup: "2026-12-15T18:00",
+      } }, day, "fixture");
+    }
+    await retryPendingRequestEmails();
+    expect(send).toHaveBeenCalledTimes(3);
+    await retryPendingRequestEmails();
+    expect(send).toHaveBeenCalledTimes(4);
   });
 });

@@ -15,6 +15,7 @@ export type BookingRequest = CalendarBooking & {
   createdAt: number;
   status: "pending" | "approved" | "declined" | "cancelled";
   ownerNotifiedAt?: number;
+  requestEmail?: { attempts: number; lastAttempt: number; nextAttempt: number };
   alerts?: AlertAttempt[];
 };
 
@@ -100,6 +101,23 @@ export function markOwnerNotified(id: string) {
     if (!match || match.ownerNotifiedAt) return { value: undefined };
     const requests = queue.requests.map(item => item.id === id ? { ...item, ownerNotifiedAt: Date.now() } : item);
     return { next: { ...queue, requests }, value: undefined };
+  });
+}
+
+export function canNotifyOwnerOfRequest(request: BookingRequest, now = Date.now()) {
+  return request.status === "pending" && Boolean(request.details) && !request.ownerNotifiedAt &&
+    now - request.createdAt < providerRetryMs && (!request.requestEmail || request.requestEmail.nextAttempt <= now);
+}
+
+export function claimRequestEmail(id: string) {
+  return editQueue<BookingRequest | null>((queue) => {
+    const request = queue.requests.find(item => item.id === id);
+    const now = Date.now();
+    if (!request || !canNotifyOwnerOfRequest(request, now)) return { value: null };
+    const attempts = (request.requestEmail?.attempts ?? 0) + 1;
+    const backoff = Math.min(60, 2 ** Math.min(attempts - 1, 6)) * 60_000;
+    const next = { ...request, requestEmail: { attempts, lastAttempt: now, nextAttempt: now + backoff } };
+    return { next: { ...queue, requests: queue.requests.map(item => item.id === id ? next : item) }, value: next };
   });
 }
 

@@ -209,6 +209,10 @@ async function approveBooking(id: string, cancel: boolean) {
       return "google-error";
     }
     if (!await renewBookingApproval(claim.attempt)) return "booking-error";
+    if (claim.booking.details && omahaTimestamp(claim.booking.details.dropoff) < Date.now()) {
+      await finishApproval(claim.attempt, "pending");
+      return "elapsed-dropoff";
+    }
     await writeGoogleBooking(claim.calendarId, claim.booking);
   }
   if (!await renewBookingApproval(claim.attempt)) return "booking-error";

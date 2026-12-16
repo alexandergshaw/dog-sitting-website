@@ -104,9 +104,9 @@ export function publicTypographyCss(settings: Typography) {
     if (style.font && Object.hasOwn(fonts, style.font)) declarations.push("font-family:" + fonts[style.font].css + "!important");
     if (typeof style.size === "number" && Number.isInteger(style.size) && style.size >= 12 && style.size <= 110) {
       const compact = ["calendar-weekday", "calendar-day", "calendar-count"].includes(block);
-      const navigation = block.includes("wordmark") || block.startsWith("menu-");
+      const navigation = block.startsWith("menu-");
       declarations.push("font-size:min(" + style.size + "px,max(1rem," +
-        (compact ? "4vw),24px" : navigation ? "7vw),54px" : "13vw)") + ")!important");
+        (compact ? "4vw),24px" : navigation ? "2.7vw),36px" : block.includes("wordmark") ? "7vw),42px" : "13vw)") + ")!important");
     }
     if (typeof style.color === "string" && /^#[a-f0-9]{6}$/i.test(style.color)) declarations.push("color:" + style.color + "!important");
     return declarations.length ?

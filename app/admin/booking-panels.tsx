@@ -106,7 +106,8 @@ export async function BookingsAdmin() {
             <div><dt>Crate-Trained</dt><dd>{request.details.crateTrained ? "Yes" : "No"}</dd></div>
             <div><dt>Drop-Off</dt><dd>{describeLocalTime(request.details.dropoff)} Omaha time</dd></div>
             <div><dt>Pickup</dt><dd>{describeLocalTime(request.details.pickup)} Omaha time</dd></div>
-            <div><dt>Request Email</dt><dd>{request.ownerNotifiedAt ? "Sent to the owner" : "Saved in this queue"}</dd></div>
+            <div><dt>Request Email</dt><dd>{request.ownerNotifiedAt ? "Sent to the owner" :
+              request.requestEmail ? "Waiting for delivery confirmation" : "Saved in this queue"}</dd></div>
           </dl>}
           <form action={decideBooking} className="actions">
             <input type="hidden" name="id" value={request.id} />

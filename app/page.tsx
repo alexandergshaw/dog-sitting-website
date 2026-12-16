@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Fragment, type ReactNode } from "react";
 import { AvailabilityCalendar } from "@/components/availability-calendar";
 import { BookingRequestForm } from "@/components/booking-request-form";
 import { CareOptions } from "@/components/care-options";
@@ -6,68 +7,64 @@ import { ContactForm } from "@/components/contact-form";
 import { GuestsAndReviews } from "@/components/guests-and-reviews";
 import { MeetTheDogs } from "@/components/meet-the-dogs";
 import { SitePhoto } from "@/components/site-photo";
-import { getSiteContent } from "@/lib/site-content";
-import { boardingRate, contactEmail, roverUrl } from "@/lib/site";
+import { getSiteContent, publicAppearance } from "@/lib/site-content";
+import { contactEmail, roverUrl } from "@/lib/site";
+import { rateText } from "@/lib/site-editor";
+import type { SectionId } from "@/lib/site-appearance";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const { today, slots, photos, publishedAt, canRequest } = await getSiteContent();
+  const [{ today, slots, photos, rates, reviews, publishedAt, canRequest }, appearance] =
+    await Promise.all([getSiteContent(), publicAppearance()]);
 
-  return (
-    <main id="main" tabIndex={-1}>
-      <section className={photos.hero ? "site-wrap hero" : "site-wrap hero hero-without-photo"} aria-labelledby="home-title">
-        <div className="hero-copy">
-          <p className="eyebrow">Elkhorn, Nebraska</p>
-          <h1 id="home-title">Small-Dog Boarding and Daycare</h1>
-          <p className="hero-description">Alex and Sarah care for dogs in their Elkhorn home. There’s a fenced yard for play, room to rest, and someone home during the workday.</p>
-          <div className="actions">
-            <a className="button" href="#availability">Check Availability</a>
-            <a className="text-link" href="#rates">View Rates</a>
+  const sections: Record<SectionId, ReactNode> = {
+    opening: (
+      <section className="site-wrap home-opening" aria-labelledby="home-title">
+        <div className={photos.hero ? "hero" : "hero hero-without-photo"}>
+          <div className="hero-copy">
+            <p className="eyebrow">Elkhorn, Nebraska</p>
+            <h1 id="home-title">Small-Dog Boarding and Daycare</h1>
+            <p className="hero-description">Alex and Sarah care for dogs in their Elkhorn home. There’s a fenced yard for play, room to rest, and someone home during the workday.</p>
+            <div className="actions">
+              <a className="button" href="#availability">Check Availability</a>
+              <a className="text-link" href="#rates">View Rates</a>
+            </div>
           </div>
+          {photos.hero && <figure className="hero-photo">
+            <div className="hero-photo-frame">
+              <SitePhoto
+                photo={photos.hero}
+                fill
+                preload
+                sizes="(max-width: 760px) 92vw, (max-width: 1250px) 48vw, 610px"
+              />
+            </div>
+            {photos.hero.caption && <figcaption>{photos.hero.caption}</figcaption>}
+          </figure>}
         </div>
-        {photos.hero && <figure className="hero-photo">
-          <div className="hero-photo-frame">
-            <SitePhoto
-              photo={photos.hero}
-              fill
-              preload
-              sizes="(max-width: 760px) 92vw, (max-width: 1250px) 48vw, 610px"
-            />
-          </div>
-          {photos.hero.caption && <figcaption>{photos.hero.caption}</figcaption>}
-        </figure>}
-      </section>
-
-      <dl className="site-wrap home-facts">
-        <div><dt>Overnight Boarding</dt><dd>From ${boardingRate} per night</dd></div>
-        <div><dt>First Visit</dt><dd>Meet-and-greet available</dd></div>
-        <div><dt>On Rover</dt><dd><a href={roverUrl}>Alex &amp; Sarah · Star Sitters</a></dd></div>
-      </dl>
-
-      <section id="services" tabIndex={-1} className="site-wrap section-split content-section" aria-labelledby="care-title">
-        <div>
-          <h2 id="care-title">Daycare and Boarding</h2>
-          <p>Both services take place at our Elkhorn home. Your dog can spend time in our fenced yard and rest indoors between breaks.</p>
-          <a className="text-link" href="#contact">Ask About a First Visit</a>
-        </div>
-        <CareOptions />
-      </section>
-
-      <section id="rates" tabIndex={-1} className="rates-band" aria-labelledby="rates-title">
-        <div className="site-wrap section-split content-section">
-          <div>
+        <div className="opening-details section-split">
+          <section id="services" tabIndex={-1} aria-labelledby="care-title">
+            <h2 id="care-title">Daycare and Boarding</h2>
+            <CareOptions />
+          </section>
+          <section id="rates" tabIndex={-1} aria-labelledby="rates-title">
             <h2 id="rates-title">Rates</h2>
+            <dl className="rate-list">
+              <div><dt>Doggy Daycare</dt><dd>{rateText(rates, "daycare")}</dd></div>
+              <div><dt>Overnight Boarding</dt><dd>{rateText(rates, "boarding")}</dd></div>
+            </dl>
             <p>Share your dates to confirm availability and the total before booking.</p>
-          </div>
-          <dl className="rate-list">
-            <div><dt>Overnight Boarding</dt><dd>From ${boardingRate} per night</dd></div>
-            <div><dt>Doggy Daycare</dt><dd>Ask for a quote</dd></div>
-          </dl>
+            <div className="actions">
+              <a className="text-link" href="#contact">Ask About a First Visit</a>
+              <a className="text-link" href={roverUrl}>Alex &amp; Sarah on Rover</a>
+            </div>
+          </section>
         </div>
       </section>
-
+    ),
+    availability: (
       <section id="availability" tabIndex={-1} className="site-wrap section-split content-section" aria-labelledby="availability-title">
         <div>
           <h2 id="availability-title">Availability</h2>
@@ -79,7 +76,8 @@ export default async function HomePage() {
           {canRequest && <BookingRequestForm today={today} />}
         </div>
       </section>
-
+    ),
+    about: (
       <section id="about" tabIndex={-1} className="host-band" aria-labelledby="meet-title">
         <div className="site-wrap section-split content-section host-layout">
           <div>
@@ -89,9 +87,9 @@ export default async function HomePage() {
           <MeetTheDogs george={photos.george} milo={photos.milo} />
         </div>
       </section>
-
-      <GuestsAndReviews photos={photos.gallery} />
-
+    ),
+    guests: <GuestsAndReviews photos={photos.gallery} reviews={reviews} />,
+    contact: (
       <section id="contact" tabIndex={-1} className="contact-band" aria-labelledby="contact-title">
         <div className="site-wrap contact-layout content-section">
           <div>
@@ -106,6 +104,12 @@ export default async function HomePage() {
           </aside>
         </div>
       </section>
+    ),
+  };
+
+  return (
+    <main id="main" tabIndex={-1}>
+      {appearance.order.map(id => <Fragment key={id}>{sections[id]}</Fragment>)}
     </main>
   );
 }

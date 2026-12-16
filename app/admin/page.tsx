@@ -10,6 +10,7 @@ import { deletePhoto, saveCalendar, savePhotos, signIn, signOut } from "./action
 import { CalendarFields } from "./calendar-fields";
 import { PhotoUpload } from "./photo-upload";
 import { BookingsAdmin, GoogleCalendarAdmin } from "./booking-panels";
+import { AppearanceAdmin, BrandAdmin, RatesAdmin, ReviewsAdmin } from "./site-panels";
 
 export const metadata: Metadata = {
   title: "Admin",
@@ -29,6 +30,10 @@ const notices: Record<string, string> = {
   "photo-limit": "The library holds up to 50 uploads. Remove a hidden upload to make room.",
   uploaded: "Photo uploaded. Choose where to display it below, then save your selections.",
   saved: "Changes saved.",
+  "invalid-rates": "Enter a price between 0 and 9999.99 or select Ask for a Quote for each service.",
+  "invalid-review": "Enter a reviewer name, review text, and a valid HTTPS source link if you have one.",
+  "review-limit": "Remove a review before adding another.",
+  "invalid-appearance": "Choose a valid color and corner radius, and include every homepage section.",
   removed: "Photo removed from the library.",
   "invalid-google": "Enter valid Google Calendar IDs and short matching text.",
   "google-error": "Google Calendar could not be verified. Check the calendar IDs and sharing permissions.",
@@ -153,7 +158,8 @@ export default async function AdminPage({ searchParams }: {
   searchParams: Promise<{ section?: string; date?: string; status?: string }>;
 }) {
   const query = await searchParams;
-  const tabs = { calendar: "Availability", photos: "Photos", bookings: "Bookings", google: "Google Calendar" } as const;
+  const tabs = { calendar: "Availability", photos: "Photos", bookings: "Bookings", google: "Google Calendar",
+    rates: "Rates", reviews: "Reviews", appearance: "Appearance", brand: "Site Icons" } as const;
   const active = typeof query.section === "string" && Object.hasOwn(tabs, query.section) ? query.section : "calendar";
   const notice = typeof query.status === "string" && Object.hasOwn(notices, query.status) ? notices[query.status] : "";
   const signedIn = await adminSignedIn();
@@ -184,6 +190,10 @@ export default async function AdminPage({ searchParams }: {
           {active === "photos" && <PhotosAdmin />}
           {active === "bookings" && <BookingsAdmin />}
           {active === "google" && <GoogleCalendarAdmin />}
+          {active === "rates" && <RatesAdmin />}
+          {active === "reviews" && <ReviewsAdmin />}
+          {active === "appearance" && <AppearanceAdmin />}
+          {active === "brand" && <BrandAdmin />}
         </>
       )}
     </main>

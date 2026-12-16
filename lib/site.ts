@@ -4,8 +4,6 @@ export const contactEmail = "omaha.dog.den@gmail.com";
 export const roverUrl = "https://www.rover.com/members/alex-sarah-s-home-247/";
 export const nextdoorUrl = "https://nextdoor.com/page/omaha-dog-den-elkhorn-ne";
 
-export const boardingRate = 20;
-
 export const careOptions = [
   {
     title: "Doggy Daycare",

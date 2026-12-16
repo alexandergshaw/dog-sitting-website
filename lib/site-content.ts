@@ -1,7 +1,10 @@
+import { cache } from "react";
 import { type CalendarPlans, omahaToday, publicSlots } from "@/lib/availability";
 import { readAdminDocument, storageConfigured } from "@/lib/admin-store";
 import { googleServiceEmail, readGoogleSettings, recentGoogleBookings } from "@/lib/google-calendar";
 import { defaultLibrary, type PhotoLibrary, publicPhotos } from "@/lib/site-photos";
+import { defaultRates, defaultReviews, readCustomerReviews, readRates } from "@/lib/site-editor";
+import { appearancePath, defaultAppearance } from "@/lib/site-appearance";
 
 export const calendarPath = "calendar/plans-v1.json";
 export const photosPath = "photos/library-v1.json";
@@ -13,6 +16,16 @@ export function readCalendar() {
 export function readPhotoLibrary() {
   return readAdminDocument<PhotoLibrary>(photosPath, defaultLibrary);
 }
+
+export function readAppearance() {
+  return readAdminDocument(appearancePath, defaultAppearance);
+}
+
+export const publicAppearance = cache(async () => {
+  if (!storageConfigured()) return defaultAppearance;
+  const result = await readAppearance().catch(() => null);
+  return result?.data ?? defaultAppearance;
+});
 
 async function siteAvailability(today: string) {
   const [{ data: plans }, { data: google }] = await Promise.all([readCalendar(), readGoogleSettings()]);
@@ -26,11 +39,16 @@ async function siteAvailability(today: string) {
 export async function getSiteContent() {
   const publishedAt = Date.now();
   const today = omahaToday(new Date(publishedAt));
-  const fallback = { today, publishedAt, slots: {}, canRequest: false, photos: publicPhotos(defaultLibrary) };
+  const fallback = {
+    today, publishedAt, slots: {}, canRequest: false, photos: publicPhotos(defaultLibrary),
+    rates: defaultRates, reviews: defaultReviews,
+  };
   if (!storageConfigured()) return fallback;
-  const [calendar, photos] = await Promise.allSettled([
+  const [calendar, photos, rates, reviews] = await Promise.allSettled([
     siteAvailability(today),
     readPhotoLibrary().then(({ data }) => publicPhotos(data)),
+    readRates().then(({ data }) => data),
+    readCustomerReviews().then(({ data }) => data),
   ]);
   return {
     today,
@@ -38,5 +56,7 @@ export async function getSiteContent() {
     ...(calendar.status === "fulfilled" ? calendar.value : { slots: fallback.slots, canRequest: false }),
     photos: photos.status === "fulfilled" ? photos.value :
       { hero: undefined, george: undefined, milo: undefined, gallery: [] },
+    rates: rates.status === "fulfilled" ? rates.value : { boarding: null, daycare: null },
+    reviews: reviews.status === "fulfilled" ? reviews.value : [],
   };
 }

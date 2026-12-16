@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import { Geist, Newsreader } from "next/font/google";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
+import { backgroundUsesLightText } from "@/lib/site-appearance";
+import { brandUrl, publicBrand } from "@/lib/site-brand";
+import { publicAppearance } from "@/lib/site-content";
 import { siteName, siteUrl } from "@/lib/site";
 import "./globals.css";
 
@@ -8,7 +12,7 @@ const sans = Geist({ variable: "--font-site-sans", subsets: ["latin"] });
 const serif = Newsreader({ variable: "--font-site-serif", subsets: ["latin"], weight: ["400", "500", "600"] });
 const description = "In-home dog boarding and daycare with Alex and Sarah in Elkhorn, Nebraska.";
 
-export const metadata: Metadata = {
+const siteMetadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: "Omaha Dog Den | Dog Boarding & Daycare in Elkhorn", template: "%s | Omaha Dog Den" },
   description,
@@ -20,16 +24,30 @@ export const metadata: Metadata = {
     description,
     images: [{ url: "/dogs/george-on-deck.webp", alt: "George on the deck at Omaha Dog Den" }],
   },
-  icons: { icon: { url: "/omaha-dog-den-logo.jpeg", type: "image/jpeg" } },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export async function generateMetadata(): Promise<Metadata> {
+  const brand = await publicBrand();
+  return { ...siteMetadata, icons: { icon: { url: brandUrl(brand, "favicon"), type: "image/png" } } };
+}
+
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const [{ order, background, buttonRadius, photoRadius }, brand] = await Promise.all([publicAppearance(), publicBrand()]);
+  const logo = brandUrl(brand, "logo");
+  const lightText = background ? backgroundUsesLightText(background) : false;
+  const style = {
+    "--owner-background": background ?? undefined,
+    "--owner-ink": background ? (lightText ? "#fff" : "#141714") : undefined,
+    "--owner-link": background ? (lightText ? "#fff" : "#120b08") : undefined,
+    "--owner-button-radius": buttonRadius === null ? undefined : buttonRadius + "px",
+    "--owner-photo-radius": photoRadius === null ? undefined : photoRadius + "px",
+  } as CSSProperties;
   return (
     <html lang="en">
-      <body className={`${sans.variable} ${serif.variable}`}>
-        <SiteHeader />
+      <body className={`${sans.variable} ${serif.variable}${background ? " has-owner-background" : ""}`} style={style}>
+        <SiteHeader order={order} logo={logo} />
         {children}
-        <SiteFooter />
+        <SiteFooter logo={logo} />
       </body>
     </html>
   );

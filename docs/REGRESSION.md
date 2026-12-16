@@ -37,3 +37,15 @@ Confirmed Rover stays sometimes sync as timed events with matching start and
 end timestamps. The availability test verifies that these stays count on their
 Omaha calendar date, including at midnight, while inquiries are ignored and
 invalid website booking spans still fail verification.
+
+## Owner controls and homepage layout
+
+The opening section contains the service descriptions and editable rates.
+Availability follows it in the default order. Native fragment links keep the
+bookmarked Services, Rates, Availability, About, and Contact destinations,
+with smooth scrolling when reduced motion is off.
+
+`lib/site-editor.test.ts` verifies independent daycare and boarding prices,
+quote mode, rate validation, review attribution and HTTPS source links,
+the required section order, separate corner settings, separate brand URLs,
+and transparent pixels in the default logo.

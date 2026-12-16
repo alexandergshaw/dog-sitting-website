@@ -2,40 +2,47 @@
 import Image from "next/image";
 import Link from "next/link";
 import { nextdoorUrl, roverUrl, siteName } from "@/lib/site";
+import type { SectionId } from "@/lib/site-appearance";
 
-function Wordmark() {
+function Wordmark({ logo }: { logo: string }) {
   return (
     <Link className="wordmark" href="/" aria-label={`${siteName} home`}>
-      <Image className="brand-mark" src="/omaha-dog-den-logo.jpeg" alt="" width={46} height={46} unoptimized />
+      <Image className="brand-mark" src={logo} alt="" width={46} height={46} unoptimized />
       {siteName}
     </Link>
   );
 }
 
-export function SiteHeader() {
+const navigation: Record<SectionId, { id: string; label: string }[]> = {
+  opening: [{ id: "services", label: "Services" }, { id: "rates", label: "Rates" }],
+  availability: [{ id: "availability", label: "Availability" }],
+  about: [{ id: "about", label: "About" }],
+  guests: [],
+  contact: [{ id: "contact", label: "Contact" }],
+};
+
+export function SiteHeader({ order, logo }: { order: SectionId[]; logo: string }) {
   return (
     <header className="site-header">
       <a className="skip-link" href="#main">Skip to Content</a>
       <div className="site-wrap header-inner">
-        <Wordmark />
+        <Wordmark logo={logo} />
         <nav className="site-nav" aria-label="Main navigation">
-          <a href="/#services">Services</a>
-          <a href="/#rates">Rates</a>
-          <a href="/#availability">Availability</a>
-          <a href="/#about">About</a>
-          <a className="button button-small" href="/#contact">Contact</a>
+          {order.flatMap(id => navigation[id]).map(({ id, label }) => (
+            <a key={id} className={id === "contact" ? "button button-small" : undefined} href={"/#" + id}>{label}</a>
+          ))}
         </nav>
       </div>
     </header>
   );
 }
 
-export function SiteFooter() {
+export function SiteFooter({ logo }: { logo: string }) {
   return (
     <footer className="site-footer">
       <div className="site-wrap footer-inner">
         <div>
-          <Wordmark />
+          <Wordmark logo={logo} />
           <p>In-home dog care in Elkhorn, Nebraska.</p>
         </div>
         <nav aria-label="Elsewhere">

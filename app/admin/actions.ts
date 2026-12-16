@@ -11,6 +11,7 @@ import { datesInRange, omahaToday, readDayPlan } from "@/lib/availability";
 import { beginCalendarEdit, finishCalendarEdit, stillCalendarEditing } from "@/lib/booking-requests";
 import { calendarPath, photosPath, readCalendar, readPhotoLibrary } from "@/lib/site-content";
 import { defaultPhotos, photoIsPublic, photoPlacements, type PhotoLibrary } from "@/lib/site-photos";
+import { isSupportedRaster } from "@/lib/site-images";
 
 function field(form: FormData, key: string) {
   const value = form.get(key);
@@ -110,10 +111,7 @@ export async function uploadPhoto(form: FormData) {
   let image: Buffer;
   try {
     const bytes = Buffer.from(await file.arrayBuffer());
-    const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-    const png = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-    const webp = bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
-    if (!jpeg && !png && !webp) throw new Error("Unsupported image signature");
+    if (!isSupportedRaster(bytes)) throw new Error("Unsupported image signature");
     const raster = sharp(bytes, { limitInputPixels: 32_000_000, failOn: "error" });
     const { format, pages } = await raster.metadata();
     if ((format !== "jpeg" && format !== "png" && format !== "webp") || (pages ?? 1) > 1) {

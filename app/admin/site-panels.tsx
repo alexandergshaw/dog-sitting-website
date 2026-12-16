@@ -1,0 +1,120 @@
+import Image from "next/image";
+import { maxReviews, readCustomerReviews, readRates, type Rates } from "@/lib/site-editor";
+import { brandUrl, readBrand, type BrandSlot } from "@/lib/site-brand";
+import { readAppearance } from "@/lib/site-content";
+import { AppearanceFields } from "./appearance-fields";
+import { BrandFile } from "./brand-file";
+import { changeBrand, changeReviews, saveAppearance, saveRates } from "./site-actions";
+
+function RateFields({ service, label, amount }: { service: keyof Rates; label: string; amount: number | null }) {
+  return (
+    <fieldset className="admin-form">
+      <legend>{label}</legend>
+      <label>Display
+        <select name={service + "Mode"} defaultValue={amount === null ? "quote" : "price"}>
+          <option value="price">Show starting price</option>
+          <option value="quote">Ask for a quote</option>
+        </select>
+      </label>
+      <label>{service === "boarding" ? "Price per Night (USD)" : "Price per Day (USD)"}
+        <input name={service + "Amount"} type="text" inputMode="decimal" maxLength={7}
+          defaultValue={amount === null ? "" : (amount / 100).toFixed(2)} />
+      </label>
+    </fieldset>
+  );
+}
+
+export async function RatesAdmin() {
+  const result = await readRates().catch(() => null);
+  if (!result) return <p role="status">The private store couldn’t be reached. Please try again.</p>;
+  return (
+    <form action={saveRates} className="admin-form">
+      <h2>Service Rates</h2>
+      <input type="hidden" name="revision" value={result.revision} />
+      <RateFields service="boarding" label="Overnight Boarding" amount={result.data.boarding} />
+      <RateFields service="daycare" label="Doggy Daycare" amount={result.data.daycare} />
+      <button className="button" type="submit">Save Rates</button>
+    </form>
+  );
+}
+
+export async function ReviewsAdmin() {
+  const result = await readCustomerReviews().catch(() => null);
+  if (!result) return <p role="status">The private store couldn’t be reached. Please try again.</p>;
+  const { data: reviews, revision } = result;
+  return (
+    <section className="admin-reviews" aria-labelledby="admin-reviews-title">
+      <h2 id="admin-reviews-title">Customer Reviews</h2>
+      {reviews.length === 0 && <p>No reviews are published.</p>}
+      {reviews.length < maxReviews && (
+        <form action={changeReviews} className="admin-form">
+          <input type="hidden" name="revision" value={revision} />
+          <label>Reviewer Name<input name="author" maxLength={80} required /></label>
+          <label>Service or Attribution (Optional)<input name="service" maxLength={80} /></label>
+          <label>Review<textarea name="quote" maxLength={600} rows={4} required /></label>
+          <label>Source Link (Optional)<input name="source" type="url" maxLength={300} /></label>
+          <button className="button" name="intent" value="add" type="submit">Add Review</button>
+        </form>
+      )}
+      <ul className="admin-review-list">
+        {reviews.map((review) => (
+          <li key={review.id} className="admin-panel">
+            <h3>{review.author}</h3>
+            <p>{review.quote}</p>
+            {review.source && <a className="text-link" href={review.source}>Read the Source</a>}
+            <form action={changeReviews}>
+              <input type="hidden" name="revision" value={revision} />
+              <input type="hidden" name="id" value={review.id} />
+              <button className="admin-secondary" name="intent" value="remove" type="submit"
+                aria-label={"Remove Review by " + review.author}>Remove Review</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export async function AppearanceAdmin() {
+  const result = await readAppearance().catch(() => null);
+  if (!result) return <p role="status">The private store couldn’t be reached. Please try again.</p>;
+  return (
+    <form action={saveAppearance} className="admin-form">
+      <h2>Site Appearance</h2>
+      <input type="hidden" name="revision" value={result.revision} />
+      <AppearanceFields initial={result.data} />
+      <button className="button" type="submit">Save Appearance</button>
+    </form>
+  );
+}
+
+const brandSlots: { slot: BrandSlot; label: string; size: number }[] = [
+  { slot: "logo", label: "Site Icon", size: 46 },
+  { slot: "favicon", label: "Browser Favicon", size: 24 },
+];
+
+export async function BrandAdmin() {
+  const result = await readBrand().catch(() => null);
+  if (!result) return <p role="status">The private store couldn’t be reached. Please try again.</p>;
+  return (
+    <section className="admin-reviews" aria-labelledby="admin-brand-title">
+      <h2 id="admin-brand-title">Site Icons</h2>
+      {brandSlots.map(({ slot, label, size }) => (
+        <section key={slot} className="admin-panel admin-brand-panel" aria-labelledby={"brand-" + slot}>
+          <h3 id={"brand-" + slot}>{label}</h3>
+          <Image src={brandUrl(result.data, slot)} alt={"Current " + label} width={size} height={size} unoptimized />
+          <form action={changeBrand} className="admin-form">
+            <input type="hidden" name="revision" value={result.revision} />
+            <input type="hidden" name="slot" value={slot} />
+            <BrandFile label={label} size={size} />
+            <div className="actions">
+              <button className="button" name="intent" value="upload" type="submit">Upload {label}</button>
+              {result.data[slot] && <button className="admin-secondary" name="intent" value="reset"
+                type="submit" formNoValidate>Reset {label}</button>}
+            </div>
+          </form>
+        </section>
+      ))}
+    </section>
+  );
+}

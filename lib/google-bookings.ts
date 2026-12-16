@@ -12,6 +12,7 @@ export type GoogleSettings = {
 
 export type GoogleEvent = {
   id?: string;
+  etag?: string;
   status?: string;
   summary?: string;
   start?: GoogleEventDate;
@@ -38,6 +39,7 @@ export function bookingOccupancy(event: GoogleEvent, settings: GoogleSettings, c
   if (event.status === "cancelled") return null;
   const details = event.extendedProperties?.private;
   if (details?.dogDenBooking) {
+    if (details.dogDenHandoff === "dropoff" || details.dogDenHandoff === "pickup") return null;
     const service = details.service === "boarding" || details.service === "daycare" ? details.service : undefined;
     return { service, dogs: dogCount(details.dogs) };
   }

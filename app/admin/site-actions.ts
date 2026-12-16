@@ -8,9 +8,10 @@ import sharp from "sharp";
 import { adminSignedIn } from "@/lib/admin-auth";
 import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
 import { appearanceFromForm, appearancePath } from "@/lib/site-appearance";
-import { readAppearance } from "@/lib/site-content";
+import { readAppearance, readTypography } from "@/lib/site-content";
 import { brandBlob, brandPath, brandSlot, readBrand } from "@/lib/site-brand";
 import { isSupportedRaster } from "@/lib/site-images";
+import { textSelector, textStyleFromForm, typographyPath } from "@/lib/site-typography";
 import {
   formText, maxReviews, ratesFromForm, ratesPath, readCustomerReviews, readRates, reviewFromForm, reviewsPath,
 } from "@/lib/site-editor";
@@ -92,6 +93,27 @@ export async function changeBrand(form: FormData) {
   returnTo("brand", status);
 }
 
+export async function saveTypography(form: FormData) {
+  await requireEditor();
+  const block = formText(form, "block");
+  const reset = formText(form, "intent") === "reset";
+  const style = reset ? {} : textStyleFromForm(form);
+  if (!textSelector(block) || !style) returnTo("typography", "invalid-typography");
+  const status = await update("typography", async () => {
+    if (block.startsWith("review:")) {
+      const [, id] = block.split(":");
+      if (!(await readCustomerReviews()).data.some(review => review.id === id)) return "invalid-typography";
+    }
+    const current = await readTypography();
+    if (current.revision !== formText(form, "revision")) return false;
+    const next = { ...current.data };
+    if (style.font || style.size || style.color) next[block] = style;
+    else delete next[block];
+    return writeAdminDocument(typographyPath, next, current.revision);
+  });
+  returnTo("typography", status);
+}
+
 async function requireEditor() {
   if (!await adminSignedIn()) redirect("/admin?status=signin");
   if (!storageConfigured()) redirect("/admin?status=storage");
@@ -108,6 +130,6 @@ async function update(section: string, change: () => Promise<boolean | string>) 
   } catch {
     returnTo(section, "storage");
   }
-  if (result === true) revalidatePath("/", section === "appearance" || section === "brand" ? "layout" : "page");
+  if (result === true) revalidatePath("/", ["appearance", "brand", "typography"].includes(section) ? "layout" : "page");
   return typeof result === "string" ? result : result ? "saved" : "conflict";
 }

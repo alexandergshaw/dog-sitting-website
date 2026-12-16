@@ -9,8 +9,8 @@ import { defaultPhotos, photoIsPublic, photoPlacements } from "@/lib/site-photos
 import { deletePhoto, saveCalendar, savePhotos, signIn, signOut } from "./actions";
 import { CalendarFields } from "./calendar-fields";
 import { PhotoUpload } from "./photo-upload";
-import { BookingsAdmin, GoogleCalendarAdmin } from "./booking-panels";
-import { AppearanceAdmin, BrandAdmin, RatesAdmin, ReviewsAdmin } from "./site-panels";
+import { AlertsAdmin, BookingsAdmin, GoogleCalendarAdmin } from "./booking-panels";
+import { AppearanceAdmin, BrandAdmin, RatesAdmin, ReviewsAdmin, TypographyAdmin } from "./site-panels";
 
 export const metadata: Metadata = {
   title: "Admin",
@@ -35,6 +35,7 @@ const notices: Record<string, string> = {
   "review-limit": "Remove a review before adding another.",
   "invalid-appearance": "Choose a valid color and corner radius, and include every homepage section.",
   "invalid-brand-upload": "Choose a still JPEG, PNG, or WebP file up to 3 MB.",
+  "invalid-typography": "Choose a text block and enter a valid font size from 12 to 110 pixels.",
   removed: "Photo removed from the library.",
   "invalid-google": "Enter valid Google Calendar IDs and short matching text.",
   "google-error": "Google Calendar could not be verified. Check the calendar IDs and sharing permissions.",
@@ -46,6 +47,12 @@ const notices: Record<string, string> = {
   "no-capacity": "There are no longer enough verified slots for these dates.",
   approving: "An approval is already in progress. Retry the highlighted request after a minute.",
   "booking-error": "The booking outcome could not be verified. Retry the same request after a minute.",
+  "booking-change-error": "The booking update could not be verified. Retry the same update after a minute.",
+  "booking-rescheduled": "Drop-off and pickup windows updated in Google Calendar.",
+  "booking-cancelled": "Booking cancelled and removed from Google Calendar.",
+  "invalid-handoff": "Choose valid Omaha drop-off and pickup times. Pickup must be after drop-off.",
+  "invalid-alerts": "Enter a valid address or international phone number for each selected channel, and a lead time from 1 to 43,200 minutes.",
+  "elapsed-dropoff": "The requested drop-off time has passed.",
   "calendar-busy": "A calendar change or booking approval is in progress. Try again shortly.",
   "calendar-has-bookings": "Keep using the current website calendar while it has upcoming approved bookings.",
   "calendar-cancelled": "No active Google Calendar event remains. The request was declined.",
@@ -160,7 +167,8 @@ export default async function AdminPage({ searchParams }: {
 }) {
   const query = await searchParams;
   const tabs = { calendar: "Availability", photos: "Photos", bookings: "Bookings", google: "Google Calendar",
-    rates: "Rates", reviews: "Reviews", appearance: "Appearance", brand: "Site Icons" } as const;
+    rates: "Rates", reviews: "Reviews", appearance: "Appearance", brand: "Site Icons", typography: "Text Styles",
+    alerts: "Alerts" } as const;
   const active = typeof query.section === "string" && Object.hasOwn(tabs, query.section) ? query.section : "calendar";
   const notice = typeof query.status === "string" && Object.hasOwn(notices, query.status) ? notices[query.status] : "";
   const signedIn = await adminSignedIn();
@@ -195,6 +203,8 @@ export default async function AdminPage({ searchParams }: {
           {active === "reviews" && <ReviewsAdmin />}
           {active === "appearance" && <AppearanceAdmin />}
           {active === "brand" && <BrandAdmin />}
+          {active === "typography" && <TypographyAdmin />}
+          {active === "alerts" && <AlertsAdmin />}
         </>
       )}
     </main>

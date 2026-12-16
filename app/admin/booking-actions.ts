@@ -5,13 +5,16 @@ import { redirect } from "next/navigation";
 import { adminSignedIn } from "@/lib/admin-auth";
 import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
 import { omahaToday, publicSlots } from "@/lib/availability";
+import { omahaTimestamp, retimedDetails, type BookingDetails } from "@/lib/booking-details";
+import { alertSettingsFromForm, alertSettingsPath, readAlertSettings } from "@/lib/owner-alerts";
 import {
   beginCalendarEdit, claimApproval, declineRequest, finishApproval, finishCalendarEdit,
-  hasCapacity, readBookingRequests, stillApproving, stillCalendarEditing,
+  hasCapacity, readBookingRequests, stillCalendarEditing,
+  claimBookingChange, finishBookingChange, renewBookingApproval, renewBookingChange,
 } from "@/lib/booking-requests";
 import {
   googleBookingState, googleBookings, googleBookingsTag, googleServiceEmail,
-  googleSettingsPath, readGoogleSettings, writeGoogleBooking,
+  googleSettingsPath, readGoogleSettings, removeGoogleBooking, writeGoogleBooking, writeGoogleHandoffs,
 } from "@/lib/google-calendar";
 import { readCalendar } from "@/lib/site-content";
 
@@ -20,13 +23,28 @@ function value(form: FormData, name: string) {
   return typeof input === "string" ? input.trim() : "";
 }
 
-function result(section: "bookings" | "google", status: string): never {
+function result(section: "bookings" | "google" | "alerts", status: string): never {
   redirect("/admin?" + new URLSearchParams({ section, status }));
 }
 
 async function verifyOwner() {
   if (!await adminSignedIn()) redirect("/admin?status=signin");
   if (!storageConfigured()) redirect("/admin?status=storage");
+}
+
+export async function saveOwnerAlerts(form: FormData) {
+  await verifyOwner();
+  const next = alertSettingsFromForm(form);
+  if (!next) result("alerts", "invalid-alerts");
+  let status = "storage";
+  try {
+    const current = await readAlertSettings();
+    status = current.revision === value(form, "revision") &&
+      await writeAdminDocument(alertSettingsPath, next, current.revision) ? "saved" : "conflict";
+  } catch {
+    // Leave the prior alert settings in place if the private store is unavailable.
+  }
+  result("alerts", status);
 }
 
 export async function saveGoogleCalendar(form: FormData) {
@@ -98,6 +116,60 @@ export async function decideBooking(form: FormData) {
   result("bookings", status);
 }
 
+export async function changeApprovedBooking(form: FormData) {
+  await verifyOwner();
+  const id = value(form, "id");
+  const intent = value(form, "intent");
+  if (!/^[a-f0-9-]{36}$/.test(id) || !["reschedule", "cancel-booking", "retry-change"].includes(intent)) {
+    result("bookings", "missing");
+  }
+
+  let status = "booking-change-error";
+  try {
+    status = await updateApprovedBooking(id, intent, form);
+  } catch {
+    // Retain the intended change in the private queue for a safe retry after the lease.
+  }
+  if (status === "booking-rescheduled" || status === "booking-cancelled") {
+    updateTag(googleBookingsTag);
+    revalidatePath("/");
+  }
+  result("bookings", status);
+}
+
+async function updateApprovedBooking(id: string, intent: string, form: FormData) {
+  const [{ data: settings }, { data: queue }] = await Promise.all([readGoogleSettings(), readBookingRequests()]);
+  const calendarId = settings.bookingCalendarId;
+  if (!calendarId || !googleServiceEmail()) return "connect-google";
+  const booking = queue.requests.find(item => item.id === id && item.status === "approved");
+  if (!booking || (booking.last < omahaToday() && queue.change?.id !== id)) return "missing";
+
+  let next: BookingDetails | null = null;
+  if (intent === "retry-change") {
+    if (queue.change?.id !== id) return "missing";
+    next = queue.change.details;
+  } else if (intent === "reschedule") {
+    if (!booking.details) return "invalid-handoff";
+    next = retimedDetails(form, booking.details, booking.first, booking.last);
+    if (!next) return "invalid-handoff";
+  }
+
+  const claim = await claimBookingChange(id, calendarId, next);
+  if (claim.status !== "claimed") return claim.status === "busy" ? "calendar-busy" :
+    claim.status === "different" ? "booking-change-error" : "missing";
+  if (!await renewBookingChange(claim.attempt)) return "calendar-busy";
+  if (next) {
+    const status = await googleBookingState(claim.calendarId, claim.booking);
+    if (status !== "matching") return "calendar-changed";
+    if (!await renewBookingChange(claim.attempt)) return "calendar-busy";
+    await writeGoogleHandoffs(claim.calendarId, { ...claim.booking, details: next }, true);
+  } else {
+    await removeGoogleBooking(claim.calendarId, claim.booking);
+  }
+  return await finishBookingChange(claim.attempt) ? (next ? "booking-rescheduled" : "booking-cancelled") :
+    "booking-change-error";
+}
+
 async function approveBooking(id: string, cancel: boolean) {
   const { data: initialSettings } = await readGoogleSettings();
   if (!initialSettings.bookingCalendarId || !googleServiceEmail()) return "connect-google";
@@ -113,9 +185,17 @@ async function approveBooking(id: string, cancel: boolean) {
   if (existing === "different") return "calendar-changed";
   if (cancel && existing === "matching") return "calendar-event-remains";
   if (existing === "cancelled" || (existing === "missing" && cancel)) {
+    if (claim.booking.details) {
+      if (!await renewBookingApproval(claim.attempt)) return "booking-error";
+      await removeGoogleBooking(claim.calendarId, claim.booking);
+    }
     return await finishApproval(claim.attempt, "declined") ? "calendar-cancelled" : "booking-error";
   }
   if (existing === "missing") {
+    if (claim.booking.details && omahaTimestamp(claim.booking.details.dropoff) < Date.now()) {
+      await finishApproval(claim.attempt, "pending");
+      return "elapsed-dropoff";
+    }
     const today = omahaToday();
     try {
       const [{ data: plans }, { byDate }] = await Promise.all([readCalendar(), googleBookings(settings, today)]);
@@ -128,9 +208,11 @@ async function approveBooking(id: string, cancel: boolean) {
       await finishApproval(claim.attempt, "pending");
       return "google-error";
     }
-    if (!await stillApproving(claim.attempt)) return "booking-error";
+    if (!await renewBookingApproval(claim.attempt)) return "booking-error";
     await writeGoogleBooking(claim.calendarId, claim.booking);
   }
+  if (!await renewBookingApproval(claim.attempt)) return "booking-error";
+  await writeGoogleHandoffs(claim.calendarId, claim.booking);
   if (!await finishApproval(claim.attempt, "approved")) return "booking-error";
   return "approved";
 }

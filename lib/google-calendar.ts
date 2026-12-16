@@ -2,6 +2,7 @@ import { getVercelOidcToken } from "@vercel/oidc";
 import { type AuthClient, IdentityPoolClient, JWT } from "google-auth-library";
 import { unstable_cache } from "next/cache";
 import { type CareService, lastPublicDay } from "./availability";
+import { handoffWindow, omahaTimeZone, type BookingDetails } from "./booking-details";
 import { readAdminDocument } from "./admin-store";
 import { type GoogleEvent, type GoogleSettings, indexGoogleBookings, serviceLabel, shiftDay } from "./google-bookings";
 
@@ -80,7 +81,8 @@ class GoogleCalendarError extends Error {
   }
 }
 
-async function authorized<T>(url: string, data?: GoogleEvent, deadline?: AbortSignal): Promise<T> {
+async function authorized<T>(url: string, data?: GoogleEvent, deadline?: AbortSignal,
+  mutation?: { method: "PATCH" | "DELETE"; etag: string }): Promise<T> {
   const configured = credentials();
   if (!configured) throw new Error("Google Calendar service account is unavailable");
   const signal = deadline ? AbortSignal.any([deadline, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000);
@@ -93,14 +95,16 @@ async function authorized<T>(url: string, data?: GoogleEvent, deadline?: AbortSi
   });
   if (!token) throw new Error("Google Calendar authorization failed");
   const response = await fetch(url, {
-    method: data ? "POST" : "GET",
-    headers: { Authorization: "Bearer " + token, ...(data ? { "Content-Type": "application/json" } : {}) },
+    method: mutation?.method ?? (data ? "POST" : "GET"),
+    headers: { Authorization: "Bearer " + token, ...(data ? { "Content-Type": "application/json" } : {}),
+      ...(mutation ? { "If-Match": mutation.etag } : {}) },
     body: data && JSON.stringify(data),
     signal,
     cache: "no-store",
     redirect: "error",
   });
   if (!response.ok) throw new GoogleCalendarError(response.status);
+  if (response.status === 204 && mutation?.method === "DELETE") return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -165,6 +169,7 @@ export type CalendarBooking = {
   first: string;
   last: string;
   dogs: number;
+  details?: BookingDetails;
 };
 
 function sameBooking(event: GoogleEvent, booking: CalendarBooking) {
@@ -223,4 +228,106 @@ export async function writeGoogleBooking(calendarId: string, booking: CalendarBo
   } catch (error) {
     if (await googleBookingState(calendarId, booking) !== "matching") throw error;
   }
+}
+
+function handoffMatches(event: GoogleEvent, expected: GoogleEvent) {
+  const actual = event.extendedProperties?.private;
+  const details = expected.extendedProperties?.private;
+  const sameTime = (left?: string, right?: string) => !!left && !!right && Date.parse(left) === Date.parse(right);
+  return event.status !== "cancelled" && actual?.dogDenBooking === details?.dogDenBooking &&
+    actual?.dogDenHandoff === details?.dogDenHandoff &&
+    sameTime(event.start?.dateTime, expected.start?.dateTime) && sameTime(event.end?.dateTime, expected.end?.dateTime);
+}
+
+function bookingHandoffs(booking: CalendarBooking): GoogleEvent[] {
+  if (!booking.details) return [];
+  const handoffs = [
+    { kind: "dropoff", title: "Drop-Off", suffix: "d", scheduled: booking.details.dropoff },
+    { kind: "pickup", title: "Pickup", suffix: "p", scheduled: booking.details.pickup },
+  ];
+  return handoffs.map(({ kind, title, suffix, scheduled }) => {
+    const { start, end } = handoffWindow(scheduled);
+    const id = eventId(booking.id) + suffix;
+    return {
+      id, summary: "Omaha Dog Den – " + title,
+      start: { dateTime: start, timeZone: omahaTimeZone },
+      end: { dateTime: end, timeZone: omahaTimeZone },
+      extendedProperties: { private: { dogDenBooking: booking.id, dogDenHandoff: kind } },
+    };
+  });
+}
+
+function googleEvent(url: string, signal?: AbortSignal) {
+  return authorized<GoogleEvent>(url, undefined, signal).catch((error: unknown) => {
+    if (error instanceof GoogleCalendarError && (error.status === 404 || error.status === 410)) return null;
+    throw error;
+  });
+}
+
+export async function writeGoogleHandoffs(calendarId: string, booking: CalendarBooking, reschedule = false) {
+  const events = eventsUrl(calendarId);
+  const signal = AbortSignal.timeout(22_000);
+  await Promise.all(bookingHandoffs(booking).map(async expected => {
+    const url = events + "/" + expected.id;
+    const current = await googleEvent(url, signal);
+    if (current) {
+      if (handoffMatches(current, expected)) return;
+      if (!reschedule || current.status === "cancelled" || !current.etag ||
+          current.extendedProperties?.private?.dogDenBooking !== booking.id ||
+          current.extendedProperties?.private?.dogDenHandoff !== expected.extendedProperties?.private?.dogDenHandoff) {
+        throw new Error("Booking handoff no longer matches");
+      }
+    }
+    try {
+      const saved = current?.etag ?
+        await authorized<GoogleEvent>(url + "?sendUpdates=none", { start: expected.start, end: expected.end }, signal,
+          { method: "PATCH", etag: current.etag }) :
+        await authorized<GoogleEvent>(events + "?sendUpdates=none", expected, signal);
+      if (!handoffMatches(saved, expected)) throw new Error("Google did not confirm the booking handoff");
+    } catch {
+      const saved = await googleEvent(url, signal);
+      if (!saved || !handoffMatches(saved, expected)) throw new Error("Booking handoff could not be verified");
+    }
+  }));
+}
+
+export async function removeGoogleBooking(calendarId: string, booking: CalendarBooking) {
+  const events = eventsUrl(calendarId);
+  const signal = AbortSignal.timeout(32_000);
+  async function verifyWriter() {
+    const { accessRole } = await authorized<{ accessRole?: string }>(events + "?maxResults=1&fields=accessRole", undefined, signal);
+    if (accessRole !== "writer" && accessRole !== "owner") throw new Error("Google Calendar write access is unavailable");
+  }
+
+  async function readForRemoval(url: string) {
+    const first = await googleEvent(url, signal);
+    if (first) return first;
+    // Google also returns 404 when access to the calendar itself is lost.
+    await verifyWriter();
+    const second = await googleEvent(url, signal);
+    if (!second) await verifyWriter();
+    return second;
+  }
+
+  await verifyWriter();
+
+  async function remove(id: string, handoff?: string) {
+    const url = events + "/" + id;
+    const current = await readForRemoval(url);
+    if (!current || current.status === "cancelled") return;
+    const properties = current.extendedProperties?.private;
+    if (!current.etag || properties?.dogDenBooking !== booking.id || properties.dogDenHandoff !== handoff) {
+      throw new Error("Google Calendar event is not owned by this booking");
+    }
+    try {
+      await authorized<void>(url + "?sendUpdates=none", undefined, signal, { method: "DELETE", etag: current.etag });
+    } catch {
+      const latest = await readForRemoval(url);
+      if (latest && latest.status !== "cancelled") throw new Error("Google Calendar event still active");
+    }
+  }
+
+  await Promise.all(bookingHandoffs(booking).map(event =>
+    remove(event.id!, event.extendedProperties?.private?.dogDenHandoff)));
+  await remove(eventId(booking.id));
 }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { googleBookings, googleServiceEmail } from "./google-calendar";
-import type { GoogleSettings } from "./google-bookings";
+import { googleBookings, googleServiceEmail, removeGoogleBooking, writeGoogleBooking, writeGoogleHandoffs } from "./google-calendar";
+import type { GoogleEvent, GoogleSettings } from "./google-bookings";
 
 const mocks = vi.hoisted(() => ({
   oidcToken: vi.fn(async () => "vercel-identity"),
@@ -82,5 +82,63 @@ describe("Google Calendar credentials", () => {
     configure(undefined, undefined, legacy);
     expect(googleServiceEmail()).toBe(email);
     expect(mocks.jwt).toHaveBeenCalledWith({ email, key: "fixture", scopes: [scope] });
+  });
+});
+
+describe("Google Calendar handoffs", () => {
+  it.each(["daycare", "boarding"] as const)("writes exactly two one-hour %s windows without counting extra dogs", async service => {
+    configure(audience, email);
+    const events = new Map<string, GoogleEvent>();
+    const writes = vi.fn();
+    vi.stubGlobal("fetch", async (input: string, request: RequestInit) => {
+      const url = new URL(input);
+      const id = url.pathname.split("/").at(-1)!;
+      if (request.method === "POST") {
+        const event = JSON.parse(String(request.body)) as GoogleEvent;
+        writes(event);
+        expect(url.searchParams.get("sendUpdates")).toBe("none");
+        events.set(event.id!, { ...event, etag: "fixture" });
+        return Response.json(event);
+      }
+      if (request.method === "PATCH" || request.method === "DELETE") {
+        expect(request.headers).toMatchObject({ "If-Match": "fixture" });
+        expect(url.searchParams.get("sendUpdates")).toBe("none");
+        if (request.method === "DELETE") {
+          events.delete(id);
+          return new Response(null, { status: 204 });
+        }
+        const changed = { ...events.get(id), ...JSON.parse(String(request.body)) } as GoogleEvent;
+        events.set(id, changed);
+        return Response.json(changed);
+      }
+      if (url.searchParams.has("timeMin")) return Response.json({ accessRole: "writer", items: [...events.values()] });
+      if (url.searchParams.get("fields") === "accessRole") return Response.json({ accessRole: "writer" });
+      const event = events.get(id);
+      return event ? Response.json(event) : new Response(null, { status: 404 });
+    });
+    const booking = { id: "1234", service, first: "2026-12-16", last: "2026-12-16", dogs: 1, details: {
+      dogName: "Basil", weight: 12.5, crateTrained: false,
+      dropoff: "2026-12-16T00:15", pickup: "2026-12-16T23:45",
+    } };
+    await writeGoogleHandoffs(settings.bookingCalendarId, booking);
+    await writeGoogleHandoffs(settings.bookingCalendarId, booking);
+    expect(writes).toHaveBeenCalledTimes(2);
+    expect(events.get("dogden1234d")).toMatchObject({
+      start: { dateTime: "2026-12-16T05:45:00Z", timeZone: "America/Chicago" },
+      end: { dateTime: "2026-12-16T06:45:00Z", timeZone: "America/Chicago" },
+    });
+    expect(events.get("dogden1234p")).toMatchObject({
+      start: { dateTime: "2026-12-17T05:15:00Z", timeZone: "America/Chicago" },
+      end: { dateTime: "2026-12-17T06:15:00Z", timeZone: "America/Chicago" },
+    });
+    await expect(googleBookings(settings, "2026-12-16")).resolves.toMatchObject({ byDate: {} });
+    const rescheduled = { ...booking, details: { ...booking.details, dropoff: "2026-12-16T01:00" } };
+    await writeGoogleHandoffs(settings.bookingCalendarId, rescheduled, true);
+    expect(events.get("dogden1234d")?.start?.dateTime).toBe("2026-12-16T06:30:00Z");
+    await writeGoogleBooking(settings.bookingCalendarId, rescheduled);
+    expect(events.size).toBe(3);
+    await removeGoogleBooking(settings.bookingCalendarId, rescheduled);
+    await removeGoogleBooking(settings.bookingCalendarId, rescheduled);
+    expect(events.size).toBe(0);
   });
 });

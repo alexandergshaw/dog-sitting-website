@@ -129,6 +129,9 @@ html:has(.home-opening) { scroll-behavior: smooth; }
 .calendar-weekday { color: var(--muted); font-size: .72rem; font-weight: 650; }
 .calendar-day { display: grid; align-content: center; min-height: 46px; background: var(--paper); line-height: 1.2; font-size: .84rem; }
 .calendar-day small { color: var(--accent-dark); }
+.calendar-open { cursor: pointer; border: 1px solid var(--line); }
+.calendar-open:hover, .calendar-open[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
+.calendar-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .calendar-past { color: #686e67; background: transparent; }
 .calendar-note { margin: .7rem 0 .15rem; color: var(--muted); font-size: .78rem; }
 .calendar-service { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .6rem; font-size: .85rem; }
@@ -165,12 +168,17 @@ html:has(.home-opening) { scroll-behavior: smooth; }
 .admin-photo-choice input { margin-top: .3rem; }
 .admin-photo-grid small { color: var(--muted); }
 .booking-request { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .7rem; }
-.booking-request summary { width: fit-content; font-weight: 650; cursor: pointer; }
+.booking-request { margin-top: 1rem; }
+.booking-request-target:focus { outline: 2px solid var(--owner-ink, var(--accent)); outline-offset: 4px; }
 .booking-request form { margin-top: .85rem; }
 .admin-form .admin-rover-settings { margin-bottom: 0; }
 .admin-form .admin-inline-check { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 .admin-bookings > p { margin-block: .65rem; }
 .admin-bookings article > p { margin-block: .45rem; }
+.admin-booking-details { display: grid; gap: .35rem; margin-block: .6rem; }
+.admin-booking-details div { display: grid; grid-template-columns: minmax(6rem, .4fr) 1fr; gap: .5rem; }
+.admin-booking-details dt { font-weight: 650; }
+.admin-booking-details dd { margin: 0; overflow-wrap: anywhere; }
 .rate-list { margin: 0; border-top: 1px solid var(--line); }
 .rate-list > div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .5rem 1rem; padding-block: .95rem; border-bottom: 1px solid var(--line); }
 .rate-list dt { color: var(--ink); font-size: 1rem; }
@@ -186,6 +194,7 @@ html:has(.home-opening) { scroll-behavior: smooth; }
 .admin-section-order button[aria-disabled="true"] { opacity: .5; cursor: default; }
 .admin-appearance-preview { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; background: var(--paper); padding: .65rem; }
 .admin-preview-photo { display: inline-grid; min-width: 5rem; min-height: 3rem; place-items: center; background: var(--soft); color: var(--ink); }
+.admin-type-preview { padding: .65rem; background: var(--paper); border: 1px solid var(--line); overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
   .site-wrap { width: min(100% - 3rem, 1220px); }

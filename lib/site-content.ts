@@ -1,10 +1,11 @@
 import { cache } from "react";
 import { type CalendarPlans, omahaToday, publicSlots } from "@/lib/availability";
 import { readAdminDocument, storageConfigured } from "@/lib/admin-store";
-import { googleServiceEmail, readGoogleSettings, recentGoogleBookings } from "@/lib/google-calendar";
+import { googleBookings, googleServiceEmail, readGoogleSettings, recentGoogleBookings } from "@/lib/google-calendar";
 import { defaultLibrary, type PhotoLibrary, publicPhotos } from "@/lib/site-photos";
 import { defaultRates, defaultReviews, readCustomerReviews, readRates } from "@/lib/site-editor";
 import { appearancePath, defaultAppearance } from "@/lib/site-appearance";
+import { typographyPath, type Typography } from "@/lib/site-typography";
 
 export const calendarPath = "calendar/plans-v1.json";
 export const photosPath = "photos/library-v1.json";
@@ -27,11 +28,20 @@ export const publicAppearance = cache(async () => {
   return result?.data ?? defaultAppearance;
 });
 
-async function siteAvailability(today: string) {
+export function readTypography() {
+  return readAdminDocument<Typography>(typographyPath, {});
+}
+
+export const publicTypography = cache(async () => {
+  if (!storageConfigured()) return {};
+  return (await readTypography().catch(() => null))?.data ?? {};
+});
+
+export async function siteAvailability(today: string, fresh = false) {
   const [{ data: plans }, { data: google }] = await Promise.all([readCalendar(), readGoogleSettings()]);
   if (!google.bookingCalendarId) return { slots: publicSlots(plans, today), canRequest: false };
   if (!googleServiceEmail()) return { slots: {}, canRequest: false };
-  const booked = await recentGoogleBookings(google, today);
+  const booked = fresh ? (await googleBookings(google, today)).byDate : await recentGoogleBookings(google, today);
   return booked ? { slots: publicSlots(plans, today, booked), canRequest: true } :
     { slots: {}, canRequest: false };
 }

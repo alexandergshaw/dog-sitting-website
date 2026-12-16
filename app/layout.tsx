@@ -4,7 +4,8 @@ import { Geist, Newsreader } from "next/font/google";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { foregroundForBackground } from "@/lib/site-appearance";
 import { brandUrl, publicBrand } from "@/lib/site-brand";
-import { publicAppearance } from "@/lib/site-content";
+import { publicAppearance, publicTypography } from "@/lib/site-content";
+import { publicTypographyCss } from "@/lib/site-typography";
 import { siteName, siteUrl } from "@/lib/site";
 import "./globals.css";
 
@@ -32,7 +33,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const [{ order, background, buttonRadius, photoRadius }, brand] = await Promise.all([publicAppearance(), publicBrand()]);
+  const [{ order, background, buttonRadius, photoRadius }, brand, typography] =
+    await Promise.all([publicAppearance(), publicBrand(), publicTypography()]);
   const logo = brandUrl(brand, "logo");
   const style = {
     "--owner-background": background ?? undefined,
@@ -40,9 +42,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     "--owner-button-radius": buttonRadius === null ? undefined : buttonRadius + "px",
     "--owner-photo-radius": photoRadius === null ? undefined : photoRadius + "px",
   } as CSSProperties;
+  const typographyCss = publicTypographyCss(typography);
   return (
     <html lang="en">
       <body className={`${sans.variable} ${serif.variable}`} style={style} data-custom-background={background ? "" : undefined}>
+        {typographyCss && <style>{typographyCss}</style>}
         <SiteHeader order={order} logo={logo} />
         {children}
         <SiteFooter logo={logo} />

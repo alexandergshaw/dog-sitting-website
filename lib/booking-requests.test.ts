@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { notifyOwnerOfRequest } from "./booking-notification";
 import {
   type BookingRequest, beginCalendarEdit, claimApproval, declineRequest, finishApproval,
-  finishCalendarEdit, queueRequest, stillApproving, stillCalendarEditing,
+  finishCalendarEdit, markOwnerNotified, queueRequest, requestFromForm, stillApproving, stillCalendarEditing,
 } from "./booking-requests";
 
 const store = vi.hoisted(() => ({ value: undefined as unknown, revision: 0 }));
@@ -30,15 +31,19 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(day + "T18:00:00Z"));
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 describe("private booking request queue", () => {
   it("keeps approval and daily quota while rejecting a different request", async () => {
-    for (const number of [1, 2, 3, 4, 5]) expect(await queueRequest(booking(number), day, "test-source")).toBe("requested");
+    for (const number of [1, 2, 3, 4, 5]) expect((await queueRequest(booking(number), day, "test-source")).status).toBe("requested");
     const a = await claimApproval("1", calendarId);
     if (a.status !== "claimed") throw new Error("Expected request to be claimed");
     expect(await declineRequest("2")).toBe("declined");
-    expect(await queueRequest(booking(6), day, "test-source")).toBe("queue-full");
+    expect((await queueRequest(booking(6), day, "test-source")).status).toBe("queue-full");
     expect(await claimApproval("3", calendarId)).toEqual({ status: "approving" });
     expect(await finishApproval(a.attempt, "approved")).toBe(true);
     expect(await claimApproval("1", calendarId)).toEqual({ status: "already-approved" });
@@ -63,5 +68,53 @@ describe("private booking request queue", () => {
     expect(retry.calendarId).toBe(calendarId);
     expect(await finishApproval(first.attempt, "approved")).toBe(false);
     expect(await finishApproval(retry.attempt, "approved")).toBe(true);
+  });
+
+  it("derives modern request dates, requires the dog details, and matches retries to the stored ID", async () => {
+    const form = new FormData();
+    const input = {
+      service: "boarding", first: "2026-12-21", duration: "2", dogName: "Basil",
+      dogWeight: "12.5", crateTrained: "no", dropoffTime: "18:15", pickupTime: "10:00", email: "owner@example.invalid",
+    };
+    for (const [field, value] of Object.entries(input)) form.set(field, value);
+    const first = requestFromForm(form, day);
+    expect(first).toMatchObject({ first: "2026-12-21", last: "2026-12-23", dogs: 1, details: {
+      dogName: "Basil", weight: 12.5, crateTrained: false, dropoff: "2026-12-21T18:15", pickup: "2026-12-23T10:00",
+    } });
+    await queueRequest(first!, day, "fixture");
+    await markOwnerNotified(first!.id);
+    expect(await queueRequest(requestFromForm(form, day)!, day, "fixture")).toMatchObject({
+      status: "requested", request: { id: first!.id, ownerNotifiedAt: Date.now() },
+    });
+    form.set("service", "daycare");
+    form.set("duration", "1");
+    expect(requestFromForm(form, day)).toBeNull();
+    form.set("pickupTime", "19:00");
+    expect(requestFromForm(form, day)?.last).toBe(input.first);
+    form.delete("crateTrained");
+    expect(requestFromForm(form, day)).toBeNull();
+  });
+
+  it("reports an accepted request to the owner with a stable provider idempotency key", async () => {
+    vi.stubEnv("RESEND_API_KEY", "fixture");
+    vi.stubEnv("DOG_DEN_BOOKING_FROM", "Omaha Dog Den <calendar@example.com>");
+    vi.stubEnv("DOG_DEN_BOOKING_TO", "owner@example.com");
+    const sent = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ id: "fixture-email" }));
+    vi.stubGlobal("fetch", sent);
+    const request: BookingRequest = { ...booking(1), first: "2026-12-16", last: "2026-12-16", details: {
+      dogName: "Basil", weight: 12, crateTrained: true, dropoff: "2026-12-16T09:00", pickup: "2026-12-16T17:00",
+    } };
+    await queueRequest(request, day, "fixture");
+    await notifyOwnerOfRequest(request);
+    const retry = await queueRequest({ ...request, id: "retry" }, day, "fixture");
+    if (retry.status !== "requested") throw Error("Expected idempotent private request");
+    await notifyOwnerOfRequest(retry.request);
+    expect(sent).toHaveBeenCalledTimes(1);
+    const [url, init] = sent.mock.calls[0];
+    expect(url).toBe("https://api.resend.com/emails");
+    expect(init.headers).toMatchObject({ "Idempotency-Key": "omaha-booking-request/1" });
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      to: ["owner@example.com"], reply_to: request.email, text: expect.stringContaining("Dog: Basil"),
+    });
   });
 });

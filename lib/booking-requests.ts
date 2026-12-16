@@ -1,18 +1,28 @@
 import { randomUUID } from "node:crypto";
-import { datesInRange, lastPublicDay, maxCapacity, type DailySlots } from "./availability";
+import { datesInRange, type DailySlots } from "./availability";
 import { readAdminDocument, writeAdminDocument } from "./admin-store";
+import { requestDetails, type BookingDetails } from "./booking-details";
 import type { CalendarBooking } from "./google-calendar";
+
+type AlertState = "reserved" | "sending" | "sent" | "retry" | "failed" | "unconfirmed";
+type AlertAttempt = { key: string; state: AlertState; attempt: string; at: number; startedAt?: number };
+export type AlertOutcome = Extract<AlertState, "sent" | "retry" | "failed" | "unconfirmed">;
+const alertLeaseMs = 25_000;
+const providerRetryMs = 23 * 60 * 60 * 1000;
 
 export type BookingRequest = CalendarBooking & {
   email: string;
   createdAt: number;
-  status: "pending" | "approved" | "declined";
+  status: "pending" | "approved" | "declined" | "cancelled";
+  ownerNotifiedAt?: number;
+  alerts?: AlertAttempt[];
 };
 
 type Queue = {
   requests: BookingRequest[];
   approval?: { id: string; calendarId: string; attempt: string; expires: number };
   edit?: { attempt: string; expires: number };
+  change?: { id: string; calendarId: string; attempt: string; expires: number; details: BookingDetails | null };
   quota?: { day: string; sources: Record<string, number> };
 };
 const queuePath = "calendar/booking-requests-v1.json";
@@ -26,15 +36,13 @@ export function readBookingRequests() {
 export function requestFromForm(form: FormData, today: string): BookingRequest | null {
   const service = form.get("service");
   const first = String(form.get("first") ?? "");
-  const last = String(form.get("last") || first);
-  const days = datesInRange(first, last, today);
-  const dogsValue = String(form.get("dogs") ?? "");
-  const dogs = /^\d{1,3}$/.test(dogsValue) ? Number(dogsValue) : NaN;
   const email = String(form.get("email") ?? "").trim().toLowerCase();
-  if ((service !== "daycare" && service !== "boarding") || days.length === 0 ||
-      last > lastPublicDay(today) || !(dogs >= 1 && dogs <= maxCapacity) ||
-      email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
-  return { id: randomUUID(), service, first, last, dogs, email, status: "pending", createdAt: Date.now() };
+  if ((service !== "daycare" && service !== "boarding") ||
+    email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+
+  const selected = requestDetails(form, service, first, today);
+  return selected ? { id: randomUUID(), service, first, last: selected.last, dogs: 1,
+    email, status: "pending", createdAt: Date.now(), details: selected.details } : null;
 }
 
 export function hasCapacity(booking: CalendarBooking, today: string, slots: Record<string, DailySlots>) {
@@ -56,22 +64,42 @@ async function editQueue<T>(update: (queue: Queue) => { next: Queue; value: T } 
   throw new Error("Booking queue changed");
 }
 
+type QueuedRequest = { status: "requested"; request: BookingRequest } | { status: "queue-full" };
+
+function matchingRequest(items: BookingRequest[], request: BookingRequest) {
+  return items.find(item => (item.status === "pending" || item.status === "approved") &&
+    item.email === request.email && item.first === request.first && item.last === request.last &&
+    item.service === request.service && item.dogs === request.dogs &&
+    (!item.details || !request.details || item.details.dogName.toLowerCase() === request.details.dogName.toLowerCase()));
+}
+
+export async function findExistingRequest(request: BookingRequest) {
+  return matchingRequest((await readBookingRequests()).data.requests, request);
+}
+
 export function queueRequest(request: BookingRequest, today: string, source: string) {
-  return editQueue<"requested" | "queue-full">((queue) => {
+  return editQueue<QueuedRequest>((queue) => {
     const eligible = queue.requests.filter((existing) => existing.last >= today ||
-      existing.id === queue.approval?.id);
+      existing.id === queue.approval?.id || existing.id === queue.change?.id);
     const pending = eligible.filter((item) => item.status === "pending");
     const sources = queue.quota?.day === today ? queue.quota.sources : {};
-    const duplicate = pending.some((item) =>
-      item.email === request.email && item.first === request.first && item.last === request.last &&
-      item.service === request.service && item.dogs === request.dogs);
-    if (duplicate) return { value: "requested" };
+    const duplicate = matchingRequest(eligible, request);
+    if (duplicate) return { value: { status: "requested", request: duplicate } };
     if ((sources[source] ?? 0) >= 5 || pending.length >= queueLimit ||
         pending.filter((item) => item.email === request.email).length >= 5) {
-      return { value: "queue-full" };
+      return { value: { status: "queue-full" } };
     }
     const quota = { day: today, sources: { ...sources, [source]: (sources[source] ?? 0) + 1 } };
-    return { next: { ...queue, quota, requests: [request, ...eligible] }, value: "requested" };
+    return { next: { ...queue, quota, requests: [request, ...eligible] }, value: { status: "requested", request } };
+  });
+}
+
+export function markOwnerNotified(id: string) {
+  return editQueue((queue) => {
+    const match = queue.requests.find(item => item.id === id);
+    if (!match || match.ownerNotifiedAt) return { value: undefined };
+    const requests = queue.requests.map(item => item.id === id ? { ...item, ownerNotifiedAt: Date.now() } : item);
+    return { next: { ...queue, requests }, value: undefined };
   });
 }
 
@@ -79,10 +107,10 @@ export function claimApproval(id: string, calendarId: string) {
   return editQueue<{ status: "missing" | "approving" | "already-approved" } |
     { status: "claimed"; booking: BookingRequest; attempt: string; calendarId: string }>((queue) => {
     const booking = queue.requests.find((item) => item.id === id);
-    if (!booking || booking.status === "declined") return { value: { status: "missing" } };
+    if (!booking || booking.status === "declined" || booking.status === "cancelled") return { value: { status: "missing" } };
     if (booking.status === "approved") return { value: { status: "already-approved" } };
     const now = Date.now();
-    if (queue.edit && queue.edit.expires > now) return { value: { status: "approving" } };
+    if (queue.change || (queue.edit && queue.edit.expires > now)) return { value: { status: "approving" } };
     if (queue.approval && (queue.approval.id !== id || queue.approval.expires > now)) {
       return { value: { status: "approving" } };
     }
@@ -112,7 +140,7 @@ export function finishApproval(attempt: string, status: BookingRequest["status"]
 export function beginCalendarEdit() {
   return editQueue<string | null>((queue) => {
     const now = Date.now();
-    if (queue.approval || (queue.edit && queue.edit.expires > now)) return { value: null };
+    if (queue.approval || queue.change || (queue.edit && queue.edit.expires > now)) return { value: null };
     const attempt = randomUUID();
     return { next: { ...queue, edit: { attempt, expires: now + approvalMs } }, value: attempt };
   });
@@ -130,6 +158,15 @@ export async function stillApproving(attempt: string) {
   return approval?.attempt === attempt && approval.expires >= Date.now() + 8_000;
 }
 
+export function renewBookingApproval(attempt: string) {
+  return editQueue((queue) => {
+    const approval = queue.approval;
+    const now = Date.now();
+    if (!approval || approval.attempt !== attempt || approval.expires <= now) return { value: false };
+    return { next: { ...queue, approval: { ...approval, expires: now + approvalMs } }, value: true };
+  });
+}
+
 export async function stillCalendarEditing(attempt: string) {
   const { data: { edit } } = await readBookingRequests();
   return edit?.attempt === attempt && edit.expires >= Date.now() + 8_000;
@@ -143,5 +180,102 @@ export function declineRequest(id: string) {
       next: { ...queue, requests: queue.requests.map((item) => item.id === id ? { ...item, status: "declined" } : item) },
       value: "declined",
     };
+  });
+}
+
+type BookingChange = { status: "busy" | "missing" | "different" } |
+  { status: "claimed"; booking: BookingRequest; attempt: string; calendarId: string };
+
+export function claimBookingChange(id: string, calendarId: string, details: BookingDetails | null) {
+  return editQueue<BookingChange>((queue) => {
+    const booking = queue.requests.find(item => item.id === id && item.status === "approved");
+    if (!booking) return { value: { status: "missing" } };
+    const now = Date.now();
+    const prior = queue.change;
+    const sendingAlert = booking.alerts?.some(alert =>
+      (alert.state === "reserved" || alert.state === "sending") && now - alert.at < alertLeaseMs);
+    if (queue.approval || (queue.edit && queue.edit.expires > now) ||
+      sendingAlert || (prior && (prior.id !== id || prior.expires > now))) return { value: { status: "busy" } };
+    if (prior && (prior.calendarId !== calendarId || (details &&
+      (prior.details?.dropoff !== details.dropoff || prior.details?.pickup !== details.pickup)))) {
+      return { value: { status: "different" } };
+    }
+    const attempt = randomUUID();
+    return {
+      next: { ...queue, change: { id, calendarId, details, attempt, expires: now + approvalMs } },
+      value: { status: "claimed", booking, attempt, calendarId },
+    };
+  });
+}
+
+export function finishBookingChange(attempt: string) {
+  return editQueue((queue) => {
+    const change = queue.change;
+    if (!change || change.attempt !== attempt) return { value: false };
+    const requests = queue.requests.map(item => {
+      if (item.id !== change.id) return item;
+      return change.details ? { ...item, details: change.details } : { ...item, status: "cancelled" as const };
+    });
+    return { next: { ...queue, change: undefined, requests }, value: true };
+  });
+}
+
+export function renewBookingChange(attempt: string) {
+  return editQueue((queue) => {
+    const change = queue.change;
+    const now = Date.now();
+    if (!change || change.attempt !== attempt || change.expires <= now) return { value: false };
+    return { next: { ...queue, change: { ...change, expires: now + approvalMs } }, value: true };
+  });
+}
+
+export function alertCanRun(request: BookingRequest, key: string, now = Date.now()) {
+  const previous = request.alerts?.find(item => item.key === key);
+  if (!previous) return true;
+  if (previous.state === "reserved") return now - previous.at >= alertLeaseMs;
+  if (previous.state === "retry") {
+    return now - previous.at >= 60_000 && (!key.startsWith("email:") || previous.startedAt === undefined ||
+      now - previous.startedAt < providerRetryMs);
+  }
+  return (previous.state === "unconfirmed" || previous.state === "sending") &&
+    key.startsWith("email:") && previous.startedAt !== undefined &&
+    now - previous.startedAt < providerRetryMs && now - previous.at >= 60_000;
+}
+
+export function claimOwnerAlert(id: string, dropoff: string, key: string) {
+  return editQueue<{ attempt: string; request: BookingRequest } | null>((queue) => {
+    const request = queue.requests.find(item => item.id === id);
+    if (!request || request.status !== "approved" || request.details?.dropoff !== dropoff ||
+      queue.change?.id === id || !alertCanRun(request, key)) return { value: null };
+    const old = request.alerts?.find(item => item.key === key);
+    const attempt = randomUUID();
+    const alert: AlertAttempt = { key, state: "reserved", at: Date.now(), attempt, startedAt: old?.startedAt };
+    const next = { ...request, alerts: [...(request.alerts ?? []).filter(item => item.key !== key), alert] };
+    return { next: { ...queue, requests: queue.requests.map(item => item.id === id ? next : item) },
+      value: { attempt, request: next } };
+  });
+}
+
+export function beginOwnerAlertSend(id: string, dropoff: string, attempt: string) {
+  return editQueue((queue) => {
+    const request = queue.requests.find(item => item.id === id);
+    const alert = request?.alerts?.find(item => item.attempt === attempt && item.state === "reserved");
+    const now = Date.now();
+    if (!request || request.status !== "approved" || request.details?.dropoff !== dropoff ||
+      queue.change?.id === id || !alert || now - alert.at >= alertLeaseMs) return { value: false };
+    const alerts = request.alerts!.map(item => item === alert ?
+      { ...item, state: "sending" as const, at: now, startedAt: item.startedAt ?? now } : item);
+    return { next: { ...queue, requests: queue.requests.map(item => item.id === id ? { ...item, alerts } : item) },
+      value: true };
+  });
+}
+
+export function finishOwnerAlert(id: string, attempt: string, state: AlertOutcome) {
+  return editQueue((queue) => {
+    const request = queue.requests.find(item => item.id === id);
+    if (!request?.alerts?.some(item => item.attempt === attempt && item.state === "sending")) return { value: undefined };
+    const alerts = request.alerts.map(item => item.attempt === attempt ? { ...item, state, at: Date.now() } : item);
+    const requests = queue.requests.map(item => item.id === id ? { ...item, alerts } : item);
+    return { next: { ...queue, requests }, value: undefined };
   });
 }

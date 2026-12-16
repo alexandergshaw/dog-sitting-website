@@ -79,6 +79,27 @@ writes an all-day entry with the service and number of dogs to Google Calendar.
 The last day of care is included. Customer email remains in the private admin
 queue. Reply to the customer manually from the address shown on their request.
 
+### Booking Requests and Owner Alerts
+
+Visitors pick a service and an open date, then enter their dog’s details,
+stay length, Omaha drop-off and pickup times, and a reply address. The private
+queue keeps a request even if notification delivery is unavailable. Approval
+adds the drop-off and pickup windows to Google Calendar. Each extends from
+30 minutes before to 30 minutes after the selected time. Use **Admin → Bookings**
+to adjust those times or cancel an approved booking.
+
+Set `RESEND_API_KEY` and `DOG_DEN_BOOKING_FROM` (a verified sender) to deliver
+new request emails. `DOG_DEN_BOOKING_TO` can override the public contact address
+as the recipient. The email uses the visitor’s address for replies.
+
+For reminders, set preferences and lead time in **Admin → Alerts**. Email
+reminders use the same Resend settings. Text reminders use
+`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_MESSAGING_SERVICE_SID`.
+Call `GET /api/owner-alerts` every minute from a scheduler with
+`Authorization: Bearer <DOG_DEN_ALERT_JOB_SECRET>`. Keep the secret in server
+configuration and use at least 32 characters. Scheduler cadence controls
+reminder precision. Reminders are attempted only for approved future drop-offs.
+
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More

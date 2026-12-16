@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { appearanceFromForm, defaultAppearance, foregroundForBackground } from "./site-appearance";
 import { brandSlot, brandUrl, defaultMark } from "./site-brand";
 import { defaultRates, defaultReviews, rateText, ratesFromForm, reviewFromForm } from "./site-editor";
+import { publicTypographyCss, textStyleFromForm } from "./site-typography";
 
 function fields(values: Record<string, string>) {
   const form = new FormData();
@@ -66,5 +67,16 @@ describe("owner homepage controls", () => {
     expect(info.channels).toBe(4);
     expect(data[3]).toBe(0);
     expect(data.some((value, index) => index % 4 === 3 && value > 200)).toBe(true);
+  });
+
+  it("applies only known selectors and safe font, size, and color settings to public text blocks", () => {
+    const style = textStyleFromForm(fields({ font: "georgia", size: "42", customColor: "on", color: "#123456" }));
+    expect(style).toEqual({ font: "georgia", size: 42, color: "#123456" });
+    expect(publicTypographyCss({ headline: style!, "review:rover-dina:quote": { size: 22 }, bogus: { size: 110 } }))
+      .toContain(' :is([data-review-id="rover-dina"] blockquote){font-size:min(22px,max(1rem,13vw))!important}');
+    expect(publicTypographyCss({ headline: style!, bogus: { size: 110 } }))
+      .toBe("body:has(main:not(.admin-layout)) :is(#home-title){font-family:Georgia, serif!important;font-size:min(42px,max(1rem,13vw))!important;color:#123456!important}");
+    expect(textStyleFromForm(fields({ font: "</style>", size: "42" }))).toBeNull();
+    expect(textStyleFromForm(fields({ customColor: "on", color: "#000}body{" }))).toBeNull();
   });
 });

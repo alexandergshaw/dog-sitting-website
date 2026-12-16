@@ -1,7 +1,10 @@
 import { readBookingRequests } from "@/lib/booking-requests";
+import { describeLocalTime } from "@/lib/booking-details";
 import { serviceLabel } from "@/lib/google-bookings";
+import { omahaToday } from "@/lib/availability";
+import { configuredChannels, readAlertSettings } from "@/lib/owner-alerts";
 import { googleServiceEmail, readGoogleSettings } from "@/lib/google-calendar";
-import { decideBooking, saveGoogleCalendar } from "./booking-actions";
+import { changeApprovedBooking, decideBooking, saveGoogleCalendar, saveOwnerAlerts } from "./booking-actions";
 
 function replyTo(email: string) {
   const separator = email.lastIndexOf("@");
@@ -45,26 +48,69 @@ export async function GoogleCalendarAdmin() {
   );
 }
 
+export async function AlertsAdmin() {
+  const result = await readAlertSettings().catch(() => null);
+  if (!result) return <p role="status">The private store couldn’t be reached. Please try again.</p>;
+  const { data: settings, revision } = result;
+  const channels = configuredChannels({ ...settings, email: true, text: true });
+  return (
+    <form key={revision} action={saveOwnerAlerts} className="admin-form">
+      <h2>Owner Booking Alerts</h2>
+      <input type="hidden" name="revision" value={revision} />
+      <fieldset className="admin-form">
+        <legend>Delivery</legend>
+        <label className="admin-inline-check">
+          <input name="emailAlerts" type="checkbox" defaultChecked={settings.email} /> Email Alerts
+        </label>
+        <label>Owner Email Address<input name="emailTo" type="email" maxLength={254} defaultValue={settings.emailTo} /></label>
+        {!channels.includes("email") && <p className="admin-help">Email delivery needs a verified sender and email provider connection.</p>}
+        <label className="admin-inline-check">
+          <input name="textAlerts" type="checkbox" defaultChecked={settings.text} /> Text Alerts
+        </label>
+        <label>Owner Mobile Number<input name="phone" type="tel" maxLength={16} defaultValue={settings.phone}
+          placeholder="+14025550100" /></label>
+        {!channels.includes("text") && <p className="admin-help">Text delivery needs a messaging provider connection.</p>}
+      </fieldset>
+      <label>Minutes Before Drop-Off
+        <input type="number" name="leadMinutes" min={1} max={43200} step={1} defaultValue={settings.leadMinutes} required />
+      </label>
+      {!process.env.DOG_DEN_ALERT_JOB_SECRET && <p className="admin-help">Automatic reminders need a scheduled alert job.</p>}
+      <button className="button" type="submit">Save Owner Alerts</button>
+    </form>
+  );
+}
+
 export async function BookingsAdmin() {
   const result = await readBookingRequests().catch(() => null);
   if (!result) return <p role="status">The private store couldn’t be reached. Please try again.</p>;
-  const { requests, approval } = result.data;
+  const { requests, approval, change } = result.data;
   const pending = requests.filter((request) => request.status === "pending");
-  const decided = requests.filter((request) => request.status !== "pending");
+  const today = omahaToday();
+  const upcoming = requests.filter(request => request.status === "approved" && (request.last >= today || change?.id === request.id));
+  const decided = requests.filter(request => request.status === "declined" || request.status === "cancelled" ||
+    request.status === "approved" && !upcoming.includes(request));
   return (
     <section className="admin-bookings" aria-labelledby="booking-requests-title">
       <h2 id="booking-requests-title">Booking Requests</h2>
       <p>Approving a request reserves the dates in Google Calendar. Reply to the requester by email.</p>
       {pending.length === 0 && <p>No pending requests.</p>}
       {approval && <p role="status" className="admin-status">An approval is in progress. If it was interrupted, retry that request first.</p>}
+      {change && <p role="status" className="admin-status">A booking update is in progress. If it was interrupted, retry that update first.</p>}
       {pending.map((request) => (
         <article key={request.id} className="admin-panel">
           <h3>{serviceLabel[request.service]}</h3>
           <p>{request.first}{request.last !== request.first && " through " + request.last} · {request.dogs} {request.dogs === 1 ? "dog" : "dogs"}</p>
           <p><a className="text-link" href={replyTo(request.email)}>{request.email}</a></p>
+          {request.details && <dl className="admin-booking-details">
+            <div><dt>Dog</dt><dd>{request.details.dogName} · {request.details.weight} lb</dd></div>
+            <div><dt>Crate-Trained</dt><dd>{request.details.crateTrained ? "Yes" : "No"}</dd></div>
+            <div><dt>Drop-Off</dt><dd>{describeLocalTime(request.details.dropoff)} Omaha time</dd></div>
+            <div><dt>Pickup</dt><dd>{describeLocalTime(request.details.pickup)} Omaha time</dd></div>
+            <div><dt>Request Email</dt><dd>{request.ownerNotifiedAt ? "Sent to the owner" : "Saved in this queue"}</dd></div>
+          </dl>}
           <form action={decideBooking} className="actions">
             <input type="hidden" name="id" value={request.id} />
-            <button className="button" type="submit" name="intent" value="approve" disabled={Boolean(approval && approval.id !== request.id)}>
+            <button className="button" type="submit" name="intent" value="approve" disabled={Boolean(change || (approval && approval.id !== request.id))}>
               {approval?.id === request.id ? "Retry Approval" : "Approve Booking"}
             </button>
             {approval?.id === request.id
@@ -73,13 +119,59 @@ export async function BookingsAdmin() {
           </form>
         </article>
       ))}
+      {upcoming.length > 0 && <section aria-labelledby="approved-bookings-title">
+        <h3 id="approved-bookings-title">Upcoming Approved Bookings</h3>
+        {upcoming.map(request => (
+          <article className="admin-panel" key={request.id}>
+            <h3>{request.details?.dogName ?? serviceLabel[request.service]}</h3>
+            <p>{serviceLabel[request.service]} · {request.first}{request.last !== request.first && " through " + request.last}</p>
+            <p><a className="text-link" href={replyTo(request.email)}>{request.email}</a></p>
+            {request.alerts?.filter(alert => alert.key.endsWith(":" + request.details?.dropoff)).map(alert => (
+              <p className="admin-help" key={alert.key}>
+                {alert.key.startsWith("email:") ? "Email reminder: " : "Text reminder: "}
+                {alert.state === "sent" ? "Accepted by provider." : alert.state === "failed" ? "Rejected by provider." :
+                  alert.state === "retry" ? "Waiting to retry." : "Delivery unconfirmed."}
+              </p>
+            ))}
+            {change?.id === request.id ? (
+              <form action={changeApprovedBooking}>
+                <input type="hidden" name="id" value={request.id} />
+                <div className="actions">
+                  <button className="button" name="intent" value="retry-change" type="submit">Retry Booking Update</button>
+                  {change.details && <button className="admin-secondary" name="intent" value="cancel-booking"
+                    type="submit">Cancel Booking</button>}
+                </div>
+              </form>
+            ) : !change && !approval && (
+              <details>
+                <summary>Manage Booking</summary>
+                {request.details && <form key={request.details.dropoff + request.details.pickup} className="admin-form" action={changeApprovedBooking}>
+                  <input type="hidden" name="id" value={request.id} />
+                  <fieldset className="admin-counts">
+                    <legend>Handoff Times in Omaha</legend>
+                    <label>Drop-Off<input type="time" name="dropoffTime" defaultValue={request.details.dropoff.slice(-5)} required /></label>
+                    <label>Pickup<input type="time" name="pickupTime" defaultValue={request.details.pickup.slice(-5)} required /></label>
+                  </fieldset>
+                  <button className="button" name="intent" value="reschedule" type="submit">Save Handoff Times</button>
+                </form>}
+                <form action={changeApprovedBooking}>
+                  <input type="hidden" name="id" value={request.id} />
+                  <p>Cancel this booking and remove it from Google Calendar.</p>
+                  <button className="admin-secondary" name="intent" value="cancel-booking" type="submit">Cancel Booking</button>
+                </form>
+              </details>
+            )}
+          </article>
+        ))}
+      </section>}
       {decided.length > 0 && (
         <details>
           <summary>Recent Decisions ({decided.length})</summary>
           <ul>
             {decided.map((request) => (
               <li key={request.id}>
-                {request.first} · {serviceLabel[request.service]} · {request.email} · {request.status === "approved" ? "Approved" : "Declined"}
+                {request.first} · {serviceLabel[request.service]} · {request.email} · {request.status === "approved" ? "Approved" :
+                  request.status === "cancelled" ? "Cancelled" : "Declined"}
               </li>
             ))}
           </ul>

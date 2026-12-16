@@ -1,10 +1,12 @@
 import Image from "next/image";
 import { maxReviews, readCustomerReviews, readRates, type Rates } from "@/lib/site-editor";
 import { brandUrl, readBrand, type BrandSlot } from "@/lib/site-brand";
-import { readAppearance } from "@/lib/site-content";
+import { readAppearance, readTypography } from "@/lib/site-content";
+import { textBlocks } from "@/lib/site-typography";
 import { AppearanceFields } from "./appearance-fields";
 import { BrandFile } from "./brand-file";
-import { changeBrand, changeReviews, saveAppearance, saveRates } from "./site-actions";
+import { TypographyFields } from "./typography-fields";
+import { changeBrand, changeReviews, saveAppearance, saveRates, saveTypography } from "./site-actions";
 
 function RateFields({ service, label, amount }: { service: keyof Rates; label: string; amount: number | null }) {
   return (
@@ -116,5 +118,29 @@ export async function BrandAdmin() {
         </section>
       ))}
     </section>
+  );
+}
+
+export async function TypographyAdmin() {
+  const data = await Promise.all([readTypography(), readCustomerReviews(), readAppearance()]).catch(() => null);
+  if (!data) return <p role="status">The private store couldn’t be reached. Please try again.</p>;
+  const [typography, reviews, appearance] = data;
+  const blocks = [
+    ...textBlocks.map(([id, label]) => ({ id: String(id), label: String(label) })),
+    ...reviews.data.flatMap(review => ["Quote", "Author", "Service", "Source"].map(part => ({
+      id: "review:" + review.id + ":" + part.toLowerCase(),
+      label: review.author + " · Review " + part,
+    }))),
+  ];
+  return (
+    <form key={typography.revision} action={saveTypography} className="admin-form">
+      <h2>Public Text Styles</h2>
+      <input type="hidden" name="revision" value={typography.revision} />
+      <TypographyFields blocks={blocks} initial={typography.data} background={appearance.data.background} />
+      <div className="actions">
+        <button className="button" name="intent" value="save" type="submit">Save Text Style</button>
+        <button className="admin-secondary" name="intent" value="reset" type="submit" formNoValidate>Reset Text Style</button>
+      </div>
+    </form>
   );
 }

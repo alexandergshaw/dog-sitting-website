@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Fragment, type ReactNode } from "react";
 import { AvailabilityCalendar } from "@/components/availability-calendar";
-import { BookingRequestForm } from "@/components/booking-request-form";
 import { CareOptions } from "@/components/care-options";
 import { ContactForm } from "@/components/contact-form";
 import { GuestsAndReviews } from "@/components/guests-and-reviews";
@@ -72,8 +71,7 @@ export default async function HomePage() {
           <a className="text-link" href="#contact">Ask About Your Dates</a>
         </div>
         <div>
-          <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} />
-          {canRequest && <BookingRequestForm today={today} />}
+          <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} canRequest={canRequest} />
         </div>
       </section>
     ),

@@ -52,3 +52,17 @@ and transparent pixels in the default logo.
 
 The starter quotes are attributed to Maria G., Nirupama C., and Dina S. in
 the [published Rover reviews](https://www.rover.com/members/alex-sarah-s-home-247/).
+
+## Booking requests, reminders, and text styles
+
+The focused booking tests verify required request details, local dates derived
+from the selected service and stay length, duplicate request and email behavior,
+and one-hour drop-off and pickup windows for both services. The Calendar
+fixture checks retiming and cancellation against the event versions and checks
+that handoff events do not increase the number of dogs booked.
+
+The reminder tests exercise both channels via fixtures, lead time, cancellation
+fencing, an idempotent email retry, and uncertain SMS delivery. The typography
+test verifies that only known public blocks and validated settings become CSS.
+Live reminder delivery requires configured email or SMS providers and a
+minute-capable scheduler.

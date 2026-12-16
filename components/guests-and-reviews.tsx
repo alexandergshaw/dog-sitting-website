@@ -30,7 +30,7 @@ export function GuestsAndReviews({ photos, reviews }: { photos: Photo[]; reviews
           </header>
           <div className="review-grid">
             {reviews.map((review) => (
-              <article className="review-card" key={review.id}>
+              <article className="review-card" key={review.id} data-review-id={review.id}>
                 <blockquote>“{review.quote}”</blockquote>
                 <footer>
                   <strong>{review.author}</strong>{review.service && <span>{review.service}</span>}

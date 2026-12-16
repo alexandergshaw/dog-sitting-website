@@ -53,4 +53,25 @@ describe("Google Calendar availability", () => {
     expect(hasCapacity({ id: "r2", first: day, last: day, service: "daycare", dogs: 2 }, day, slots)).toBe(false);
     expect(hasCapacity({ id: "r3", first: day, last: day, service: "boarding", dogs: 1 }, day, slots)).toBe(false);
   });
+
+  it("counts confirmed point-in-time Rover stays on their Omaha calendar date", () => {
+    const day = "2027-01-04";
+    const next = "2027-01-05";
+    const stamp = { dateTime: "2027-01-05T05:00:00Z" };
+    const booking = { id: "point", status: "confirmed", summary: "Milo: boarding", start: stamp, end: stamp };
+    const request = { ...booking, id: "request", summary: "George: boarding request" };
+    const midnight = { dateTime: "2027-01-05T06:00:00Z" };
+    const later = { ...booking, id: "next", start: midnight, end: { dateTime: next + "T00:00:00-06:00" } };
+    const visits = indexGoogleBookings([{ events: [booking, request, later], canBeRover: true }], settings, day, next);
+    expect(visits).toEqual({
+      [day]: [{ service: "boarding", dogs: 1 }],
+      [next]: [{ service: "boarding", dogs: 1 }],
+    });
+    expect(() => occupiedDates(booking, day, next)).toThrow("Invalid Google Calendar event span");
+    expect(() => occupiedDates({ ...booking, start: midnight }, day, next, true))
+      .toThrow("Invalid Google Calendar event span");
+    const website = { ...booking, extendedProperties: { private: { dogDenBooking: "abc", service: "daycare" } } };
+    expect(() => indexGoogleBookings([{ events: [website], canBeRover: true }], settings, day, next))
+      .toThrow("Invalid Google Calendar event span");
+  });
 });

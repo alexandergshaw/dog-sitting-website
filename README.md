@@ -51,12 +51,21 @@ replace the key and redeploy.
 ### Google Calendar and Booking Approval
 
 Enable the [Google Calendar API](https://developers.google.com/workspace/calendar/api/guides/overview)
-in a Google Cloud project. Create a dedicated service account and add its JSON
-credential to the Vercel production environment as a sensitive
-`DOG_DEN_GOOGLE_SERVICE_ACCOUNT` variable. Redeploy. Share a private Google
-Calendar with that account and grant **Make Changes to Events**. For a separate
-Rover calendar, grant **See All Event Details**. The account only needs access
-to the calendars this site uses.
+and the IAM Service Account Credentials API in a Google Cloud project. Create a
+dedicated service account. Use [Vercel’s Google federation setup](https://vercel.com/docs/oidc/gcp)
+to configure a provider with Google’s default audience and Vercel’s team issuer. Restrict
+the provider and the account’s **Workload Identity User** grant to this
+project’s production deployment identity. Set these server-only variables in
+Vercel production and redeploy:
+
+- `DOG_DEN_GOOGLE_SERVICE_EMAIL` is the dedicated service account email.
+- `DOG_DEN_GOOGLE_WORKLOAD_AUDIENCE` is the Google provider resource name in the
+  format `//iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/POOL/providers/PROVIDER`.
+
+Existing installations can continue using the sensitive
+`DOG_DEN_GOOGLE_SERVICE_ACCOUNT` JSON variable. Share a private booking calendar
+with the service account and grant **Make Changes to Events**. For a separate
+Rover calendar, grant **See All Event Details**.
 
 In **Admin → Google Calendar**, enter the website bookings calendar ID and the
 optional calendar ID receiving Rover events. Enter the same ID twice if Rover

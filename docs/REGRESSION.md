@@ -24,3 +24,16 @@ page URLs redirect to their matching sections. The contact form requires one
 message and opens an email draft. The calendar distinguishes a confirmed zero
 from an unknown date and reads aggregate counts from a server-side feed when
 one is configured.
+
+## Keyless Google Calendar credentials
+
+The focused Calendar tests exercise the Vercel identity token supplier, the
+Google Calendar OAuth scope, malformed or incomplete federation settings, and
+the existing JSON credential path. An independent offline SDK check verified
+the Google token exchange and token reuse. Production federation and calendar
+access require live verification with the calendars shared.
+
+Confirmed Rover stays sometimes sync as timed events with matching start and
+end timestamps. The availability test verifies that these stays count on their
+Omaha calendar date, including at midnight, while inquiries are ignored and
+invalid website booking spans still fail verification.

@@ -62,7 +62,7 @@ export function bookingOccupancy(event: GoogleEvent, settings: GoogleSettings, c
   return { service, dogs: dogCount(explicit?.[1]) ?? listed ?? (settings.oneDogPerBooking ? 1 : undefined) };
 }
 
-export function occupiedDates(event: GoogleEvent, from: string, through: string): string[] {
+export function occupiedDates(event: GoogleEvent, from: string, through: string, allowPoint = false): string[] {
   let start: string;
   let end: string;
   if (event.start?.date && event.end?.date && isCalendarDay(event.start.date) && isCalendarDay(event.end.date)) {
@@ -71,9 +71,11 @@ export function occupiedDates(event: GoogleEvent, from: string, through: string)
   } else {
     const first = timestamp(event.start);
     const last = timestamp(event.end);
-    if (!(last > first)) throw new Error("Invalid Google Calendar event span");
+    // Some confirmed Rover stays sync as a single timestamp. Count its local day.
+    const roverPoint = allowPoint && last === first;
+    if (!(last > first || roverPoint)) throw new Error("Invalid Google Calendar event span");
     start = omahaToday(new Date(first));
-    end = omahaToday(new Date(last - 1));
+    end = roverPoint ? start : omahaToday(new Date(last - 1));
   }
   if (end < start) throw new Error("Invalid Google Calendar event dates");
   const result: string[] = [];
@@ -111,7 +113,9 @@ export function indexGoogleBookings(
       ids.add(event.id);
       const visit = bookingOccupancy(event, settings, canBeRover);
       if (!visit) continue;
-      for (const day of occupiedDates(event, today, through)) {
+      const confirmedRoverStay = canBeRover && event.status === "confirmed" && visit.service !== undefined &&
+        !event.extendedProperties?.private?.dogDenBooking;
+      for (const day of occupiedDates(event, today, through, confirmedRoverStay)) {
         (dates[day] ??= []).push(visit);
       }
     }

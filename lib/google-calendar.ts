@@ -1,4 +1,5 @@
-import { JWT } from "google-auth-library";
+import { getVercelOidcToken } from "@vercel/oidc";
+import { type AuthClient, IdentityPoolClient, JWT } from "google-auth-library";
 import { unstable_cache } from "next/cache";
 import { type CareService, lastPublicDay } from "./availability";
 import { readAdminDocument } from "./admin-store";
@@ -14,9 +15,34 @@ const emptySettings: GoogleSettings = {
   daycareText: "daycare", confirmedText: "", oneDogPerBooking: false,
 };
 
-let auth: { value: string; jwt: JWT; email: string } | undefined;
+type CalendarCredentials = { value: string; client: AuthClient; email: string };
+let auth: CalendarCredentials | undefined;
 
 function credentials() {
+  const audience = process.env.DOG_DEN_GOOGLE_WORKLOAD_AUDIENCE;
+  const email = process.env.DOG_DEN_GOOGLE_SERVICE_EMAIL;
+  if (audience || email) {
+    if (!audience || !email ||
+        !/^\/\/iam\.googleapis\.com\/projects\/\d+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/.test(audience) ||
+        !/^[a-z\d-]+@[a-z\d-]+\.iam\.gserviceaccount\.com$/.test(email)) return null;
+    const value = audience + ":" + email;
+    if (auth?.value === value) return auth;
+    auth = {
+      value, email,
+      client: new IdentityPoolClient({
+        type: "external_account",
+        audience,
+        subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
+        token_url: "https://sts.googleapis.com/v1/token",
+        service_account_impersonation_url: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/" +
+          encodeURIComponent(email) + ":generateAccessToken",
+        subject_token_supplier: { getSubjectToken: () => getVercelOidcToken({ audience: "https:" + audience }) },
+        scopes: [scope],
+      }),
+    };
+    return auth;
+  }
+
   const value = process.env.DOG_DEN_GOOGLE_SERVICE_ACCOUNT;
   if (!value) return null;
   if (auth?.value === value) return auth;
@@ -28,7 +54,7 @@ function credentials() {
     }
     auth = {
       value, email: json.client_email,
-      jwt: new JWT({ email: json.client_email, key: json.private_key, scopes: [scope] }),
+      client: new JWT({ email: json.client_email, key: json.private_key, scopes: [scope] }),
     };
     return auth;
   } catch {
@@ -59,7 +85,7 @@ async function authorized<T>(url: string, data?: GoogleEvent, deadline?: AbortSi
   if (!configured) throw new Error("Google Calendar service account is unavailable");
   const signal = deadline ? AbortSignal.any([deadline, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000);
   signal.throwIfAborted();
-  const tokenRequest = configured.jwt.getAccessToken();
+  const tokenRequest = configured.client.getAccessToken();
   const { token } = await new Promise<Awaited<typeof tokenRequest>>((resolve, reject) => {
     const aborted = () => reject(signal.reason);
     signal.addEventListener("abort", aborted, { once: true });

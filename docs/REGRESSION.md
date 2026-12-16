@@ -49,3 +49,6 @@ with smooth scrolling when reduced motion is off.
 quote mode, rate validation, review attribution and HTTPS source links,
 the required section order, separate corner settings, separate brand URLs,
 and transparent pixels in the default logo.
+
+The starter quotes are attributed to Maria G., Nirupama C., and Dina S. in
+the [published Rover reviews](https://www.rover.com/members/alex-sarah-s-home-247/).

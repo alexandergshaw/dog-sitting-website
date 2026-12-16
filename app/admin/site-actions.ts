@@ -60,11 +60,11 @@ export async function changeBrand(form: FormData) {
   await requireEditor();
   const slot = formText(form, "slot");
   const intent = formText(form, "intent");
-  if (!brandSlot(slot) || (intent !== "upload" && intent !== "reset")) returnTo("brand", "invalid-upload");
+  if (!brandSlot(slot) || (intent !== "upload" && intent !== "reset")) returnTo("brand", "invalid-brand-upload");
   let asset: Buffer | undefined;
   if (intent === "upload") {
     const file = form.get("image");
-    if (!(file instanceof File) || !file.size || file.size > 3 * 1024 * 1024) returnTo("brand", "invalid-upload");
+    if (!(file instanceof File) || !file.size || file.size > 3 * 1024 * 1024) returnTo("brand", "invalid-brand-upload");
     try {
       const bytes = Buffer.from(await file.arrayBuffer());
       if (!isSupportedRaster(bytes)) throw new Error("Unsupported image signature");
@@ -74,7 +74,7 @@ export async function changeBrand(form: FormData) {
       const size = slot === "favicon" ? 128 : 256;
       asset = await image.rotate().resize(size, size, { fit: "contain", background: "#0000" }).png().toBuffer();
     } catch {
-      returnTo("brand", "invalid-upload");
+      returnTo("brand", "invalid-brand-upload");
     }
   }
 

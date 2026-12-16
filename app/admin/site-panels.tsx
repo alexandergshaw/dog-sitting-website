@@ -28,7 +28,7 @@ export async function RatesAdmin() {
   const result = await readRates().catch(() => null);
   if (!result) return <p role="status">The private store couldn’t be reached. Please try again.</p>;
   return (
-    <form action={saveRates} className="admin-form">
+    <form key={result.revision} action={saveRates} className="admin-form">
       <h2>Service Rates</h2>
       <input type="hidden" name="revision" value={result.revision} />
       <RateFields service="boarding" label="Overnight Boarding" amount={result.data.boarding} />
@@ -82,7 +82,7 @@ export async function AppearanceAdmin() {
     <form action={saveAppearance} className="admin-form">
       <h2>Site Appearance</h2>
       <input type="hidden" name="revision" value={result.revision} />
-      <AppearanceFields initial={result.data} />
+      <AppearanceFields key={result.revision} initial={result.data} />
       <button className="button" type="submit">Save Appearance</button>
     </form>
   );
@@ -106,7 +106,7 @@ export async function BrandAdmin() {
           <form action={changeBrand} className="admin-form">
             <input type="hidden" name="revision" value={result.revision} />
             <input type="hidden" name="slot" value={slot} />
-            <BrandFile label={label} size={size} />
+            <BrandFile key={result.revision} label={label} size={size} />
             <div className="actions">
               <button className="button" name="intent" value="upload" type="submit">Upload {label}</button>
               {result.data[slot] && <button className="admin-secondary" name="intent" value="reset"

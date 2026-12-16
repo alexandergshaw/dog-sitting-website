@@ -39,8 +39,9 @@ export function appearanceFromForm(form: FormData): Appearance | null {
     { order: order as SectionId[], background, buttonRadius, photoRadius };
 }
 
-export function backgroundUsesLightText(color: string) {
+export function foregroundForBackground(color: string) {
   const values = [1, 3, 5].map(offset => parseInt(color.slice(offset, offset + 2), 16) / 255)
     .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-  return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722 < 0.179;
+  const luminance = values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
+  return luminance < 0.179 ? "#fff" : "#000";
 }

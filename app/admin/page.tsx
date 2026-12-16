@@ -34,6 +34,7 @@ const notices: Record<string, string> = {
   "invalid-review": "Enter a reviewer name, review text, and a valid HTTPS source link if you have one.",
   "review-limit": "Remove a review before adding another.",
   "invalid-appearance": "Choose a valid color and corner radius, and include every homepage section.",
+  "invalid-brand-upload": "Choose a still JPEG, PNG, or WebP file up to 3 MB.",
   removed: "Photo removed from the library.",
   "invalid-google": "Enter valid Google Calendar IDs and short matching text.",
   "google-error": "Google Calendar could not be verified. Check the calendar IDs and sharing permissions.",

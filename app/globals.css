@@ -16,14 +16,15 @@ body { margin: 0; color: var(--ink); background: var(--paper); font: 1rem/1.65 v
 body:has(main:not(.admin-layout)) { background: var(--owner-background, var(--paper)); color: var(--owner-ink, var(--ink)); }
 body:has(main:not(.admin-layout)) :is(.button, .site-nav > .button) { border-radius: var(--owner-button-radius, .18rem); }
 body:has(main:not(.admin-layout)) :is(.hero-photo-frame, .dog-photo, .guest-photos li) { border-radius: var(--owner-photo-radius, 0); }
-body.has-owner-background :is(.hero-description, .hero-photo figcaption, .opening-details p, .rate-list dt, .rate-list dd, .reviews-section footer, .site-footer p, #availability h2 + p) {
-  color: var(--owner-ink);
+body:has(main:not(.admin-layout)) :is(.hero-description, .hero-photo figcaption, .opening-details p, .rate-list dd, .reviews-section footer, .site-footer p, #availability h2 + p) {
+  color: var(--owner-ink, var(--muted));
 }
-body.has-owner-background :is(.eyebrow, .home-opening .text-link, #availability .text-link, .guest-header .text-link, .site-nav > .button-small) { color: var(--owner-link); }
-body.has-owner-background .site-nav > .button-small:hover { color: var(--white); }
-body.has-owner-background .review-card footer strong { color: inherit; }
-body.has-owner-background :is(.host-band, .contact-band, .availability-calendar, .booking-request form, .admin-layout) { color: var(--ink); }
-body.has-owner-background .booking-request form { background: var(--paper); padding: .85rem; }
+body:has(main:not(.admin-layout)) :is(.rate-list dt, .review-card footer strong) { color: var(--owner-ink, var(--ink)); }
+body:has(main:not(.admin-layout)) :is(.eyebrow, .home-opening .text-link, #availability .text-link, .guest-header .text-link, .site-nav > .button-small) { color: var(--owner-ink, var(--accent-dark)); }
+body:has(main:not(.admin-layout)) .site-nav > .button-small:hover { color: var(--white); }
+body:has(main:not(.admin-layout)) :is(.site-header, .site-footer, .home-opening, #availability, .guest-band) a:focus-visible { outline-color: var(--owner-ink, var(--accent)); }
+body:has(main:not(.admin-layout)) :is(.host-band, .contact-band, .availability-calendar, .booking-request form) { color: var(--ink); }
+body[data-custom-background]:has(main:not(.admin-layout)) .booking-request form { background: var(--paper); padding: .85rem; }
 p { margin: 0; }
 h1, h2, h3 { margin: 0; font-family: var(--font-site-serif), Georgia, serif; font-weight: 500; letter-spacing: -.025em; line-height: 1.04; }
 h1 { font-size: clamp(3.25rem, 6.75vw, 6.25rem); }
@@ -95,7 +96,7 @@ html:has(.home-opening) { scroll-behavior: smooth; }
 .review-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(1rem, 2.6vw, 2.6rem); border-block: 1px solid var(--line); }
 .review-card { display: grid; grid-template-rows: 1fr auto; gap: .9rem; margin: 0; padding-block: 1.4rem; }
 .review-card > blockquote { margin: 0; font-size: .98rem; line-height: 1.65; overflow-wrap: anywhere; }
-.review-card footer { display: flex; flex-wrap: wrap; gap: .2rem .55rem; color: var(--muted); font-size: .76rem; }
+.review-card footer { display: flex; flex-wrap: wrap; gap: .2rem .55rem; color: var(--muted); font-size: .76rem; overflow-wrap: anywhere; }
 .review-card footer strong { color: var(--ink); }
 
 .contact-band { background: var(--soft); border-top: 1px solid #d4d8d0; }
@@ -175,7 +176,8 @@ html:has(.home-opening) { scroll-behavior: smooth; }
 .rate-list dt { color: var(--ink); font-size: 1rem; }
 .rate-list dd { margin: 0; color: var(--muted); font-weight: 680; }
 .admin-review-list { display: grid; gap: .85rem; margin: 1rem 0; padding: 0; list-style: none; }
-.admin-review-list p { margin-block: .45rem; overflow-wrap: anywhere; }
+.admin-review-list { overflow-wrap: anywhere; }
+.admin-review-list p { margin-block: .45rem; }
 .admin-brand-panel { margin-top: 1rem; }
 .admin-brand-panel > img { margin-block: .65rem; object-fit: contain; }
 .admin-section-order { display: grid; gap: .5rem; list-style-position: inside; margin: 0; padding: 0; }

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { backgroundUsesLightText, sectionLabels, type Appearance, type SectionId } from "@/lib/site-appearance";
+import { useLayoutEffect, useRef, useState } from "react";
+import { foregroundForBackground, sectionLabels, type Appearance, type SectionId } from "@/lib/site-appearance";
 
 export function AppearanceFields({ initial }: { initial: Appearance }) {
   const [order, setOrder] = useState(initial.order);
@@ -13,12 +13,19 @@ export function AppearanceFields({ initial }: { initial: Appearance }) {
   const [buttonRadius, setButtonRadius] = useState(initial.buttonRadius ?? 3);
   const [customPhotos, setCustomPhotos] = useState(initial.photoRadius !== null);
   const [photoRadius, setPhotoRadius] = useState(initial.photoRadius ?? 0);
+  const focusTarget = useRef<HTMLButtonElement>(null);
 
-  function move(from: number, to: number) {
+  useLayoutEffect(() => {
+    focusTarget.current?.focus({ preventScroll: true });
+    focusTarget.current = null;
+  }, [order]);
+
+  function move(from: number, to: number, button?: HTMLButtonElement) {
     if (from < 0 || to < 0 || to >= order.length || from === to) return;
     const next = [...order];
     const [section] = next.splice(from, 1);
     next.splice(to, 0, section);
+    focusTarget.current = button ?? null;
     setOrder(next);
     setAnnouncement(sectionLabels[section] + " moved to position " + (to + 1) + ".");
   }
@@ -46,9 +53,9 @@ export function AppearanceFields({ initial }: { initial: Appearance }) {
               <span>{sectionLabels[section]}</span>
               <div>
                 <button type="button" className="admin-secondary" aria-disabled={index === 0}
-                  aria-label={"Move " + sectionLabels[section] + " up"} onClick={() => move(index, index - 1)}>Up</button>
+                  aria-label={"Move " + sectionLabels[section] + " up"} onClick={e => move(index, index - 1, e.currentTarget)}>Up</button>
                 <button type="button" className="admin-secondary" aria-disabled={index === order.length - 1}
-                  aria-label={"Move " + sectionLabels[section] + " down"} onClick={() => move(index, index + 1)}>Down</button>
+                  aria-label={"Move " + sectionLabels[section] + " down"} onClick={e => move(index, index + 1, e.currentTarget)}>Down</button>
               </div>
             </li>
           ))}
@@ -83,7 +90,7 @@ export function AppearanceFields({ initial }: { initial: Appearance }) {
           <output>{customPhotos ? photoRadius + " px" : "Default"}</output>
         </label>
         <div className="admin-appearance-preview" style={{ background: customBackground ? background : undefined,
-          color: customBackground && backgroundUsesLightText(background) ? "#fff" : "#161916" }}>
+          color: customBackground ? foregroundForBackground(background) : undefined }}>
           <p>Preview</p>
           <span className="button" style={{ borderRadius: customButtons ? buttonRadius : undefined }}>Check Availability</span>
           <span className="admin-preview-photo" style={{ borderRadius: customPhotos ? photoRadius : undefined }}>Photo</span>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import { Geist, Newsreader } from "next/font/google";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
-import { backgroundUsesLightText } from "@/lib/site-appearance";
+import { foregroundForBackground } from "@/lib/site-appearance";
 import { brandUrl, publicBrand } from "@/lib/site-brand";
 import { publicAppearance } from "@/lib/site-content";
 import { siteName, siteUrl } from "@/lib/site";
@@ -34,17 +34,15 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const [{ order, background, buttonRadius, photoRadius }, brand] = await Promise.all([publicAppearance(), publicBrand()]);
   const logo = brandUrl(brand, "logo");
-  const lightText = background ? backgroundUsesLightText(background) : false;
   const style = {
     "--owner-background": background ?? undefined,
-    "--owner-ink": background ? (lightText ? "#fff" : "#141714") : undefined,
-    "--owner-link": background ? (lightText ? "#fff" : "#120b08") : undefined,
+    "--owner-ink": background ? foregroundForBackground(background) : undefined,
     "--owner-button-radius": buttonRadius === null ? undefined : buttonRadius + "px",
     "--owner-photo-radius": photoRadius === null ? undefined : photoRadius + "px",
   } as CSSProperties;
   return (
     <html lang="en">
-      <body className={`${sans.variable} ${serif.variable}${background ? " has-owner-background" : ""}`} style={style}>
+      <body className={`${sans.variable} ${serif.variable}`} style={style} data-custom-background={background ? "" : undefined}>
         <SiteHeader order={order} logo={logo} />
         {children}
         <SiteFooter logo={logo} />

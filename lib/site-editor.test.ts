@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { appearanceFromForm, backgroundUsesLightText, defaultAppearance } from "./site-appearance";
+import { appearanceFromForm, defaultAppearance, foregroundForBackground } from "./site-appearance";
 import { brandSlot, brandUrl, defaultMark } from "./site-brand";
 import { defaultRates, defaultReviews, rateText, ratesFromForm, reviewFromForm } from "./site-editor";
 
@@ -51,8 +51,9 @@ describe("owner homepage controls", () => {
     for (const override of invalidValues) {
       expect(appearanceFromForm(fields({ order: order.join(","), ...override }))).toBeNull();
     }
-    expect(backgroundUsesLightText("#192538")).toBe(true);
-    expect(backgroundUsesLightText("#f8f6f1")).toBe(false);
+    expect(foregroundForBackground("#192538")).toBe("#fff");
+    expect(foregroundForBackground("#f8f6f1")).toBe("#000");
+    expect(foregroundForBackground("#767676")).toBe("#000");
   });
 
   it("serves distinct brand URLs and retains an alpha channel in the default mark", async () => {

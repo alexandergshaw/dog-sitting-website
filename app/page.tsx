@@ -41,14 +41,16 @@ export default async function HomePage() {
       </section>
     ),
     availability: (
-      <section id="availability" tabIndex={-1} className="site-wrap content-section booking-layout" aria-labelledby="availability-title">
-        <div>
-          <h2 id="availability-title">Check Availability</h2>
-          <p>Check your dates before adding your dog’s details.</p>
-        </div>
-        <div>
-          <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} canRequest={canRequest}
-            rates={rateLabels} prices={rates} />
+      <section id="availability" tabIndex={-1} className="availability-band" aria-labelledby="availability-title">
+        <div className="site-wrap content-section booking-layout">
+          <div>
+            <h2 id="availability-title">Check Availability</h2>
+            <p>Check your dates before adding your dog’s details.</p>
+          </div>
+          <div>
+            <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} canRequest={canRequest}
+              rates={rateLabels} prices={rates} />
+          </div>
         </div>
       </section>
     ),

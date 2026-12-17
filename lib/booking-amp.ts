@@ -79,13 +79,13 @@ export function bookingAmpEmail(title: string, preview: string, url: string, rev
 <script async custom-template="amp-mustache" src="https://cdn.ampproject.org/v0/amp-mustache-0.2.js"></script>
 <style amp4email-boilerplate>body{visibility:hidden}</style>
 <style amp-custom>
-body{margin:0;background:#f7f4ec;color:#242d27;font-family:Arial,sans-serif}
+body{margin:0;background:#f7f4ec;color:#222b37;font-family:Arial,sans-serif}
 main{margin:16px auto;padding:22px;max-width:550px;background:#fffefa}
 h1{font-family:Georgia,serif;font-size:28px;margin:18px 0 10px}
 h2{font-size:18px}
 p,li{font-size:16px;line-height:1.5}
 ul{padding-left:20px}
-a{display:inline-block;background:#234e3d;color:#fffefa;padding:12px 18px;font-weight:bold}
+a{display:inline-block;background:#28466e;color:#fffefa;padding:12px 18px;font-weight:bold}
 </style>
 </head>
 <body><main>

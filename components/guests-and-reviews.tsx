@@ -12,7 +12,7 @@ export function GuestsAndReviews({ photos, reviews }: { photos: Photo[]; reviews
         {reviews.length > 0 && <section id="reviews" tabIndex={-1} className="reviews-section" aria-labelledby="review-title">
           <header className="guest-header">
             <h2 id="review-title">Customer Reviews</h2>
-            <a className="text-link" href={roverUrl}>Read Reviews on Rover</a>
+            <a className="text-link" href={roverUrl}>All Reviews on Rover</a>
           </header>
           <div className="review-grid">
             {reviews.map((review) => (

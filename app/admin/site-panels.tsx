@@ -1,12 +1,12 @@
 import Image from "next/image";
-import { maxReviews, readCustomerReviews, readRates, type Rates } from "@/lib/site-editor";
+import { maxReviews, publishedReviews, readCustomerReviews, readRates, type Rates } from "@/lib/site-editor";
 import { brandUrl, readBrand, type BrandSlot } from "@/lib/site-brand";
 import { readAppearance, readTypography } from "@/lib/site-content";
 import { textBlocks } from "@/lib/site-typography";
 import { AppearanceFields } from "./appearance-fields";
 import { BrandFile } from "./brand-file";
 import { TypographyFields } from "./typography-fields";
-import { changeBrand, changeReviews, saveAppearance, saveRates, saveTypography } from "./site-actions";
+import { changeBrand, changeReviews, saveAppearance, saveRates, saveReviewVisibility, saveTypography } from "./site-actions";
 
 function RateFields({ service, label, amount }: { service: keyof Rates; label: string; amount: number | null }) {
   return (
@@ -47,7 +47,7 @@ export async function ReviewsAdmin() {
   return (
     <section className="admin-reviews" aria-labelledby="admin-reviews-title">
       <h2 id="admin-reviews-title">Customer Reviews</h2>
-      {reviews.length === 0 && <p>No reviews are published.</p>}
+      {publishedReviews(reviews).length === 0 && <p>No reviews are published.</p>}
       {reviews.length < maxReviews && (
         <form action={changeReviews} className="admin-form">
           <input type="hidden" name="revision" value={revision} />
@@ -55,15 +55,19 @@ export async function ReviewsAdmin() {
           <label>Service or Attribution (Optional)<input name="service" maxLength={80} /></label>
           <label>Review<textarea name="quote" maxLength={600} rows={4} required /></label>
           <label>Source Link (Optional)<input name="source" type="url" maxLength={300} /></label>
+          <label className="admin-inline-check"><input type="checkbox" name="hidden" /> Keep Hidden Until Published</label>
           <button className="button" name="intent" value="add" type="submit">Add Review</button>
         </form>
       )}
-      <ul className="admin-review-list">
+      <ul className="admin-review-list" key={revision}>
         {reviews.map((review) => (
           <li key={review.id} className="admin-panel">
             <h3>{review.author}</h3>
+            {review.service && <p>{review.service}</p>}
             <p>{review.quote}</p>
             {review.source && <a className="text-link" href={review.source}>Read the Source</a>}
+            <p><label><input type="checkbox" name="visibleReview" value={review.id} defaultChecked={!review.hidden}
+                form="review-visibility" aria-label={"Show Review by " + review.author} /> Show on Website</label></p>
             <form action={changeReviews}>
               <input type="hidden" name="revision" value={revision} />
               <input type="hidden" name="id" value={review.id} />
@@ -73,6 +77,10 @@ export async function ReviewsAdmin() {
           </li>
         ))}
       </ul>
+      {reviews.length > 0 && <form id="review-visibility" action={saveReviewVisibility}>
+        <input type="hidden" name="revision" value={revision} />
+        <button className="button" type="submit">Save Review Visibility</button>
+      </form>}
     </section>
   );
 }

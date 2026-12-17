@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { circleFavicon } from "./favicon-image";
 import { appearanceFromForm, appearanceWithServices, defaultAppearance, foregroundForBackground } from "./site-appearance";
 import { brandSlot, brandUrl, defaultMark } from "./site-brand";
-import { defaultRates, defaultReviews, rateText, ratesFromForm, reviewFromForm } from "./site-editor";
+import { defaultRates, defaultReviews, publishedReviews, rateText, ratesFromForm, reviewFromForm, updateReviewVisibility } from "./site-editor";
 import { publicTypographyCss, textStyleFromForm } from "./site-typography";
 
 function fields(values: Record<string, string>) {
@@ -38,6 +38,19 @@ describe("owner homepage controls", () => {
     for (const source of ["javascript:alert(1)", "//example.com", "https://a:b@example.com/", "http://example.com"]) {
       expect(reviewFromForm(fields({ ...content, source }))).toBeNull();
     }
+  });
+
+  it("keeps existing reviews published by default and saves a reversible selection in stored order", () => {
+    const [first, second, third] = defaultReviews;
+    const saved = [first, { ...second, hidden: true }, third];
+    expect(publishedReviews(saved)).toEqual([first, third]);
+    const updated = updateReviewVisibility(saved, [third.id, second.id])!;
+    expect(publishedReviews(updated).map(review => review.id)).toEqual([second.id, third.id]);
+    expect(updated[0]).toEqual({ ...first, hidden: true });
+    expect(updated[2]).toBe(third);
+    expect(publishedReviews(updateReviewVisibility(updated, [])!)).toEqual([]);
+    expect(updateReviewVisibility(saved, [first.id, first.id])).toBeNull();
+    expect(updateReviewVisibility(saved, ["missing"])).toBeNull();
   });
 
   it("requires the exact homepage section set and saves each color and radius independently", () => {

@@ -14,6 +14,7 @@ import { isSupportedRaster } from "@/lib/site-images";
 import { textSelector, textStyleFromForm, typographyPath } from "@/lib/site-typography";
 import {
   formText, maxReviews, ratesFromForm, ratesPath, readCustomerReviews, readRates, reviewFromForm, reviewsPath,
+  updateReviewVisibility,
 } from "@/lib/site-editor";
 
 export async function saveRates(form: FormData) {
@@ -39,7 +40,20 @@ export async function changeReviews(form: FormData) {
     if (revision !== formText(form, "revision")) return false;
     if (review && reviews.length >= maxReviews) return "review-limit";
     if (!review && !reviews.some(item => item.id === id)) return "invalid-review";
-    const next = review ? [...reviews, { ...review, id: randomUUID() }] : reviews.filter(item => item.id !== id);
+    const next = review ? [...reviews, { ...review, id: randomUUID(), hidden: formText(form, "hidden") === "on" }] :
+      reviews.filter(item => item.id !== id);
+    return writeAdminDocument(reviewsPath, next, revision);
+  });
+  returnTo("reviews", status);
+}
+
+export async function saveReviewVisibility(form: FormData) {
+  await requireEditor();
+  const status = await update("reviews", async () => {
+    const { data: reviews, revision } = await readCustomerReviews();
+    if (revision !== formText(form, "revision")) return false;
+    const next = updateReviewVisibility(reviews, form.getAll("visibleReview"));
+    if (!next) return "invalid-review";
     return writeAdminDocument(reviewsPath, next, revision);
   });
   returnTo("reviews", status);

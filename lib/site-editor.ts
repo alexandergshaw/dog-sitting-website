@@ -6,14 +6,15 @@ export const defaultRates: Rates = { boarding: 2000, daycare: 2000 };
 export const ratesPath = "site/rates-v1.json";
 export const reviewsPath = "site/reviews-v1.json";
 
-export type CustomerReview = { id: string; author: string; service: string; quote: string; source?: string };
+export type CustomerReview = { id: string; author: string; service: string; quote: string; source?: string; hidden?: boolean };
 export const maxReviews = 30;
 export const defaultReviews: CustomerReview[] = [
-  { id: "rover-maria", author: "Maria G.", service: "Boarding Client",
-    quote: "kept our minds at ease with daily photo and video updates.", source: roverUrl },
-  { id: "rover-nirupama", author: "Nirupama C.", service: "Boarding Client",
-    quote: "Maple was very happy throughout her stay.", source: roverUrl },
-  { id: "rover-dina", author: "Dina S.", service: "Boarding Client", quote: "He made friends!", source: roverUrl },
+  { id: "rover-chris", author: "Chris J.", service: "Boarding",
+    quote: "my dog gets so excited when we get there", source: roverUrl },
+  { id: "rover-ashley", author: "Ashley P.", service: "Doggy Daycare",
+    quote: "They let me set up a meet and greet", source: roverUrl },
+  { id: "rover-maria", author: "Maria G.", service: "Boarding",
+    quote: "daily photo and video updates", source: roverUrl },
 ];
 
 export function readRates() {
@@ -22,6 +23,19 @@ export function readRates() {
 
 export function readCustomerReviews() {
   return readAdminDocument(reviewsPath, defaultReviews);
+}
+
+export function publishedReviews(reviews: CustomerReview[]) {
+  return reviews.filter(review => !review.hidden);
+}
+
+export function updateReviewVisibility(reviews: CustomerReview[], visibleIds: FormDataEntryValue[]) {
+  const visible = new Set(visibleIds);
+  if (visible.size !== visibleIds.length || visibleIds.some(id => !reviews.some(review => review.id === id))) return null;
+  return reviews.map(review => {
+    const hidden = !visible.has(review.id);
+    return hidden === Boolean(review.hidden) ? review : { ...review, hidden };
+  });
 }
 
 export function formText(form: FormData, name: string) {
@@ -51,7 +65,7 @@ export function rateText(rates: Rates, service: keyof Rates) {
   return service === "boarding" ? `From ${price} per night` : `${price} per day`;
 }
 
-export function reviewFromForm(form: FormData): Omit<CustomerReview, "id"> | null {
+export function reviewFromForm(form: FormData): Omit<CustomerReview, "id" | "hidden"> | null {
   const author = formText(form, "author");
   const service = formText(form, "service");
   const quote = formText(form, "quote");

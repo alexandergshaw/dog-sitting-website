@@ -3,7 +3,7 @@ import { type CalendarPlans, type DayPlan, omahaToday, publicSlots } from "./ava
 import { readAdminDocument, storageConfigured } from "./admin-store";
 import { googleBookings, googleServiceEmail, readGoogleSettings, recentGoogleBookings } from "./google-calendar";
 import { defaultLibrary, type PhotoLibrary, publicPhotos } from "./site-photos";
-import { defaultRates, defaultReviews, readCustomerReviews, readRates } from "./site-editor";
+import { defaultRates, defaultReviews, publishedReviews, readCustomerReviews, readRates } from "./site-editor";
 import { appearancePath, appearanceWithServices, defaultAppearance } from "./site-appearance";
 import { typographyPath, type Typography } from "./site-typography";
 
@@ -69,7 +69,7 @@ export async function getSiteContent() {
     siteAvailability(today),
     readPhotoLibrary().then(({ data }) => publicPhotos(data)),
     readRates().then(({ data }) => data),
-    readCustomerReviews().then(({ data }) => data),
+    readCustomerReviews().then(({ data }) => publishedReviews(data)),
   ]);
   return {
     today,

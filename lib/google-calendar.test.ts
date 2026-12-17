@@ -144,7 +144,8 @@ describe("Google Calendar handoffs", () => {
     await writeGoogleBooking(settings.bookingCalendarId, rescheduled);
     if (kind === "weekly") {
       expect(events.get("dogden1234")).toMatchObject({
-        recurrence: ["RDATE;VALUE=DATE:20261223,20270106"], end: { date: "2026-12-17" },
+        recurrence: ["RDATE;VALUE=DATE:20261223,20270106"],
+        start: { timeZone: "America/Chicago" }, end: { date: "2026-12-17", timeZone: "America/Chicago" },
       });
       expect(events.get("dogden1234d")?.recurrence).toEqual(["RDATE:20261223T063000Z,20270106T063000Z"]);
     }

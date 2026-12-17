@@ -249,8 +249,9 @@ export async function writeGoogleBooking(calendarId: string, booking: CalendarBo
     const data = await authorized<GoogleEvent>(eventsUrl(calendarId) + "?sendUpdates=none", {
       id: eventId(booking.id),
       summary: "Omaha Dog Den – " + serviceLabel[booking.service],
-      start: { date: booking.first },
-      end: { date: shiftDay(booking.visits ? booking.first : booking.last, 1) },
+      start: { date: booking.first, ...(booking.visits && { timeZone: omahaTimeZone }) },
+      end: { date: shiftDay(booking.visits ? booking.first : booking.last, 1),
+        ...(booking.visits && { timeZone: omahaTimeZone }) },
       recurrence: bookingRecurrence(booking),
       extendedProperties: {
         private: { dogDenBooking: booking.id, service: booking.service, dogs: String(booking.dogs) },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
+import { circleFavicon } from "./favicon-image";
 import { appearanceFromForm, defaultAppearance, foregroundForBackground } from "./site-appearance";
 import { brandSlot, brandUrl, defaultMark } from "./site-brand";
 import { defaultRates, defaultReviews, rateText, ratesFromForm, reviewFromForm } from "./site-editor";
@@ -62,11 +63,17 @@ describe("owner homepage controls", () => {
     expect(brandSlot("logo")).toBe(true);
     expect(brandSlot("../logo")).toBe(false);
     expect(brandUrl({ logo, favicon: null }, "logo")).toBe("/api/site-brand/logo/" + logo);
-    expect(brandUrl({ logo, favicon: null }, "favicon")).toBe(defaultMark);
+    expect(brandUrl({ logo, favicon: null }, "favicon")).toBe("/favicon-circle");
+    expect(brandUrl({ logo: null, favicon: logo }, "favicon")).toBe("/api/site-brand/favicon/" + logo + "?backing=circle");
     const { data, info } = await sharp("public" + defaultMark).raw().toBuffer({ resolveWithObject: true });
     expect(info.channels).toBe(4);
     expect(data[3]).toBe(0);
     expect(data.some((value, index) => index % 4 === 3 && value > 200)).toBe(true);
+    const favicon = await circleFavicon(await sharp("public" + defaultMark).png().toBuffer());
+    const pixels = await sharp(Buffer.from(favicon)).ensureAlpha().raw().toBuffer();
+    expect([...pixels.subarray(0, 4)]).toEqual([0, 0, 0, 0]);
+    const circle = (5 * 128 + 64) * 4;
+    expect([...pixels.subarray(circle, circle + 4)]).toEqual([255, 255, 255, 255]);
   });
 
   it("applies only known selectors and safe font, size, and color settings to public text blocks", () => {

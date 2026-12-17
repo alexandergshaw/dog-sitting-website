@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { datesInRange, type DailySlots } from "./availability";
+import { datesInRange, slotsForService, type DailySlots } from "./availability";
 import { readAdminDocument, writeAdminDocument } from "./admin-store";
 import { requestDetails, type BookingDetails } from "./booking-details";
 import type { CalendarBooking } from "./google-calendar";
@@ -16,6 +16,9 @@ export type BookingRequest = CalendarBooking & {
   status: "pending" | "approved" | "declined" | "cancelled";
   ownerNotifiedAt?: number;
   requestEmail?: { attempts: number; lastAttempt: number; nextAttempt: number };
+  confirmationEmail?: {
+    approvedAt: number; nextAttempt: number; details?: BookingDetails; sentAt?: number; sendingUntil?: number; version?: number;
+  };
   alerts?: AlertAttempt[];
 };
 
@@ -49,9 +52,7 @@ export function requestFromForm(form: FormData, today: string): BookingRequest |
 export function hasCapacity(booking: CalendarBooking, today: string, slots: Record<string, DailySlots>) {
   const days = datesInRange(booking.first, booking.last, today);
   return days.length > 0 && days.every((date) => {
-    const entry = slots[date];
-    if (!entry) return false;
-    const open = "shared" in entry ? entry.shared : entry[booking.service];
+    const open = slotsForService(slots[date], booking.service);
     return open !== undefined && open >= booking.dogs;
   });
 }
@@ -121,6 +122,35 @@ export function claimRequestEmail(id: string) {
   });
 }
 
+export function canSendGuestConfirmation(request: BookingRequest, now = Date.now()) {
+  const email = request.confirmationEmail;
+  return request.status === "approved" && Boolean(request.details) && Boolean(email &&
+    !email.sentAt && email.nextAttempt <= now && now - email.approvedAt < providerRetryMs);
+}
+
+export function claimGuestConfirmation(id: string) {
+  return editQueue<BookingRequest | null>((queue) => {
+    const request = queue.requests.find(item => item.id === id);
+    const now = Date.now();
+    if (!request?.confirmationEmail || queue.change?.id === id || !canSendGuestConfirmation(request, now)) return { value: null };
+    const claimed = { ...request.confirmationEmail, nextAttempt: now + 5 * 60_000, sendingUntil: now + alertLeaseMs,
+      details: request.confirmationEmail.details ?? request.details };
+    const next = { ...request, confirmationEmail: claimed };
+    return { next: { ...queue, requests: queue.requests.map(item => item.id === id ? next : item) }, value: next };
+  });
+}
+
+export function markGuestConfirmed(id: string, version: number) {
+  return editQueue((queue) => {
+    const request = queue.requests.find(item => item.id === id);
+    if (!request?.confirmationEmail || request.confirmationEmail.sentAt ||
+      (request.confirmationEmail.version ?? 0) !== version) return { value: undefined };
+    const confirmationEmail = { ...request.confirmationEmail, sentAt: Date.now() };
+    return { next: { ...queue, requests: queue.requests.map(item =>
+      item.id === id ? { ...item, confirmationEmail } : item) }, value: undefined };
+  });
+}
+
 export function claimApproval(id: string, calendarId: string) {
   return editQueue<{ status: "missing" | "approving" | "already-approved" } |
     { status: "claimed"; booking: BookingRequest; attempt: string; calendarId: string }>((queue) => {
@@ -148,7 +178,11 @@ export function finishApproval(attempt: string, status: BookingRequest["status"]
       next: {
         ...queue,
         approval: undefined,
-        requests: queue.requests.map((item) => item.id === id ? { ...item, status } : item),
+        requests: queue.requests.map((item) => item.id === id ? { ...item, status,
+          ...(status === "approved" && item.details && {
+            confirmationEmail: { approvedAt: Date.now(), nextAttempt: 0 },
+          }),
+        } : item),
       },
       value: true,
     };
@@ -212,8 +246,10 @@ export function claimBookingChange(id: string, calendarId: string, details: Book
     const prior = queue.change;
     const sendingAlert = booking.alerts?.some(alert =>
       (alert.state === "reserved" || alert.state === "sending") && now - alert.at < alertLeaseMs);
+    const confirmation = booking.confirmationEmail;
+    const sendingConfirmation = confirmation && !confirmation.sentAt && (confirmation.sendingUntil ?? 0) > now;
     if (queue.approval || (queue.edit && queue.edit.expires > now) ||
-      sendingAlert || (prior && (prior.id !== id || prior.expires > now))) return { value: { status: "busy" } };
+      sendingAlert || sendingConfirmation || (prior && (prior.id !== id || prior.expires > now))) return { value: { status: "busy" } };
     if (prior && (prior.calendarId !== calendarId || (details &&
       (prior.details?.dropoff !== details.dropoff || prior.details?.pickup !== details.pickup)))) {
       return { value: { status: "different" } };
@@ -232,7 +268,13 @@ export function finishBookingChange(attempt: string) {
     if (!change || change.attempt !== attempt) return { value: false };
     const requests = queue.requests.map(item => {
       if (item.id !== change.id) return item;
-      return change.details ? { ...item, details: change.details } : { ...item, status: "cancelled" as const };
+      if (!change.details) return { ...item, status: "cancelled" as const };
+      const email = item.confirmationEmail;
+      const hasNewTimes = email?.details && (email.details.dropoff !== change.details.dropoff ||
+        email.details.pickup !== change.details.pickup);
+      const confirmationEmail = email && !email.sentAt && hasNewTimes
+        ? { approvedAt: email.approvedAt, nextAttempt: 0, version: (email.version ?? 0) + 1 } : email;
+      return { ...item, details: change.details, confirmationEmail };
     });
     return { next: { ...queue, change: undefined, requests }, value: true };
   });

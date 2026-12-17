@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { notifyOwnerOfRequest, retryPendingRequestEmails } from "./booking-notification";
+import { notifyGuestOfApproval, notifyOwnerOfRequest, retryGuestConfirmations, retryPendingRequestEmails } from "./booking-notification";
 import {
-  type BookingRequest, beginCalendarEdit, claimApproval, declineRequest, finishApproval,
-  finishCalendarEdit, markOwnerNotified, queueRequest, requestFromForm, stillApproving, stillCalendarEditing,
+  type BookingRequest, beginCalendarEdit, claimApproval, claimBookingChange, declineRequest, finishApproval,
+  finishBookingChange, finishCalendarEdit, markOwnerNotified, queueRequest, requestFromForm, stillApproving, stillCalendarEditing,
 } from "./booking-requests";
 
 const store = vi.hoisted(() => ({ value: undefined as unknown, revision: 0 }));
@@ -38,6 +38,58 @@ afterEach(() => {
 });
 
 describe("private booking request queue", () => {
+  it("sends a guest confirmation only after approval and retries with an identical payload", async () => {
+    vi.stubEnv("RESEND_API_KEY", "fixture");
+    vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await queueRequest({ ...booking(1), details: {
+      dogName: "Basil", weight: 12, crateTrained: true, dropoff: day + "T13:00", pickup: day + "T17:00",
+    } }, day, "source");
+    await notifyGuestOfApproval("1");
+    expect(fetchMock).not.toHaveBeenCalled();
+    const claim = await claimApproval("1", calendarId);
+    if (claim.status !== "claimed") throw new Error("Expected approval claim");
+    expect(await finishApproval(claim.attempt, "approved")).toBe(true);
+    await Promise.all([notifyGuestOfApproval("1"), notifyGuestOfApproval("1")]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    await retryGuestConfirmations();
+    await retryGuestConfirmations();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const options = fetchMock.mock.calls[0][1];
+    expect(options.headers["Idempotency-Key"]).toBe("omaha-guest-confirmation/1");
+    expect(JSON.parse(options.body)).toMatchObject({ to: ["request1@example.com"], text: expect.stringContaining("Drop-off window") });
+    expect(fetchMock.mock.calls[1][1].body).toBe(options.body);
+  });
+
+  it("uses the revised handoff window when an unconfirmed email is retried after retiming", async () => {
+    vi.stubEnv("RESEND_API_KEY", "fixture");
+    vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const details = { dogName: "Basil", weight: 12, crateTrained: true, dropoff: day + "T13:00", pickup: day + "T17:00" };
+    await queueRequest({ ...booking(1), details }, day, "source");
+    const approval = await claimApproval("1", calendarId);
+    if (approval.status !== "claimed") throw new Error("Expected approval claim");
+    await finishApproval(approval.attempt, "approved");
+    await notifyGuestOfApproval("1");
+    const revised = { ...details, pickup: day + "T19:00" };
+    expect((await claimBookingChange("1", calendarId, revised)).status).toBe("busy");
+    vi.setSystemTime(Date.now() + 26_000);
+    const change = await claimBookingChange("1", calendarId, revised);
+    if (change.status !== "claimed") throw new Error("Expected change claim");
+    expect(await finishBookingChange(change.attempt)).toBe(true);
+    await retryGuestConfirmations();
+    await retryGuestConfirmations();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const options = fetchMock.mock.calls[1][1];
+    expect(options.headers["Idempotency-Key"]).toBe("omaha-guest-confirmation/1/1");
+    expect(JSON.parse(options.body).text).toMatch(/Pickup window:.*6:30.*7:30/);
+  });
+
   it("keeps approval and daily quota while rejecting a different request", async () => {
     for (const number of [1, 2, 3, 4, 5]) expect((await queueRequest(booking(number), day, "test-source")).status).toBe("requested");
     const a = await claimApproval("1", calendarId);

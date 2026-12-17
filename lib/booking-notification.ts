@@ -1,6 +1,7 @@
-import { describeLocalTime } from "./booking-details";
+import { describeLocalTime, handoffWindow, omahaTimeZone } from "./booking-details";
 import {
-  type BookingRequest, canNotifyOwnerOfRequest, claimRequestEmail, markOwnerNotified, readBookingRequests,
+  type BookingRequest, canNotifyOwnerOfRequest, canSendGuestConfirmation, claimGuestConfirmation,
+  claimRequestEmail, markGuestConfirmed, markOwnerNotified, readBookingRequests,
 } from "./booking-requests";
 import { serviceLabel } from "./google-bookings";
 import { contactEmail } from "./site";
@@ -50,4 +51,56 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest) {
     redirect: "error",
   });
   if (response.ok) await markOwnerNotified(request.id);
+}
+
+const confirmationWindowFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: omahaTimeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+});
+
+function confirmationWindow(time: string) {
+  const window = handoffWindow(time);
+  return confirmationWindowFormat.formatRange(new Date(window.start), new Date(window.end));
+}
+
+export async function notifyGuestOfApproval(id: string) {
+  const key = process.env.RESEND_API_KEY;
+  const from = process.env.DOG_DEN_BOOKING_FROM;
+  if (!key || !from) return;
+  const request = await claimGuestConfirmation(id);
+  const details = request?.confirmationEmail?.details;
+  if (!request || !details) return;
+  const version = request.confirmationEmail?.version ?? 0;
+
+  const text = [
+    "Your booking for " + details.dogName + " is confirmed.",
+    "",
+    serviceLabel[request.service],
+    "Drop-off window: " + confirmationWindow(details.dropoff),
+    "Pickup window: " + confirmationWindow(details.pickup),
+    "All times are Omaha time.",
+    "",
+    "Reply to this email if you need to change your plans.",
+    "Alex and Sarah · Omaha Dog Den",
+  ].join("\n");
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + key, "Content-Type": "application/json",
+      "Idempotency-Key": "omaha-guest-confirmation/" + request.id + (version ? "/" + version : ""),
+    },
+    body: JSON.stringify({ from, to: [request.email], reply_to: contactEmail,
+      subject: "Your Omaha Dog Den booking is confirmed", text }),
+    signal: AbortSignal.timeout(4500),
+    redirect: "error",
+  });
+  if (response.ok) await markGuestConfirmed(id, version);
+}
+
+export async function retryGuestConfirmations() {
+  if (!process.env.RESEND_API_KEY || !process.env.DOG_DEN_BOOKING_FROM) return;
+  const { data: { requests } } = await readBookingRequests();
+  const pending = requests.filter(request => canSendGuestConfirmation(request))
+    .sort((a, b) => (a.confirmationEmail?.nextAttempt ?? 0) - (b.confirmationEmail?.nextAttempt ?? 0))
+    .slice(0, 3);
+  await Promise.allSettled(pending.map(request => notifyGuestOfApproval(request.id)));
 }

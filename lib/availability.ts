@@ -7,6 +7,7 @@ export type DailySlots =
   | { shared: number }
   | { daycare?: number; boarding?: number };
 export type CareService = "daycare" | "boarding";
+export type BookingStay = { service: CareService; first: string; last: string };
 export type BookedDogs = { service?: CareService; dogs?: number };
 
 export const maxCapacity = 100;
@@ -65,6 +66,46 @@ export function readDayPlan(form: FormData): DayPlan | null {
 export function lastPublicDay(today: string): string {
   const [year, month] = today.split("-").map(Number);
   return new Date(Date.UTC(year, month + 2, 0)).toISOString().slice(0, 10);
+}
+
+export function slotsForService(entry: DailySlots | undefined, service: CareService) {
+  return entry && ("shared" in entry ? entry.shared : entry[service]);
+}
+
+const bookingDateFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC", weekday: "short", month: "short", day: "numeric",
+});
+
+export function bookingDateText(date: string) {
+  return bookingDateFormat.format(new Date(date + "T00:00:00Z"));
+}
+
+export function stayLength(stay: BookingStay, today: string): number | null {
+  if (stay.last > lastPublicDay(today)) return null;
+  const days = datesInRange(stay.first, stay.last, today).length;
+  if (!days) return null;
+  const length = days - (stay.service === "boarding" ? 1 : 0);
+  return length >= 1 && length <= 92 ? length : null;
+}
+
+export function stayOpening(stay: BookingStay, today: string, slots: Record<string, DailySlots>) {
+  const days = datesInRange(stay.first, stay.last, today);
+  for (const date of days) {
+    const remaining = slotsForService(slots[date], stay.service);
+    if (!remaining) return { date, reason: remaining === 0 ? "full" : "unknown" } as const;
+  }
+  return null;
+}
+
+export function nextOpenStay(stay: BookingStay, today: string, slots: Record<string, DailySlots>): BookingStay | null {
+  const span = Date.parse(stay.last) - Date.parse(stay.first);
+  for (const first of Object.keys(slots).sort()) {
+    if (first <= stay.first) continue;
+    const last = new Date(Date.parse(first) + span).toISOString().slice(0, 10);
+    const option = { service: stay.service, first, last };
+    if (stayLength(option, today) && !stayOpening(option, today, slots)) return option;
+  }
+  return null;
 }
 
 export function publicSlots(

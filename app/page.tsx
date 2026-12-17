@@ -67,11 +67,11 @@ export default async function HomePage() {
       <section id="availability" tabIndex={-1} className="site-wrap section-split content-section" aria-labelledby="availability-title">
         <div>
           <h2 id="availability-title">Availability</h2>
-          <p>Check openings by date and contact us before making travel plans.</p>
-          <a className="text-link" href="#contact">Ask About Your Dates</a>
+          <p>Choose daycare or overnight boarding and check your whole stay. Once the dates are open, you can send a request for Alex and Sarah to review.</p>
         </div>
         <div>
-          <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} canRequest={canRequest} />
+          <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} canRequest={canRequest}
+            rates={{ daycare: rateText(rates, "daycare"), boarding: rateText(rates, "boarding") }} />
         </div>
       </section>
     ),

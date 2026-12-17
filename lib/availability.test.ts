@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { datesInRange, omahaToday, publicSlots, readDayPlan, type DayPlan } from "./availability";
+import { datesInRange, nextOpenStay, omahaToday, publicSlots, readDayPlan, stayLength, stayOpening, type DayPlan } from "./availability";
 
 const today = "2026-12-15";
 const shared: DayPlan = { mode: "shared", shared: { capacity: 5, booked: 2 } };
@@ -10,6 +10,21 @@ const separate: DayPlan = {
 };
 
 describe("website availability", () => {
+  it("checks every day of a boarding stay and suggests a later range of the same length", () => {
+    const stay = { service: "boarding", first: "2026-12-15", last: "2026-12-17" } as const;
+    const slots = {
+      "2026-12-15": { shared: 1 }, "2026-12-16": { daycare: 2 },
+      "2026-12-17": { shared: 1 }, "2026-12-18": { boarding: 1 }, "2026-12-19": { shared: 1 },
+    };
+    expect(stayLength(stay, today)).toBe(2);
+    expect(stayLength({ ...stay, service: "daycare", last: stay.first }, today)).toBe(1);
+    expect(stayLength({ ...stay, last: stay.first }, today)).toBeNull();
+    expect(stayOpening(stay, today, slots)).toEqual({ date: "2026-12-16", reason: "unknown" });
+    expect(stayOpening(stay, today, { ...slots, "2026-12-16": { shared: 1 }, "2026-12-17": { shared: 0 } }))
+      .toEqual({ date: "2026-12-17", reason: "full" });
+    expect(nextOpenStay(stay, today, slots)).toEqual({ service: "boarding", first: "2026-12-17", last: "2026-12-19" });
+  });
+
   it("publishes only remaining counts for valid dates in the current and next two Omaha months", () => {
     expect(publicSlots({
       "2026-12-14": shared,

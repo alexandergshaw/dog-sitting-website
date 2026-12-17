@@ -6,6 +6,7 @@ import { adminSignedIn } from "@/lib/admin-auth";
 import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
 import { omahaToday, publicSlots } from "@/lib/availability";
 import { omahaTimestamp, retimedDetails, type BookingDetails } from "@/lib/booking-details";
+import { notifyGuestOfApproval } from "@/lib/booking-notification";
 import { alertSettingsFromForm, alertSettingsPath, readAlertSettings } from "@/lib/owner-alerts";
 import {
   beginCalendarEdit, claimApproval, declineRequest, finishApproval, finishCalendarEdit,
@@ -113,6 +114,7 @@ export async function decideBooking(form: FormData) {
     updateTag(googleBookingsTag);
     revalidatePath("/");
   }
+  if (status === "approved" && intent === "approve") await notifyGuestOfApproval(id).catch(() => undefined);
   result("bookings", status);
 }
 
@@ -134,6 +136,7 @@ export async function changeApprovedBooking(form: FormData) {
     updateTag(googleBookingsTag);
     revalidatePath("/");
   }
+  if (status === "booking-rescheduled") await notifyGuestOfApproval(id).catch(() => undefined);
   result("bookings", status);
 }
 

@@ -51,7 +51,7 @@ export async function GoogleCalendarAdmin() {
           <input name="oneDogPerBooking" type="checkbox" defaultChecked={settings.oneDogPerBooking} />
           Assume One Dog When a Rover Title Gives No Count
         </label>
-        <p className="admin-help">Enable this only if your synced bookings without a dog count are for one dog. Dates with an unclear count prompt visitors to email.</p>
+        <p className="admin-help">Enable this only if your synced bookings without a dog count are for one dog. Dates with an unclear count stay closed for online booking.</p>
       </fieldset>
       <button className="button" type="submit">Test and Save Google Calendar</button>
     </form>

@@ -109,7 +109,8 @@ export function HeroReviews({ reviews }: { reviews: CustomerReview[] }) {
         <article data-review-id={review.id}>
           <blockquote className={multiple ? "hero-swipe" : undefined} {...swipe}>“{text}”</blockquote>
           <footer><strong>{review.author}</strong>
-            {review.source === roverUrl ? <span>on Rover</span> : review.service && <span>{review.service}</span>}
+            {review.source ? <a href={review.source}>{review.source === roverUrl ? "on Rover" : "Review Source"}</a> :
+              review.service && <span>{review.service}</span>}
           </footer>
         </article>
       </div>

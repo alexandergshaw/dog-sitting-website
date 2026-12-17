@@ -53,6 +53,12 @@ and transparent pixels in the default logo.
 The starter quotes are attributed to Maria G., Nirupama C., and Dina S. in
 the [published Rover reviews](https://www.rover.com/members/alex-sarah-s-home-247/).
 
+The opening photo and customer review controls are independent. Chromium
+verified keyboard focus, touch swipes, wraparound, single and empty content,
+and server-rendered first items with usable archive links without JavaScript.
+The production calendar connection test passed for the existing website and
+Rover calendars. The owner sets the capacity used to publish open slot counts.
+
 ## Booking requests, reminders, and text styles
 
 Production Admin saved daycare at $20 per day and reread the setting without

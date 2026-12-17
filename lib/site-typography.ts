@@ -35,7 +35,6 @@ export const textBlocks = [
   ["first-visit", "First Visit Link", "#about a[href='#contact']"],
   ["availability-title", "Availability Heading", "#availability-title"],
   ["availability-copy", "Availability Description", "#availability-title + p"],
-  ["availability-contact", "Ask About Your Dates Link", "#availability .text-link"],
   ["calendar-service", "Calendar Service Picker", ".calendar-service"],
   ["calendar-month", "Calendar Month", ".calendar-heading h3"],
   ["calendar-weekday", "Calendar Weekdays", ".calendar-weekday"],

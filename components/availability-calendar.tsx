@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { checkBookingStay, type StayCheck } from "@/app/request-actions";
 import { bookingDateText as dateText, datesInRange, isCalendarDay, lastPublicDay, maxCapacity, slotsForService, stayLength, weeklyDaycareLimit, type BookingStay, type CareService, type DailySlots } from "@/lib/availability";
-import { contactEmail } from "@/lib/site";
 import { BookingPriceSummary } from "./booking-price-summary";
 import { BookingRequestForm } from "./booking-request-form";
 
@@ -53,6 +52,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const requestSending = useRef(false);
   const requestReceived = useRef(false);
   const expired = expiredSnapshot === publishedAt;
+  const hasOpenDates = canRequest && !expired && Object.values(slots).some(day => (slotsForService(day, stay.service) ?? 0) > 0);
   const through = lastPublicDay(today);
   const weeklyMode = weekly && stay.service === "daycare";
   const dogs = stay.dogs ?? 1;
@@ -166,20 +166,11 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     const day = index - first.getUTCDay() + 1;
     return day > 0 ? new Date(Date.UTC(year, month - 1 + offset, day)).toISOString().slice(0, 10) : "";
   });
-  const inquiry = "mailto:" + contactEmail + "?" + new URLSearchParams({
-    subject: "Omaha Dog Den availability",
-    body: "Hi Alex and Sarah,\n\nCould you check availability for " + labels[stay.service] +
-      ` for ${dogs} ${dogs === 1 ? "dog" : "dogs"}` +
-      (isCalendarDay(stay.first) ? " starting " + dateText(stay.first) : "") +
-      (isCalendarDay(stay.last) && stay.last !== stay.first ? " through " + dateText(stay.last) : "") + "?" +
-      (visits.length ? "\n\nRequested dates: " + visits.map(dateText).join("; ") : "") + "\n\nThank you!",
-  }).toString().replaceAll("+", "%20");
-
   return (
     <>
       {step === "dates" && <div className="availability-calendar">
         <h3 ref={datesHeading} tabIndex={-1}>Choose Care and Dates</h3>
-        <form className="booking-date-form" onSubmit={event => { event.preventDefault(); if (length) void checkDates(selection); }}>
+        <form className="booking-date-form" onSubmit={event => { event.preventDefault(); if (length && hasOpenDates) void checkDates(selection); }}>
           <fieldset disabled={checking} className="booking-date-fields">
             <legend className="sr-only">Service and Dates</legend>
             <div className="booking-service-options" role="group" aria-label="Care Service">
@@ -235,15 +226,16 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
               {cells.map((date, index) => {
                 if (!date) return <span aria-hidden="true" key={`blank-${index}`} />;
                 const past = date < today;
-                const count = past || expired ? undefined : slotsForService(slots[date], stay.service);
+                const count = past || expired || !canRequest ? undefined : slotsForService(slots[date], stay.service);
                 const range = weeklyMode ? visits.includes(date) : stay.last && date >= stay.first && date <= stay.last;
                 const edge = weeklyMode ? visits.includes(date) : date === stay.first || date === stay.last;
-                const label = count === undefined ? "ask for availability" : count === 0 ? "full" :
+                const label = count === undefined ? "closed for online booking" : count === 0 ? "full" :
                   `${count} ${count === 1 ? "slot" : "slots"} available` + (count < dogs ? `, too few for ${dogs} dogs` : "");
                 const content = <><time dateTime={date} aria-hidden="true">{Number(date.slice(-2))}</time>
-                  <small aria-hidden="true">{past ? "" : count ?? "—"}</small></>;
+                  <small aria-hidden="true">{past ? "" : count === undefined ? "Closed" : count === 0 ? "Full" : count}</small></>;
                 return past ? <span className="calendar-day calendar-past" key={date}>{content}</span> :
                   <button className="calendar-day calendar-open" key={date} type="button"
+                    disabled={!count}
                     data-in-range={range ? "true" : undefined} aria-pressed={edge}
                     aria-label={dateText(date) + ", " + label}
                     onClick={() => {
@@ -254,7 +246,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                     }}>{content}</button>;
               })}
             </div>
-            <p className="calendar-note">Numbers show open spots. 0 means full. A dash means ask us.</p>
+            {hasOpenDates && <p className="calendar-note">Numbers show open spots.</p>}
           </fieldset>
           {weeklyMode && visits.length > 0 && <details className="booking-visit-list" open>
             <summary>{visits.length} Selected {visits.length === 1 ? "Visit" : "Visits"}</summary>
@@ -273,10 +265,9 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
             {length && <BookingPriceSummary count={length} dogs={dogs} price={prices[stay.service]} nights={stay.service === "boarding"} />}
           </div>
           <div className="actions">
-            <button className="button" type="submit" disabled={!length || checking}>
+            <button className="button" type="submit" disabled={!length || !hasOpenDates || checking}>
               {checking ? "Checking Dates…" : "Check These Dates"}
             </button>
-            <a className="text-link" href={inquiry}>Ask About These Dates</a>
           </div>
           <div role="status">
             {changed && <p>Availability changed. Check your dates again. Your details are still here.</p>}
@@ -284,12 +275,13 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
               {check.conflicts.map(conflict => <li key={conflict.date}>
                 {dateText(conflict.date)} {conflict.reason === "insufficient" ?
                   `has ${conflict.available} ${conflict.available === 1 ? "spot" : "spots"} for ${dogs} dogs.` :
-                  conflict.reason === "full" ? "is full." : "couldn’t be verified."}
+                  conflict.reason === "full" ? "is full." : "is closed for online booking."}
               </li>)}
             </ul>}
             {check?.status === "invalid" && <p>Choose a valid start and end date for this service.</p>}
-            {check?.status === "unavailable" && <p>We couldn’t confirm those dates. Check again or ask us by email.</p>}
-            {!canRequest && !check && !changed && <p>Online availability is limited. You can ask us by email.</p>}
+            {check?.status === "unavailable" && <p>Online booking is temporarily closed. Try again later.</p>}
+            {!hasOpenDates && !check && !changed && <p>{canRequest && !expired ?
+              "No dates are open for this service." : "Online booking is temporarily closed."}</p>}
           </div>
           {check?.status === "blocked" && check.next && <button className="text-link booking-alt" type="button"
             disabled={checking} onClick={() => { if (check.next) { updateStay(check.next); void checkDates(check.next); } }}>

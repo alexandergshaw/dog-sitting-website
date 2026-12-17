@@ -4,11 +4,16 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { requestBooking } from "@/app/request-actions";
 import { bookingDateText, maxCapacity, type BookingStay } from "@/lib/availability";
 import { handoffWindow, omahaTimeZone } from "@/lib/booking-details";
+import { nextdoorUrl, roverUrl } from "@/lib/site";
 import { BookingPriceSummary } from "./booking-price-summary";
 
 const handoffFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: omahaTimeZone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
 });
+const messageDateFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric",
+});
+const messageDate = (day: string) => messageDateFormat.format(new Date(day + "T00:00:00Z"));
 const dogNamesFormat = new Intl.ListFormat("en-US", { type: "conjunction" });
 const messages: Record<string, string> = {
   invalid: "Check your dog’s details, email, and handoff times. Pickup must be after drop-off.",
@@ -46,8 +51,10 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
   const [message, setMessage] = useState("");
   const [receipt, setReceipt] = useState<"requested" | "already-requested" | null>(null);
   const [pending, startTransition] = useTransition();
+  const [copyResult, setCopyResult] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const error = useRef<HTMLParagraphElement>(null);
+  const messageDraft = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => { if (stay) heading.current?.focus(); }, [stay, receipt]);
   useEffect(() => { if (message) error.current?.focus(); }, [message]);
@@ -61,10 +68,36 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
   const dropoff = windowText(stay.first, draft.dropoffTime);
   const pickupDay = stay.visits ? stay.first : stay.last;
   const pickup = windowText(pickupDay, draft.pickupTime);
+  const handoffsValid = Boolean(dropoff && pickup && stay.first + draft.dropoffTime < pickupDay + draft.pickupTime);
+  const dogsComplete = selectedDogs.every(dog => dog.dogName.trim() && Number(dog.dogWeight) > 0 && dog.crateTrained);
+  const platformMessage = handoffsValid && dogsComplete ? [
+    "Hi Alex and Sarah, I’d like to request " + label.toLowerCase() + ".",
+    (stay.visits ? "Visit dates: " + stay.visits.map(messageDate).join("; ") : "Dates: " +
+      messageDate(stay.first) + (stay.last === stay.first ? "" : " – " + messageDate(stay.last))),
+    "Drop-off window: " + dropoff + " Omaha time",
+    "Pickup window: " + pickup + " Omaha time",
+    ...(stay.visits ? ["The same handoff times apply to each visit."] : []),
+    ...selectedDogs.map(dog => dog.dogName.trim() + " · " + dog.dogWeight + " lb · " +
+      (dog.crateTrained === "yes" ? "crate-trained" : "crate-trained: no")),
+    "Can you confirm whether these dates and times work? Thank you!",
+  ].join("\n") : "";
+
+  async function copyPlatformMessage() {
+    if (!platformMessage || !messageDraft.current) return;
+    try {
+      await navigator.clipboard.writeText(platformMessage);
+      setCopyResult("Request copied. Open your preferred platform to paste and send it.");
+    } catch {
+      messageDraft.current.focus();
+      messageDraft.current.select();
+      setCopyResult("Use your device’s Copy command to copy the selected message.");
+    }
+  }
 
   function update(field: keyof Draft, value: string) {
     setDraft(previous => ({ ...previous, [field]: value }));
     setMessage("");
+    setCopyResult("");
   }
 
   function updateDog(index: number, field: keyof DogDraft, value: string) {
@@ -74,6 +107,7 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
       return next;
     });
     setMessage("");
+    setCopyResult("");
   }
 
   if (receipt) return (
@@ -106,7 +140,7 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
         event.preventDefault();
         if (pending) return;
         const data = new FormData(event.currentTarget);
-        if (!dropoff || !pickup || stay.first + draft.dropoffTime >= pickupDay + draft.pickupTime) {
+        if (!handoffsValid) {
           setMessage(messages.invalid);
           return;
         }
@@ -159,12 +193,13 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
                     onClick={() => {
                       setDogDrafts(previous => [...previous.slice(0, index), ...previous.slice(index + 1)]);
                       setMessage("");
-                      onRemoveDog();
+                      setCopyResult("");
+                  onRemoveDog();
                     }}>Remove {dogLabel}</button>}
                 </fieldset>
             );
           })}
-          {dogs < maxCapacity && <button type="button" className="text-link" onClick={() => { setMessage(""); onAddDog(); }}>
+          {dogs < maxCapacity && <button type="button" className="text-link" onClick={() => { setMessage(""); setCopyResult(""); onAddDog(); }}>
             Add Another Dog
           </button>}
           {dogs > 1 && <p className="calendar-note">Same drop-off and pickup times for all dogs.</p>}
@@ -193,6 +228,21 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
         </div>
         {message && <p ref={error} tabIndex={-1} role="alert">{message}</p>}
         <button className="button" type="submit" disabled={pending}>{pending ? "Sending Request…" : "Send Booking Request"}</button>
+        <details className="booking-platform-options">
+          <summary>Send Through Nextdoor or Rover</summary>
+          <p>Copy your request and paste it into a private message. Select Message on Nextdoor or Contact on Rover.</p>
+          {platformMessage ? (
+            <>
+              <label>Message to Copy<textarea ref={messageDraft} readOnly value={platformMessage} rows={6} /></label>
+              <div className="actions">
+                <button className="button" type="button" onClick={copyPlatformMessage} disabled={pending}>Copy Request</button>
+                <a className="text-link" href={nextdoorUrl} target="_blank" rel="noopener noreferrer">Open Nextdoor</a>
+                <a className="text-link" href={roverUrl} target="_blank" rel="noopener noreferrer">Open Rover</a>
+              </div>
+              <p role="status">{copyResult}</p>
+            </>
+          ) : <p>Enter your dog and handoff details above to prepare your message. You can leave the email field blank.</p>}
+        </details>
       </form>
     </section>
   );

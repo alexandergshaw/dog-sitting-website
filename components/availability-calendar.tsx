@@ -270,16 +270,19 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
             {!hasOpenDates && !check && !changed && <p>{canRequest && !expired ?
               "No dates are open for this service." : "Online booking is temporarily closed."}</p>}
           </div>
-          {check && <div ref={checkResult} role="group" aria-label="Date Check Result" tabIndex={-1} className="booking-check-result">
-            {check.status === "blocked" && <ul className="booking-conflicts">
-              {check.conflicts.map(conflict => <li key={conflict.date}>
-                {dateText(conflict.date)} {conflict.reason === "insufficient" ?
-                  `has ${conflict.available} ${conflict.available === 1 ? "spot" : "spots"} for ${dogs} dogs.` :
-                  conflict.reason === "full" ? "is full." : "is closed for online booking."}
-              </li>)}
-            </ul>}
-            {check.status === "invalid" && <p>Choose a valid start and end date for this service.</p>}
-            {check.status === "unavailable" && <p>Online booking is temporarily closed. Try again later.</p>}
+          {check && <div ref={checkResult} role="group" aria-label="Date Check Result" aria-describedby="date-check-message"
+            tabIndex={-1} className="booking-check-result">
+            <div id="date-check-message">
+              {check.status === "blocked" && <ul className="booking-conflicts">
+                {check.conflicts.map(conflict => <li key={conflict.date}>
+                  {dateText(conflict.date)} {conflict.reason === "insufficient" ?
+                    `has ${conflict.available} ${conflict.available === 1 ? "spot" : "spots"} for ${dogs} dogs.` :
+                    conflict.reason === "full" ? "is full." : "is closed for online booking."}
+                </li>)}
+              </ul>}
+              {check.status === "invalid" && <p>Choose a valid start and end date for this service.</p>}
+              {check.status === "unavailable" && <p>Online booking is temporarily closed. Try again later.</p>}
+            </div>
           </div>}
           {check?.status === "blocked" && check.next && <button className="text-link booking-alt" type="button"
             disabled={checking} onClick={() => { if (check.next) { updateStay(check.next); void checkDates(check.next); } }}>

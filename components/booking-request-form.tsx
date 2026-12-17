@@ -136,7 +136,8 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
         <fieldset disabled={pending} className="booking-inputs">
           <legend className="sr-only">Dog and Handoff Details</legend>
           {selectedDogs.map((dog, index) => {
-            const dogLabel = dog.dogName.trim() || `Dog ${index + 1}`;
+            const dogName = dog.dogName.trim();
+            const dogLabel = dogName || `Dog ${index + 1}`;
             return (
                 <fieldset key={index} className="booking-dog">
                   <legend className={dogs === 1 ? "sr-only" : undefined}>{dogLabel}</legend>
@@ -154,6 +155,7 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
                     </label>)}
                   </fieldset>
                   {dogs > 1 && <button type="button" className="text-link"
+                    aria-label={dogName ? `Remove ${dogName} (Dog ${index + 1})` : undefined}
                     onClick={() => {
                       setDogDrafts(previous => [...previous.slice(0, index), ...previous.slice(index + 1)]);
                       setMessage("");

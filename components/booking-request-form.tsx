@@ -69,8 +69,9 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
   const pickupDay = stay.visits ? stay.first : stay.last;
   const pickup = windowText(pickupDay, draft.pickupTime);
   const handoffsValid = Boolean(dropoff && pickup && stay.first + draft.dropoffTime < pickupDay + draft.pickupTime);
+  const visitHandoffsValid = stay.visits?.every(date => windowText(date, draft.dropoffTime) && windowText(date, draft.pickupTime)) ?? true;
   const dogsComplete = selectedDogs.every(dog => dog.dogName.trim() && Number(dog.dogWeight) > 0 && dog.crateTrained);
-  const platformMessage = handoffsValid && dogsComplete ? [
+  const platformMessage = handoffsValid && visitHandoffsValid && dogsComplete ? [
     "Hi Alex and Sarah, I’d like to request " + label.toLowerCase() + ".",
     (stay.visits ? "Visit dates: " + stay.visits.map(messageDate).join("; ") : "Dates: " +
       messageDate(stay.first) + (stay.last === stay.first ? "" : " – " + messageDate(stay.last))),
@@ -83,13 +84,16 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
   ].join("\n") : "";
 
   async function copyPlatformMessage() {
-    if (!platformMessage || !messageDraft.current) return;
+    const field = messageDraft.current;
+    if (!platformMessage || !field) return;
+    const isCurrent = () => field === messageDraft.current && field.value === platformMessage;
     try {
       await navigator.clipboard.writeText(platformMessage);
-      setCopyResult("Request copied. Open your preferred platform to paste and send it.");
+      if (isCurrent()) setCopyResult("Request copied. Open your preferred platform to paste and send it.");
     } catch {
-      messageDraft.current.focus();
-      messageDraft.current.select();
+      if (!isCurrent()) return;
+      field.focus();
+      field.select();
       setCopyResult("Use your device’s Copy command to copy the selected message.");
     }
   }
@@ -194,7 +198,7 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
                       setDogDrafts(previous => [...previous.slice(0, index), ...previous.slice(index + 1)]);
                       setMessage("");
                       setCopyResult("");
-                  onRemoveDog();
+                    onRemoveDog();
                     }}>Remove {dogLabel}</button>}
                 </fieldset>
             );

@@ -240,7 +240,8 @@ html:has(.home-opening) { scroll-behavior: smooth; --site-header-fallback: 5rem;
 .booking-summary .text-link { flex-shrink: 0; }
 .booking-details-form { margin: .85rem 0 0; }
 .booking-details-form .booking-dog { min-inline-size: 0; border: 1px solid var(--line); padding: .65rem .75rem .25rem; }
-.booking-dog > legend { padding-inline: .25rem; font-weight: 650; }
+.booking-dog > legend { max-inline-size: 100%; padding-inline: .25rem; font-weight: 650; overflow-wrap: anywhere; }
+.booking-dog > .text-link { max-inline-size: 100%; text-align: start; overflow-wrap: anywhere; }
 .booking-dog-fields { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: .6rem; }
 .booking-dog-fields label { min-width: 0; }
 .booking-review { display: grid; gap: .35rem; }

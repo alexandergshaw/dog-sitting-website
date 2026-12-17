@@ -135,31 +135,33 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
       }}>
         <fieldset disabled={pending} className="booking-inputs">
           <legend className="sr-only">Dog and Handoff Details</legend>
-          {selectedDogs.map((dog, index) => (
-            <fieldset key={index} className="booking-dog">
-              <legend className={dogs === 1 ? "sr-only" : undefined}>Dog {index + 1}</legend>
-              <div className="booking-dog-fields">
-                <label>Dog Name<input name={index === 0 ? "dogName" : undefined} maxLength={80} required value={dog.dogName}
-                  onChange={event => updateDog(index, "dogName", event.target.value)} /></label>
-                <label>Dog Weight (lb)<input name={index === 0 ? "dogWeight" : undefined} type="number" inputMode="decimal" min={0.1} max={999.9} step={0.1} required
-                  value={dog.dogWeight} onChange={event => updateDog(index, "dogWeight", event.target.value)} /></label>
-              </div>
-              <fieldset className="booking-crate">
-                <legend>Is Your Dog Crate-Trained?</legend>
-                {["yes", "no"].map(value => <label key={value}>
-                  <input name={index === 0 ? "crateTrained" : `crateTrained-${index}`} type="radio" value={value} required checked={dog.crateTrained === value}
-                    onChange={() => updateDog(index, "crateTrained", value)} />{value === "yes" ? "Yes" : "No"}
-                </label>)}
-              </fieldset>
-              {dogs > 1 && <button type="button" className="text-link"
-                aria-label={`Remove Dog ${index + 1}${dog.dogName.trim() ? ` (${dog.dogName.trim()})` : ""}`}
-                onClick={() => {
-                  setDogDrafts(previous => [...previous.slice(0, index), ...previous.slice(index + 1)]);
-                  setMessage("");
-                  onRemoveDog();
-                }}>Remove {dog.dogName.trim() || `Dog ${index + 1}`}</button>}
-            </fieldset>
-          ))}
+          {selectedDogs.map((dog, index) => {
+            const dogLabel = dog.dogName.trim() || `Dog ${index + 1}`;
+            return (
+                <fieldset key={index} className="booking-dog">
+                  <legend className={dogs === 1 ? "sr-only" : undefined}>{dogLabel}</legend>
+                  <div className="booking-dog-fields">
+                    <label>Dog Name<input name={index === 0 ? "dogName" : undefined} maxLength={80} required value={dog.dogName}
+                      onChange={event => updateDog(index, "dogName", event.target.value)} /></label>
+                    <label>Dog Weight (lb)<input name={index === 0 ? "dogWeight" : undefined} type="number" inputMode="decimal" min={0.1} max={999.9} step={0.1} required
+                      value={dog.dogWeight} onChange={event => updateDog(index, "dogWeight", event.target.value)} /></label>
+                  </div>
+                  <fieldset className="booking-crate">
+                    <legend>Is Your Dog Crate-Trained?</legend>
+                    {["yes", "no"].map(value => <label key={value}>
+                      <input name={index === 0 ? "crateTrained" : `crateTrained-${index}`} type="radio" value={value} required checked={dog.crateTrained === value}
+                        onChange={() => updateDog(index, "crateTrained", value)} />{value === "yes" ? "Yes" : "No"}
+                    </label>)}
+                  </fieldset>
+                  {dogs > 1 && <button type="button" className="text-link"
+                    onClick={() => {
+                      setDogDrafts(previous => [...previous.slice(0, index), ...previous.slice(index + 1)]);
+                      setMessage("");
+                      onRemoveDog();
+                    }}>Remove {dogLabel}</button>}
+                </fieldset>
+            );
+          })}
           {dogs < maxCapacity && <button type="button" className="text-link" onClick={() => { setMessage(""); onAddDog(); }}>
             Add Another Dog
           </button>}

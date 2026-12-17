@@ -278,7 +278,7 @@ function bookingHandoffs(booking: CalendarBooking): GoogleEvent[] {
   const handoffs = [
     { kind: "dropoff", title: "Drop-Off", suffix: "d", scheduled: booking.details.dropoff },
     { kind: "pickup", title: "Pickup", suffix: "p", scheduled: booking.details.pickup },
-  ];
+  ] as const;
   return handoffs.map(({ kind, title, suffix, scheduled }) => {
     const { start, end } = handoffWindow(scheduled);
     const id = eventId(booking.id) + suffix;

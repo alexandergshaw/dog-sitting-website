@@ -2,7 +2,7 @@ import { readAdminDocument } from "./admin-store";
 import { roverUrl } from "./site";
 
 export type Rates = { boarding: number | null; daycare: number | null };
-export const defaultRates: Rates = { boarding: 2000, daycare: null };
+export const defaultRates: Rates = { boarding: 2000, daycare: 2000 };
 export const ratesPath = "site/rates-v1.json";
 export const reviewsPath = "site/reviews-v1.json";
 
@@ -48,7 +48,7 @@ export function rateText(rates: Rates, service: keyof Rates) {
   const cents = rates[service];
   if (cents === null) return "Ask for a quote";
   const price = currency.format(cents / 100).replace(/\.00$/, "");
-  return "From " + price + (service === "boarding" ? " per night" : " per day");
+  return service === "boarding" ? `From ${price} per night` : `${price} per day`;
 }
 
 export function reviewFromForm(form: FormData): Omit<CustomerReview, "id"> | null {

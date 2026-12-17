@@ -13,14 +13,15 @@ function fields(values: Record<string, string>) {
 }
 
 describe("owner homepage controls", () => {
-  it("keeps default boarding and quotes, and preserves exact cents and separate billing units", () => {
+  it("shows the default daily and starting nightly rates and preserves quote mode and exact cents", () => {
     expect(rateText(defaultRates, "boarding")).toBe("From $20 per night");
-    expect(rateText(defaultRates, "daycare")).toBe("Ask for a quote");
+    expect(rateText(defaultRates, "daycare")).toBe("$20 per day");
+    expect(rateText({ ...defaultRates, daycare: null }, "daycare")).toBe("Ask for a quote");
     const rates = ratesFromForm(fields({
       boardingMode: "quote", boardingAmount: "unused", daycareMode: "price", daycareAmount: "27.95",
     }));
     expect(rates).toEqual({ boarding: null, daycare: 2795 });
-    expect(rateText(rates!, "daycare")).toBe("From $27.95 per day");
+    expect(rateText(rates!, "daycare")).toBe("$27.95 per day");
   });
 
   it.each(["", "-2", "1e2", "10000", "23.123", "$3", "20,00"])("rejects malformed price %j", boardingAmount => {

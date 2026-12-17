@@ -27,7 +27,7 @@ export default async function HomePage() {
           <div className="hero-copy">
             <p className="eyebrow">Elkhorn, Nebraska</p>
             <h1 id="home-title">Small-Dog Boarding and Daycare</h1>
-            <p className="hero-description">In-home care with Alex and Sarah, with a fenced yard for play and space to settle in.</p>
+            <p className="hero-description">Alex and Sarah offer in-home care with a fenced yard and space to rest.</p>
             <div className="actions">
               <a className="button" href="#availability">Check Availability</a>
               <a className="text-link" href="#rates">View Rates</a>
@@ -53,7 +53,6 @@ export default async function HomePage() {
           <h2 id="care-title">Services and <span id="rates-title">Rates</span></h2>
           <section id="rates" tabIndex={-1} aria-labelledby="rates-title">
             <CareOptions rates={rateLabels} />
-            <p>Alex and Sarah confirm the final price by email.</p>
           </section>
         </section>
       </section>
@@ -62,7 +61,7 @@ export default async function HomePage() {
       <section id="availability" tabIndex={-1} className="site-wrap content-section booking-layout" aria-labelledby="availability-title">
         <div>
           <h2 id="availability-title">Check Availability</h2>
-          <p>Choose your service and dates. If your whole stay is available, tell us about your dog and send a request. Alex and Sarah will email you after reviewing it.</p>
+          <p>Check your dates before adding your dog’s details.</p>
         </div>
         <div>
           <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} canRequest={canRequest}
@@ -75,7 +74,7 @@ export default async function HomePage() {
         <div className="site-wrap section-split content-section host-layout">
           <div>
             <h2 id="meet-title">Meet Alex and Sarah</h2>
-            <p>We’re a husband-and-wife team who care for dogs in our Elkhorn home. Alex works remotely, so we can plan breaks and meals around your dog’s routine. At a meet-and-greet, you can see where your dog will stay and introduce them to George and Milo.</p>
+            <p>Alex works from home, so we can plan breaks and meals around your dog’s routine. At a meet-and-greet, you can see the space and meet George and Milo.</p>
             <a className="text-link" href="#contact">Ask About a Meet-and-Greet</a>
           </div>
           <MeetTheDogs george={photos.george} milo={photos.milo} />
@@ -83,9 +82,8 @@ export default async function HomePage() {
         <section className="site-wrap visit-questions" aria-labelledby="visit-questions-title">
           <h3 id="visit-questions-title">Before You Book</h3>
           <dl>
-            <div><dt>Can I Meet You First?</dt><dd>Yes. Send us a message to arrange a meet-and-greet at our home.</dd></div>
-            <div><dt>Can I Request Weekly Daycare?</dt><dd>Yes. Choose Repeat Weekly and pick the weekdays you’d like us to check.</dd></div>
-            <div><dt>When Do I Pay?</dt><dd>After we approve your request, we’ll email you the final price and arrange payment directly.</dd></div>
+            <div><dt>Can I Meet You First?</dt><dd>Send us a message to arrange a visit at our home.</dd></div>
+            <div><dt>When Do I Pay?</dt><dd>After approval, we’ll email the final price and arrange payment.</dd></div>
           </dl>
         </section>
       </section>
@@ -96,14 +94,12 @@ export default async function HomePage() {
         <div className="site-wrap contact-layout content-section">
           <div>
             <h2 id="contact-title">Contact Alex and Sarah</h2>
-            <p className="intro">Ask about daycare, overnight boarding, or a meet-and-greet.</p>
             <ContactForm />
           </div>
           <div>
             <aside className="contact-checklist">
               <h3>Email</h3>
               <a className="text-link" href={`mailto:${contactEmail}`}>{contactEmail}</a>
-              <p>We’ll reply by email with availability and next steps.</p>
             </aside>
             <a className="text-link" href="#availability">Check Availability</a>
           </div>

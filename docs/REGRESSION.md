@@ -55,6 +55,10 @@ the [published Rover reviews](https://www.rover.com/members/alex-sarah-s-home-24
 
 ## Booking requests, reminders, and text styles
 
+Production Admin saved daycare at $20 per day and reread the setting without
+changing the boarding price. The public homepage displayed the new daily rate.
+Pricing tests cover separate billing units, exact cents, and quote-only mode.
+
 The focused booking tests verify required request details, local dates derived
 from the selected service and stay length, duplicate request and email behavior,
 and one-hour drop-off and pickup windows for both services. The Calendar

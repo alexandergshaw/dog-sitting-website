@@ -28,10 +28,9 @@ function windowText(date: string, time: string) {
 const blankDraft = { dogName: "", dogWeight: "", crateTrained: "", dropoffTime: "", pickupTime: "", email: "" };
 type Draft = typeof blankDraft;
 
-export function BookingRequestForm({ stay, duration, rate, price, onEditDates, onPending, onReceipt }: {
+export function BookingRequestForm({ stay, duration, price, onEditDates, onPending, onReceipt }: {
   stay: BookingStay | null;
   duration: number;
-  rate: string;
   price: number | null;
   onEditDates: (recheck?: boolean) => void;
   onPending: (pending: boolean) => void;
@@ -66,10 +65,8 @@ export function BookingRequestForm({ stay, duration, rate, price, onEditDates, o
       </h3>
       <p>{label} · {dates}</p>
       {stay.visits && <p>{stay.visits.length} visits · {stay.visits.map(bookingDateText).join(" · ")}</p>}
-      {receipt === "requested" && <p>Alex and Sarah will review your request for {draft.dogName} and reply to <strong>{draft.email}</strong>.</p>}
-      {receipt === "already-requested" && <p>There’s already a request for these dates and this dog. Email us if you need to change it.</p>}
-      {receipt === "requested" && <p>Your booking is pending until you receive a confirmation email.</p>}
-      {receipt === "requested" && <p>Alex and Sarah will follow up with the final total and payment arrangements.</p>}
+      {receipt === "requested" && <p>{draft.dogName}’s booking is pending. We’ll reply to <strong>{draft.email}</strong> and arrange payment after approval.</p>}
+      {receipt === "already-requested" && <p>We already have this request. Email us to make changes.</p>}
       <button className="text-link" type="button" onClick={() => {
         setReceipt(null);
         onReceipt(false);
@@ -83,7 +80,7 @@ export function BookingRequestForm({ stay, duration, rate, price, onEditDates, o
     <section className="booking-request" aria-labelledby="booking-request-title">
       <h3 ref={heading} tabIndex={-1} id="booking-request-title">Dog and Handoff Details</h3>
       <div className="booking-summary">
-        <div><strong>{label}</strong><p>{dates} · {rate}</p></div>
+        <div><strong>{label}</strong><p>{dates}</p></div>
         <button className="text-link" type="button" disabled={pending} onClick={() => { setMessage(""); onEditDates(); }}>Edit Dates</button>
       </div>
       <form className="admin-form booking-details-form" onSubmit={event => {
@@ -148,8 +145,8 @@ export function BookingRequestForm({ stay, duration, rate, price, onEditDates, o
           {pickup && <p>Pickup window {pickup}</p>}
           {(dropoff || pickup) && <p className="calendar-note">{stay.visits ? "These windows repeat on every visit. " : ""}All times are Omaha time.</p>}
           <BookingPriceSummary count={duration} price={price} nights={stay.service === "boarding"} />
-          <p>Alex and Sarah will review your request and reply by email. Payment is arranged directly after confirmation.</p>
-          <a className="text-link" href="#booking-request-title">Edit Dog and Handoff Details</a>
+          <p>We’ll email our decision. After approval, we’ll confirm the price and arrange payment.</p>
+          <a className="text-link" href="#booking-request-title">Edit Details</a>
         </div>
         {message && <p ref={error} tabIndex={-1} role="alert">{message}</p>}
         <button className="button" type="submit" disabled={pending}>{pending ? "Sending Request…" : "Send Booking Request"}</button>

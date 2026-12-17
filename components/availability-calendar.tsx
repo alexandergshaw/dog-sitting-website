@@ -209,7 +209,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                   <span className="sr-only">{name}</span><span aria-hidden="true">{weekdays[index]}</span>
                 </label>)}
               </div>
-              <small>Choose up to eight weeks. Booking times will be the same on each visit.</small>
+              <small>Up to eight weeks. Same times each visit.</small>
             </fieldset>}
             <div className="calendar-heading">
               <button type="button" onClick={() => setOffset(offset - 1)} disabled={offset === 0} aria-label="Previous Month">‹</button>
@@ -240,19 +240,19 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                     }}>{content}</button>;
               })}
             </div>
-            <p className="calendar-note">Numbers show openings. Zero means full. A dash means please ask.</p>
+            <p className="calendar-note">Numbers show open spots. 0 means full. A dash means ask us.</p>
           </fieldset>
           {weeklyMode && visits.length > 0 && <details className="booking-visit-list" open>
             <summary>{visits.length} Selected {visits.length === 1 ? "Visit" : "Visits"}</summary>
             <p>{visits.map(dateText).join(" · ")}</p>
           </details>}
-          {weeklyMode && visits.length === 1 && <p className="calendar-note">Choose at least two visits for a weekly request, or use One-Time.</p>}
+          {weeklyMode && visits.length === 1 && <p className="calendar-note">Pick at least two visits, or choose One-Time.</p>}
           {skipped.length > 0 && weeklyMode && <p className="calendar-note">Skipped {skipped.map(dateText).join(", ")}.{" "}
             <button type="button" className="text-link" disabled={checking} onClick={() => { setSkipped([]); setCheck(null); }}>
               Include Skipped Dates
             </button>
           </p>}
-          {length && <p className="booking-total">{stayText(selection)} · {length} {stay.service === "boarding" ? (length === 1 ? "night" : "nights") : (length === 1 ? "day" : "days")}</p>}
+          {length && !weeklyMode && <p className="booking-total">{stayText(selection)}</p>}
           {stay.service === "boarding" && stay.first && stay.first === stay.last &&
             <p className="calendar-note">Choose a pickup date after drop-off for an overnight stay.</p>}
           <div role="status" aria-atomic="true">
@@ -265,13 +265,13 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
             <a className="text-link" href={inquiry}>Ask About These Dates</a>
           </div>
           <div role="status">
-            {changed && <p>Availability changed before we could save your request. Check your dates again. We’ve kept your details.</p>}
+            {changed && <p>Availability changed. Check your dates again. Your details are still here.</p>}
             {check?.status === "blocked" && <ul className="booking-conflicts">
-              {check.conflicts.map(({ date, reason }) => <li key={date}>{dateText(date)} {reason === "full" ? "is full." : "needs availability confirmation."}</li>)}
+              {check.conflicts.map(({ date, reason }) => <li key={date}>{dateText(date)} {reason === "full" ? "is full." : "couldn’t be verified."}</li>)}
             </ul>}
             {check?.status === "invalid" && <p>Choose a valid start and end date for this service.</p>}
             {check?.status === "unavailable" && <p>We couldn’t confirm those dates. Check again or ask us by email.</p>}
-            {!canRequest && !check && !changed && <p>Online availability is limited right now. You can still ask us about your dates.</p>}
+            {!canRequest && !check && !changed && <p>Online availability is limited. You can ask us by email.</p>}
           </div>
           {check?.status === "blocked" && check.next && <button className="text-link booking-alt" type="button"
             disabled={checking} onClick={() => { if (check.next) { updateStay(check.next); void checkDates(check.next); } }}>
@@ -288,7 +288,6 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
       </div>}
       <BookingRequestForm key={draftKey} stay={step === "details" ? checkedStay : null}
         duration={checkedStay ? stayLength(checkedStay, today) ?? 1 : 1}
-        rate={rates[step === "details" && checkedStay ? checkedStay.service : stay.service]}
         price={prices[step === "details" && checkedStay ? checkedStay.service : stay.service]} onEditDates={editDates}
         onPending={pending => { requestSending.current = pending; }}
         onReceipt={received => { requestReceived.current = received; }} />

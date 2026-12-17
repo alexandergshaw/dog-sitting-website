@@ -10,7 +10,7 @@ export function ContactForm() {
     event.preventDefault();
     const message = String(new FormData(event.currentTarget).get("message") ?? "").trim();
     if (!message) {
-      setError("Enter a message before opening your email draft.");
+      setError("Enter a message to open your email draft.");
       return;
     }
     setError("");
@@ -32,7 +32,7 @@ export function ContactForm() {
         aria-describedby={error ? "message-help message-error" : "message-help"}
         onChange={() => { if (error) setError(""); }}
       />
-      <p id="message-help">Include your dates and tell us a little about your dog.</p>
+      <p id="message-help">For care inquiries, include your dates and dog’s name.</p>
       {error && <p id="message-error" role="alert">{error}</p>}
       <button className="button" type="submit">Open Email Draft</button>
     </form>

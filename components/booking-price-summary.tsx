@@ -8,11 +8,10 @@ export function BookingPriceSummary({ count, price, nights }: {
   const unit = nights ? "night" : "day";
   return (
     <div className="booking-price">
-      {price === null ? <p><strong>Total to be confirmed</strong><br />We’ll send you a quote after reviewing your dates.</p> :
+      {price === null ? <p><strong>Total to Be Confirmed</strong></p> :
         <>
-          <p>{count} {unit}{count === 1 ? "" : "s"} × {usd.format(price / 100)} starting rate</p>
           <p><strong>Estimated Total</strong> <strong>{usd.format(count * price / 100)}</strong></p>
-          <small>Alex and Sarah will confirm the final price.</small>
+          <small>{count} {unit}{count === 1 ? "" : "s"} × {usd.format(price / 100)}{nights ? " starting rate" : ""}</small>
         </>}
     </div>
   );

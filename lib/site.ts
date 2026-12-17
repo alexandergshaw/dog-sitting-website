@@ -9,12 +9,12 @@ export const careOptions = [
     service: "daycare",
     title: "Doggy Daycare",
     description:
-      "Daytime care at our home for a single visit or a weekly routine.",
+      "One-time or weekly daytime care.",
   },
   {
     service: "boarding",
     title: "Overnight Boarding",
     description:
-      "Overnight care at our home, with meals and rest around your dog’s routine.",
+      "Overnight care that follows your dog’s routine.",
   },
 ] as const;

@@ -71,7 +71,6 @@ html:has(.home-opening) { scroll-behavior: smooth; }
 
 .opening-details { padding-block: 1.25rem; border-block: 1px solid var(--line); }
 .opening-details h2 { margin-bottom: .8rem; font-size: clamp(1.9rem, 3vw, 2.75rem); }
-.opening-details #rates > p { margin-top: .55rem; color: var(--muted); font-size: .83rem; }
 
 .section-split { display: grid; grid-template-columns: .9fr 1.05fr; gap: clamp(2rem, 6vw, 6rem); align-items: start; }
 .content-section { padding-block: clamp(2.75rem, 7vw, 6.4rem); }
@@ -90,7 +89,7 @@ html:has(.home-opening) { scroll-behavior: smooth; }
 .host-layout { align-items: center; }
 .host-layout.content-section { padding-bottom: clamp(1.35rem, 3vw, 2.5rem); }
 .visit-questions { border-top: 1px solid var(--line); padding-block: clamp(1.35rem, 3vw, 2.5rem); }
-.visit-questions dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem 1.6rem; margin: .85rem 0 0; }
+.visit-questions dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.6rem; margin: .85rem 0 0; }
 .visit-questions dt { font-weight: 650; }
 .visit-questions dd { margin: .2rem 0 0; color: var(--muted); font-size: .91rem; }
 .dog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.75rem, 1.7vw, 1.3rem); }
@@ -122,9 +121,8 @@ html:has(.home-opening) { scroll-behavior: smooth; }
 .inner-page h1 { font-size: clamp(3rem, 6vw, 5.5rem); }
 .inner-page .intro { margin-bottom: 1.35rem; }
 .contact-layout { display: grid; grid-template-columns: 1fr .78fr; gap: clamp(2rem, 7vw, 7rem); align-items: start; }
-.contact-layout .intro { margin: .7rem 0 1.2rem; }
+.contact-layout .contact-form { margin-top: .8rem; }
 .contact-checklist { border-top: 1px solid var(--line); padding-top: 1.3rem; }
-.contact-checklist > p:last-child { color: var(--muted); }
 .contact-checklist a { overflow-wrap: anywhere; }
 .contact-form { display: grid; gap: .4rem; }
 .contact-form label { font-weight: 640; }

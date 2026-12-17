@@ -86,7 +86,8 @@ describe("Google Calendar credentials", () => {
 });
 
 describe("Google Calendar handoffs", () => {
-  it.each(["daycare", "boarding"] as const)("writes exactly two one-hour %s windows without counting extra dogs", async service => {
+  it.each(["daycare", "boarding", "weekly"] as const)("writes and updates two one-hour %s windows", async kind => {
+    const service = kind === "weekly" ? "daycare" : kind;
     configure(audience, email);
     const events = new Map<string, GoogleEvent>();
     const writes = vi.fn();
@@ -116,7 +117,8 @@ describe("Google Calendar handoffs", () => {
       const event = events.get(id);
       return event ? Response.json(event) : new Response(null, { status: 404 });
     });
-    const booking = { id: "1234", service, first: "2026-12-16", last: "2026-12-16", dogs: 1, details: {
+    const booking = { id: "1234", service, first: "2026-12-16", last: kind === "weekly" ? "2027-01-06" : "2026-12-16",
+      ...(kind === "weekly" && { visits: ["2026-12-16", "2026-12-23", "2027-01-06"] }), dogs: 1, details: {
       dogName: "Basil", weight: 12.5, crateTrained: false,
       dropoff: "2026-12-16T00:15", pickup: "2026-12-16T23:45",
     } };
@@ -131,11 +133,21 @@ describe("Google Calendar handoffs", () => {
       start: { dateTime: "2026-12-17T05:15:00Z", timeZone: "America/Chicago" },
       end: { dateTime: "2026-12-17T06:15:00Z", timeZone: "America/Chicago" },
     });
+    if (kind === "weekly") {
+      expect(events.get("dogden1234d")?.recurrence).toEqual(["RDATE:20261223T054500Z,20270106T054500Z"]);
+      expect(events.get("dogden1234p")?.recurrence).toEqual(["RDATE:20261224T051500Z,20270107T051500Z"]);
+    }
     await expect(googleBookings(settings, "2026-12-16")).resolves.toMatchObject({ byDate: {} });
     const rescheduled = { ...booking, details: { ...booking.details, dropoff: "2026-12-16T01:00" } };
     await writeGoogleHandoffs(settings.bookingCalendarId, rescheduled, true);
     expect(events.get("dogden1234d")?.start?.dateTime).toBe("2026-12-16T06:30:00Z");
     await writeGoogleBooking(settings.bookingCalendarId, rescheduled);
+    if (kind === "weekly") {
+      expect(events.get("dogden1234")).toMatchObject({
+        recurrence: ["RDATE;VALUE=DATE:20261223,20270106"], end: { date: "2026-12-17" },
+      });
+      expect(events.get("dogden1234d")?.recurrence).toEqual(["RDATE:20261223T063000Z,20270106T063000Z"]);
+    }
     expect(events.size).toBe(3);
     await removeGoogleBooking(settings.bookingCalendarId, rescheduled);
     await removeGoogleBooking(settings.bookingCalendarId, rescheduled);

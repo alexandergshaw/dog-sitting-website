@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { adminSignedIn } from "@/lib/admin-auth";
 import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
 import { omahaToday, publicSlots } from "@/lib/availability";
-import { omahaTimestamp, retimedDetails, type BookingDetails } from "@/lib/booking-details";
+import { daycareVisitDetails, omahaTimestamp, retimedDetails, type BookingDetails } from "@/lib/booking-details";
 import { notifyGuestOfApproval } from "@/lib/booking-notification";
 import { alertSettingsFromForm, alertSettingsPath, readAlertSettings } from "@/lib/owner-alerts";
 import {
@@ -153,8 +153,8 @@ async function updateApprovedBooking(id: string, intent: string, form: FormData)
     next = queue.change.details;
   } else if (intent === "reschedule") {
     if (!booking.details) return "invalid-handoff";
-    next = retimedDetails(form, booking.details, booking.first, booking.last);
-    if (!next) return "invalid-handoff";
+    next = retimedDetails(form, booking.details, booking.first, booking.visits ? booking.first : booking.last);
+    if (!next || booking.visits?.some(date => !daycareVisitDetails(next!, date))) return "invalid-handoff";
   }
 
   const claim = await claimBookingChange(id, calendarId, next);

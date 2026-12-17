@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { datesInRange, slotsForService, type DailySlots } from "./availability";
+import { bookingDays, slotsForService, validDaycareVisits, type DailySlots } from "./availability";
 import { readAdminDocument, writeAdminDocument } from "./admin-store";
-import { requestDetails, type BookingDetails } from "./booking-details";
+import { daycareVisitDetails, requestDetails, type BookingDetails } from "./booking-details";
 import type { CalendarBooking } from "./google-calendar";
 
 type AlertState = "reserved" | "sending" | "sent" | "retry" | "failed" | "unconfirmed";
@@ -45,12 +45,23 @@ export function requestFromForm(form: FormData, today: string): BookingRequest |
     email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
 
   const selected = requestDetails(form, service, first, today);
-  return selected ? { id: randomUUID(), service, first, last: selected.last, dogs: 1,
-    email, status: "pending", createdAt: Date.now(), details: selected.details } : null;
+  if (!selected) return null;
+  const rawVisits = form.get("visits");
+  let visits: string[] | undefined;
+  if (rawVisits !== null) {
+    if (service !== "daycare" || typeof rawVisits !== "string" || rawVisits.length > 800 || selected.last !== first) return null;
+    let parsed: unknown;
+    try { parsed = JSON.parse(rawVisits); } catch { return null; }
+    if (!validDaycareVisits(parsed, today) || parsed[0] !== first ||
+      !parsed.every(date => daycareVisitDetails(selected.details, date))) return null;
+    visits = parsed;
+  }
+  return { id: randomUUID(), service, first, last: visits?.at(-1) ?? selected.last, dogs: 1,
+    email, status: "pending", createdAt: Date.now(), details: selected.details, ...(visits && { visits }) };
 }
 
 export function hasCapacity(booking: CalendarBooking, today: string, slots: Record<string, DailySlots>) {
-  const days = datesInRange(booking.first, booking.last, today);
+  const days = bookingDays(booking, today);
   return days.length > 0 && days.every((date) => {
     const open = slotsForService(slots[date], booking.service);
     return open !== undefined && open >= booking.dogs;
@@ -72,6 +83,7 @@ function matchingRequest(items: BookingRequest[], request: BookingRequest) {
   return items.find(item => (item.status === "pending" || item.status === "approved") &&
     item.email === request.email && item.first === request.first && item.last === request.last &&
     item.service === request.service && item.dogs === request.dogs &&
+    (item.visits?.join(",") ?? "") === (request.visits?.join(",") ?? "") &&
     (!item.details || !request.details || item.details.dogName.toLowerCase() === request.details.dogName.toLowerCase()));
 }
 
@@ -302,10 +314,16 @@ export function alertCanRun(request: BookingRequest, key: string, now = Date.now
     now - previous.startedAt < providerRetryMs && now - previous.at >= 60_000;
 }
 
+export function bookingDropoffs(request: BookingRequest) {
+  const scheduled = request.details?.dropoff;
+  if (!scheduled) return [];
+  return request.visits ? request.visits.map(date => date + scheduled.slice(10)) : [scheduled];
+}
+
 export function claimOwnerAlert(id: string, dropoff: string, key: string) {
   return editQueue<{ attempt: string; request: BookingRequest } | null>((queue) => {
     const request = queue.requests.find(item => item.id === id);
-    if (!request || request.status !== "approved" || request.details?.dropoff !== dropoff ||
+    if (!request || request.status !== "approved" || !bookingDropoffs(request).includes(dropoff) ||
       queue.change?.id === id || !alertCanRun(request, key)) return { value: null };
     const old = request.alerts?.find(item => item.key === key);
     const attempt = randomUUID();
@@ -321,7 +339,7 @@ export function beginOwnerAlertSend(id: string, dropoff: string, attempt: string
     const request = queue.requests.find(item => item.id === id);
     const alert = request?.alerts?.find(item => item.attempt === attempt && item.state === "reserved");
     const now = Date.now();
-    if (!request || request.status !== "approved" || request.details?.dropoff !== dropoff ||
+    if (!request || request.status !== "approved" || !bookingDropoffs(request).includes(dropoff) ||
       queue.change?.id === id || !alert || now - alert.at >= alertLeaseMs) return { value: false };
     const alerts = request.alerts!.map(item => item === alert ?
       { ...item, state: "sending" as const, at: now, startedAt: item.startedAt ?? now } : item);

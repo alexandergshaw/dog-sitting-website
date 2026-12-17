@@ -1,7 +1,7 @@
 import { readBookingRequests } from "@/lib/booking-requests";
 import { describeLocalTime } from "@/lib/booking-details";
 import { serviceLabel } from "@/lib/google-bookings";
-import { omahaToday } from "@/lib/availability";
+import { bookingDateText, omahaToday, type BookingStay } from "@/lib/availability";
 import { configuredChannels, readAlertSettings } from "@/lib/owner-alerts";
 import { googleServiceEmail, readGoogleSettings } from "@/lib/google-calendar";
 import { changeApprovedBooking, decideBooking, saveGoogleCalendar, saveOwnerAlerts } from "./booking-actions";
@@ -9,6 +9,16 @@ import { changeApprovedBooking, decideBooking, saveGoogleCalendar, saveOwnerAler
 function replyTo(email: string) {
   const separator = email.lastIndexOf("@");
   return "mailto:" + encodeURIComponent(email.slice(0, separator)) + "@" + encodeURIComponent(email.slice(separator + 1));
+}
+
+function BookingDateSummary({ booking }: { booking: BookingStay }) {
+  if (booking.visits) return (
+    <details className="booking-visit-list" open>
+      <summary>{booking.visits.length} Weekly Daycare Visits</summary>
+      <p>{booking.visits.map(bookingDateText).join(" · ")}</p>
+    </details>
+  );
+  return <p>{booking.first}{booking.last !== booking.first && " through " + booking.last}</p>;
 }
 
 export async function GoogleCalendarAdmin() {
@@ -92,14 +102,15 @@ export async function BookingsAdmin() {
   return (
     <section className="admin-bookings" aria-labelledby="booking-requests-title">
       <h2 id="booking-requests-title">Booking Requests</h2>
-      <p>Approving a request reserves the dates in Google Calendar. Reply to the requester by email.</p>
+      <p>Approving a request reserves its dates in Google Calendar and sends the guest a confirmation. Follow up by email with the final total and payment arrangements.</p>
       {pending.length === 0 && <p>No pending requests.</p>}
       {approval && <p role="status" className="admin-status">An approval is in progress. If it was interrupted, retry that request first.</p>}
       {change && <p role="status" className="admin-status">A booking update is in progress. If it was interrupted, retry that update first.</p>}
       {pending.map((request) => (
         <article key={request.id} className="admin-panel">
           <h3>{serviceLabel[request.service]}</h3>
-          <p>{request.first}{request.last !== request.first && " through " + request.last} · {request.dogs} {request.dogs === 1 ? "dog" : "dogs"}</p>
+          <BookingDateSummary booking={request} />
+          <p>{request.dogs} {request.dogs === 1 ? "dog" : "dogs"}</p>
           <p><a className="text-link" href={replyTo(request.email)}>{request.email}</a></p>
           {request.details && <dl className="admin-booking-details">
             <div><dt>Dog</dt><dd>{request.details.dogName} · {request.details.weight} lb</dd></div>
@@ -125,9 +136,11 @@ export async function BookingsAdmin() {
         {upcoming.map(request => (
           <article className="admin-panel" key={request.id}>
             <h3>{request.details?.dogName ?? serviceLabel[request.service]}</h3>
-            <p>{serviceLabel[request.service]} · {request.first}{request.last !== request.first && " through " + request.last}</p>
+            <p>{serviceLabel[request.service]}</p>
+            <BookingDateSummary booking={request} />
             <p><a className="text-link" href={replyTo(request.email)}>{request.email}</a></p>
-            {request.alerts?.filter(alert => alert.key.endsWith(":" + request.details?.dropoff)).map(alert => (
+            {(request.visits ? request.alerts?.slice(-2) :
+              request.alerts?.filter(alert => alert.key.endsWith(":" + request.details?.dropoff)))?.map(alert => (
               <p className="admin-help" key={alert.key}>
                 {alert.key.startsWith("email:") ? "Email reminder: " : "Text reminder: "}
                 {alert.state === "sent" ? "Accepted by provider." : alert.state === "failed" ? "Rejected by provider." :
@@ -149,7 +162,7 @@ export async function BookingsAdmin() {
                 {request.details && <form key={request.details.dropoff + request.details.pickup} className="admin-form" action={changeApprovedBooking}>
                   <input type="hidden" name="id" value={request.id} />
                   <fieldset className="admin-counts">
-                    <legend>Handoff Times in Omaha</legend>
+                    <legend>{request.visits ? "Handoff Times for Every Visit" : "Handoff Times in Omaha"}</legend>
                     <label>Drop-Off<input type="time" name="dropoffTime" defaultValue={request.details.dropoff.slice(-5)} required /></label>
                     <label>Pickup<input type="time" name="pickupTime" defaultValue={request.details.pickup.slice(-5)} required /></label>
                   </fieldset>
@@ -157,8 +170,11 @@ export async function BookingsAdmin() {
                 </form>}
                 <form action={changeApprovedBooking}>
                   <input type="hidden" name="id" value={request.id} />
-                  <p>Cancel this booking and remove it from Google Calendar.</p>
-                  <button className="admin-secondary" name="intent" value="cancel-booking" type="submit">Cancel Booking</button>
+                  <p>{request.visits ? "Cancel the full series and remove its visits from Google Calendar." :
+                    "Cancel this booking and remove it from Google Calendar."}</p>
+                  <button className="admin-secondary" name="intent" value="cancel-booking" type="submit">
+                    {request.visits ? "Cancel Series" : "Cancel Booking"}
+                  </button>
                 </form>
               </details>
             )}

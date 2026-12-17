@@ -40,6 +40,21 @@ afterEach(() => {
 });
 
 describe("owner booking reminders", () => {
+  it("uses the upcoming daycare visit time and deduplicates independently for each date", async () => {
+    const send = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async () => Response.json({ id: "fixture" }));
+    vi.stubGlobal("fetch", send);
+    documents.set(alertSettingsPath, { data: { ...settings, text: false }, revision: "2" });
+    documents.set(path, { data: { requests: [{
+      ...request, last: "2027-01-09", visits: ["2027-01-02", "2027-01-09"],
+    }] }, revision: "2" });
+    const first = Date.parse("2027-01-02T14:00Z");
+    const second = Date.parse("2027-01-09T14:00Z");
+    expect((await sendDueOwnerAlerts(first)).sent).toBe(1);
+    expect((await sendDueOwnerAlerts(second)).sent).toBe(1);
+    expect((await sendDueOwnerAlerts(second + 60_000)).sent).toBe(0);
+    expect(JSON.parse(String(send.mock.calls[1][1].body)).text).toContain("Jan 9");
+  });
+
   it("honors Omaha time, both selected channels, and one send per channel", async () => {
     const send = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async () => Response.json({ id: "fixture" }));
     vi.stubGlobal("fetch", send);

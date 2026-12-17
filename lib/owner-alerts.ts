@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readAdminDocument } from "./admin-store";
 import { describeLocalTime, omahaTimestamp } from "./booking-details";
 import {
-  type AlertOutcome, type BookingRequest, alertCanRun, beginOwnerAlertSend, claimOwnerAlert, finishOwnerAlert, readBookingRequests,
+  type AlertOutcome, type BookingRequest, alertCanRun, beginOwnerAlertSend, bookingDropoffs, claimOwnerAlert, finishOwnerAlert, readBookingRequests,
 } from "./booking-requests";
 import { serviceLabel } from "./google-bookings";
 import { contactEmail } from "./site";
@@ -40,13 +40,14 @@ export function configuredChannels(settings: Settings): Channel[] {
 function dueAlerts(settings: Settings, requests: BookingRequest[], now: number, channels: Channel[]) {
   return requests.flatMap(request => {
     if (request.status !== "approved" || !request.details) return [];
-    const { dropoff } = request.details;
-    const start = omahaTimestamp(dropoff);
-    if (now < start - settings.leadMinutes * 60_000 || now >= start) return [];
-    return channels.flatMap(channel => {
-      const key = channel + ":" + dropoff;
-      if (!alertCanRun(request, key)) return [];
-      return [{ id: request.id, dropoff, channel, key, start }];
+    return bookingDropoffs(request).flatMap(dropoff => {
+      const start = omahaTimestamp(dropoff);
+      if (now < start - settings.leadMinutes * 60_000 || now >= start) return [];
+      return channels.flatMap(channel => {
+        const key = channel + ":" + dropoff;
+        if (!alertCanRun(request, key)) return [];
+        return [{ id: request.id, dropoff, channel, key, start }];
+      });
     });
   }).sort((a, b) => a.start - b.start).slice(0, 6);
 }
@@ -57,10 +58,10 @@ function providerOutcome(response: Response): AlertOutcome {
   return response.status >= 500 ? "unconfirmed" : "failed";
 }
 
-async function deliverAlert(settings: Settings, request: BookingRequest, channel: Channel, key: string): Promise<AlertOutcome> {
+async function deliverAlert(settings: Settings, request: BookingRequest, dropoff: string, channel: Channel, key: string): Promise<AlertOutcome> {
   if (!request.details) return "failed";
   const text = serviceLabel[request.service] + " drop-off for " + request.details.dogName + " is " +
-    describeLocalTime(request.details.dropoff) + " Omaha time. https://omahadogden.com/admin?section=bookings";
+    describeLocalTime(dropoff) + " Omaha time. https://omahadogden.com/admin?section=bookings";
   const signal = AbortSignal.timeout(4500);
   if (channel === "email") {
     const idempotency = createHash("sha256").update(request.id + ":" + key).digest("hex");
@@ -107,7 +108,7 @@ export async function sendDueOwnerAlerts(now = Date.now()) {
     const claim = await claimOwnerAlert(id, dropoff, key);
     if (!claim || !await beginOwnerAlertSend(id, dropoff, claim.attempt)) continue;
     const outcome = now + Date.now() - startedAt >= start ? "failed" :
-      await deliverAlert(settings, claim.request, channel, key).catch(() => "unconfirmed" as const);
+      await deliverAlert(settings, claim.request, dropoff, channel, key).catch(() => "unconfirmed" as const);
     await finishOwnerAlert(id, claim.attempt, outcome);
     if (outcome === "sent") sent++;
     else unconfirmed++;

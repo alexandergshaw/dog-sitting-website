@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { datesInRange, nextOpenStay, omahaToday, publicSlots, readDayPlan, stayLength, stayOpening, type DayPlan } from "./availability";
+import { datesInRange, nextOpenStay, omahaToday, publicSlots, readDayPlan, stayLength, stayOpening, unavailableBookingDays, validDaycareVisits, type DayPlan } from "./availability";
 
 const today = "2026-12-15";
 const shared: DayPlan = { mode: "shared", shared: { capacity: 5, booked: 2 } };
@@ -10,6 +10,18 @@ const separate: DayPlan = {
 };
 
 describe("website availability", () => {
+  it("validates and checks only the selected days of a bounded weekly daycare series", () => {
+    const visits = ["2026-12-16", "2026-12-18", "2026-12-23"];
+    const stay = { service: "daycare", first: visits[0], last: visits[2], visits } as const;
+    expect(stayLength(stay, today)).toBe(3);
+    expect(stayLength({ ...stay, service: "boarding" }, today)).toBeNull();
+    expect(validDaycareVisits(["2026-12-16", "2027-02-28"], today)).toBe(false);
+    expect(validDaycareVisits(["2026-12-16", "2026-12-16"], today)).toBe(false);
+    expect(unavailableBookingDays(stay, today, {
+      "2026-12-16": { shared: 2 }, "2026-12-17": { shared: 0 }, "2026-12-18": { daycare: 0 }, "2026-12-23": { daycare: 2 },
+    })).toEqual([{ date: "2026-12-18", reason: "full" }]);
+  });
+
   it("checks every day of a boarding stay and suggests a later range of the same length", () => {
     const stay = { service: "boarding", first: "2026-12-15", last: "2026-12-17" } as const;
     const slots = {

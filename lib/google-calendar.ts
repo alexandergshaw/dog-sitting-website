@@ -1,8 +1,9 @@
 import { getVercelOidcToken } from "@vercel/oidc";
+import { Temporal } from "@js-temporal/polyfill";
 import { type AuthClient, IdentityPoolClient, JWT } from "google-auth-library";
 import { unstable_cache } from "next/cache";
 import { type CareService, lastPublicDay } from "./availability";
-import { handoffWindow, omahaTimeZone, type BookingDetails } from "./booking-details";
+import { daycareVisitDetails, handoffWindow, omahaTimeZone, type BookingDetails } from "./booking-details";
 import { readAdminDocument } from "./admin-store";
 import { type GoogleEvent, type GoogleSettings, indexGoogleBookings, serviceLabel, shiftDay } from "./google-bookings";
 
@@ -170,13 +171,43 @@ export type CalendarBooking = {
   last: string;
   dogs: number;
   details?: BookingDetails;
+  visits?: string[];
 };
 
 function sameBooking(event: GoogleEvent, booking: CalendarBooking) {
   const details = event.extendedProperties?.private;
   return event.status !== "cancelled" && details?.dogDenBooking === booking.id &&
     details.service === booking.service && details.dogs === String(booking.dogs) &&
-    event.start?.date === booking.first && event.end?.date === shiftDay(booking.last, 1);
+    event.start?.date === booking.first && event.end?.date === shiftDay(booking.visits ? booking.first : booking.last, 1) &&
+    sameRecurrence(event.recurrence, bookingRecurrence(booking));
+}
+
+function bookingRecurrence(booking: CalendarBooking) {
+  return booking.visits && ["RDATE;VALUE=DATE:" + booking.visits.slice(1).map(date => date.replaceAll("-", "")).join(",")];
+}
+
+function sameRecurrence(actual?: string[], expected?: string[]) {
+  if (!expected) return !actual?.length;
+  const dates = (lines: string[]) => lines.flatMap(line => {
+    const [property, values = ""] = line.split(":");
+    const [name, ...parameters] = property.split(";");
+    if (name !== "RDATE" || parameters.some(parameter => !/^(?:VALUE=DATE(?:-TIME)?|TZID=[A-Za-z0-9_+/-]+)$/.test(parameter))) return ["invalid"];
+    const zone = parameters.find(parameter => parameter.startsWith("TZID="))?.slice(5);
+    return values.split(",").map(value => {
+      if (/^\d{8}(?:T\d{6}Z)?$/.test(value)) return value;
+      if (!zone || !/^\d{8}T\d{6}$/.test(value)) return "invalid";
+      try {
+        return icalUtc(Temporal.PlainDateTime.from(value).toZonedDateTime(zone, { disambiguation: "reject" }).toInstant().toString());
+      } catch {
+        return "invalid";
+      }
+    });
+  }).sort().join(",");
+  return Boolean(actual?.length) && dates(actual!) === dates(expected);
+}
+
+function icalUtc(value: string) {
+  return new Date(value).toISOString().replace(".000", "").replaceAll(/[-:]/g, "");
 }
 
 function eventId(id: string) {
@@ -219,7 +250,8 @@ export async function writeGoogleBooking(calendarId: string, booking: CalendarBo
       id: eventId(booking.id),
       summary: "Omaha Dog Den – " + serviceLabel[booking.service],
       start: { date: booking.first },
-      end: { date: shiftDay(booking.last, 1) },
+      end: { date: shiftDay(booking.visits ? booking.first : booking.last, 1) },
+      recurrence: bookingRecurrence(booking),
       extendedProperties: {
         private: { dogDenBooking: booking.id, service: booking.service, dogs: String(booking.dogs) },
       },
@@ -236,7 +268,8 @@ function handoffMatches(event: GoogleEvent, expected: GoogleEvent) {
   const sameTime = (left?: string, right?: string) => !!left && !!right && Date.parse(left) === Date.parse(right);
   return event.status !== "cancelled" && actual?.dogDenBooking === details?.dogDenBooking &&
     actual?.dogDenHandoff === details?.dogDenHandoff &&
-    sameTime(event.start?.dateTime, expected.start?.dateTime) && sameTime(event.end?.dateTime, expected.end?.dateTime);
+    sameTime(event.start?.dateTime, expected.start?.dateTime) && sameTime(event.end?.dateTime, expected.end?.dateTime) &&
+    sameRecurrence(event.recurrence, expected.recurrence);
 }
 
 function bookingHandoffs(booking: CalendarBooking): GoogleEvent[] {
@@ -248,10 +281,16 @@ function bookingHandoffs(booking: CalendarBooking): GoogleEvent[] {
   return handoffs.map(({ kind, title, suffix, scheduled }) => {
     const { start, end } = handoffWindow(scheduled);
     const id = eventId(booking.id) + suffix;
+    const repeated = booking.visits?.slice(1).map(date => {
+      const visit = daycareVisitDetails(booking.details!, date);
+      if (!visit) throw new Error("Invalid weekly daycare handoff");
+      return icalUtc(handoffWindow(visit[kind]).start);
+    });
     return {
       id, summary: "Omaha Dog Den – " + title,
       start: { dateTime: start, timeZone: omahaTimeZone },
       end: { dateTime: end, timeZone: omahaTimeZone },
+      ...(repeated && { recurrence: ["RDATE:" + repeated.join(",")] }),
       extendedProperties: { private: { dogDenBooking: booking.id, dogDenHandoff: kind } },
     };
   });
@@ -280,7 +319,8 @@ export async function writeGoogleHandoffs(calendarId: string, booking: CalendarB
     }
     try {
       const saved = current?.etag ?
-        await authorized<GoogleEvent>(url + "?sendUpdates=none", { start: expected.start, end: expected.end }, signal,
+        await authorized<GoogleEvent>(url + "?sendUpdates=none", { start: expected.start, end: expected.end,
+          recurrence: expected.recurrence }, signal,
           { method: "PATCH", etag: current.etag }) :
         await authorized<GoogleEvent>(events + "?sendUpdates=none", expected, signal);
       if (!handoffMatches(saved, expected)) throw new Error("Google did not confirm the booking handoff");

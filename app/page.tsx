@@ -71,7 +71,7 @@ export default async function HomePage() {
         </div>
         <div>
           <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} canRequest={canRequest}
-            rates={{ daycare: rateText(rates, "daycare"), boarding: rateText(rates, "boarding") }} />
+            rates={{ daycare: rateText(rates, "daycare"), boarding: rateText(rates, "boarding") }} prices={rates} />
         </div>
       </section>
     ),

@@ -1,4 +1,5 @@
 import { describeLocalTime, handoffWindow, omahaTimeZone } from "./booking-details";
+import { bookingDateText } from "./availability";
 import {
   type BookingRequest, canNotifyOwnerOfRequest, canSendGuestConfirmation, claimGuestConfirmation,
   claimRequestEmail, markGuestConfirmed, markOwnerNotified, readBookingRequests,
@@ -27,6 +28,8 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest) {
     "A booking request is ready for your review.",
     "",
     "Service: " + serviceLabel[request.service],
+    ...(request.visits ? ["Weekly daycare dates: " + request.visits.map(bookingDateText).join("; "),
+      "The same handoff times apply to each listed date."] : []),
     "Dog: " + details.dogName,
     "Weight: " + details.weight + " lb",
     "Crate-trained: " + (details.crateTrained ? "Yes" : "No"),
@@ -75,10 +78,13 @@ export async function notifyGuestOfApproval(id: string) {
     "Your booking for " + details.dogName + " is confirmed.",
     "",
     serviceLabel[request.service],
+    ...(request.visits ? ["Weekly daycare dates: " + request.visits.map(bookingDateText).join("; "),
+      "The same handoff windows apply to each listed date."] : []),
     "Drop-off window: " + confirmationWindow(details.dropoff),
     "Pickup window: " + confirmationWindow(details.pickup),
     "All times are Omaha time.",
     "",
+    "Alex and Sarah will follow up by email with the final total and payment arrangements.",
     "Reply to this email if you need to change your plans.",
     "Alex and Sarah · Omaha Dog Den",
   ].join("\n");

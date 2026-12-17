@@ -55,6 +55,16 @@ export function omahaTimestamp(scheduled: string) {
   return centralDateTime(scheduled).epochMilliseconds;
 }
 
+export function daycareVisitDetails(details: BookingDetails, date: string): BookingDetails | null {
+  const dropoff = date + details.dropoff.slice(10);
+  const pickup = date + details.pickup.slice(10);
+  try {
+    return omahaTimestamp(dropoff) < omahaTimestamp(pickup) ? { ...details, dropoff, pickup } : null;
+  } catch {
+    return null;
+  }
+}
+
 const localDisplay = new Intl.DateTimeFormat("en-US", {
   timeZone: omahaTimeZone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
 });

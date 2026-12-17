@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notifyGuestOfApproval, notifyOwnerOfRequest, retryGuestConfirmations, retryPendingRequestEmails } from "./booking-notification";
 import {
   type BookingRequest, beginCalendarEdit, claimApproval, claimBookingChange, declineRequest, finishApproval,
-  finishBookingChange, finishCalendarEdit, markOwnerNotified, queueRequest, requestFromForm, stillApproving, stillCalendarEditing,
+  finishBookingChange, finishCalendarEdit, hasCapacity, markOwnerNotified, queueRequest, requestFromForm, stillApproving, stillCalendarEditing,
 } from "./booking-requests";
 
 const store = vi.hoisted(() => ({ value: undefined as unknown, revision: 0 }));
@@ -38,6 +38,26 @@ afterEach(() => {
 });
 
 describe("private booking request queue", () => {
+  it("accepts only explicit, valid weekly daycare visits and checks capacity on selected dates", () => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({
+      service: "daycare", first: "2026-12-16", duration: "1", dogName: "Basil", dogWeight: "12",
+      crateTrained: "yes", dropoffTime: "09:00", pickupTime: "17:00", email: "visitor@example.com",
+      visits: JSON.stringify(["2026-12-16", "2026-12-23"]),
+    })) form.set(key, value);
+    const request = requestFromForm(form, day);
+    expect(request).toMatchObject({ first: "2026-12-16", last: "2026-12-23", visits: ["2026-12-16", "2026-12-23"],
+      details: { dropoff: "2026-12-16T09:00", pickup: "2026-12-16T17:00" } });
+    expect(hasCapacity(request!, day, { "2026-12-16": { shared: 1 }, "2026-12-17": { shared: 0 },
+      "2026-12-23": { daycare: 1, boarding: 0 } })).toBe(true);
+    expect(hasCapacity(request!, day, { "2026-12-16": { shared: 1 } })).toBe(false);
+    form.set("service", "boarding");
+    expect(requestFromForm(form, day)).toBeNull();
+    form.set("service", "daycare");
+    form.set("visits", '["2026-12-23","2026-12-16"]');
+    expect(requestFromForm(form, day)).toBeNull();
+  });
+
   it("sends a guest confirmation only after approval and retries with an identical payload", async () => {
     vi.stubEnv("RESEND_API_KEY", "fixture");
     vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");

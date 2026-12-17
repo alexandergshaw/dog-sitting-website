@@ -183,6 +183,18 @@ html:has(.home-opening) { scroll-behavior: smooth; }
 .booking-date-form :is(.button, .text-link):disabled, .booking-request .button:disabled { opacity: .6; cursor: default; }
 .booking-alt { justify-self: start; }
 .booking-total { font-weight: 650; }
+.booking-frequency { display: flex; flex-wrap: wrap; gap: .5rem; }
+.booking-frequency button, .booking-weekdays label { min-height: 44px; border: 1px solid var(--line); padding: .45rem .7rem; cursor: pointer; }
+.booking-frequency button[aria-pressed="true"], .booking-weekdays label:has(input:checked) { background: var(--soft); border-color: var(--accent); font-weight: 650; }
+.booking-weekdays { min-inline-size: 0; }
+.booking-weekdays > div { display: flex; flex-wrap: wrap; gap: .35rem; }
+.booking-weekdays label { display: inline-flex; min-width: 44px; align-items: center; gap: .22rem; padding-inline: .35rem; }
+.booking-weekdays small, .booking-price small { color: var(--muted); }
+.booking-conflicts { padding-left: 1.2rem; }
+.booking-visit-list { padding: .5rem .7rem; border: 1px solid var(--line); background: var(--paper); }
+.booking-visit-list summary { min-height: 32px; cursor: pointer; font-weight: 650; }
+.booking-price { border-top: 1px solid var(--line); padding-top: .5rem; }
+.booking-price p:has(strong + strong) { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
 .booking-summary, .booking-review { border: 1px solid var(--line); background: var(--paper); padding: .75rem; overflow-wrap: anywhere; }
 .booking-summary { display: flex; justify-content: space-between; align-items: start; gap: .75rem; }
 .booking-summary .text-link { flex-shrink: 0; }

@@ -7,7 +7,8 @@ export type DailySlots =
   | { shared: number }
   | { daycare?: number; boarding?: number };
 export type CareService = "daycare" | "boarding";
-export type BookingStay = { service: CareService; first: string; last: string };
+export type BookingStay = { service: CareService; first: string; last: string; visits?: string[] };
+export const weeklyDaycareLimit = 56;
 export type BookedDogs = { service?: CareService; dogs?: number };
 
 export const maxCapacity = 100;
@@ -81,6 +82,10 @@ export function bookingDateText(date: string) {
 }
 
 export function stayLength(stay: BookingStay, today: string): number | null {
+  if (stay.visits !== undefined) {
+    return stay.service === "daycare" && validDaycareVisits(stay.visits, today) &&
+      stay.visits[0] === stay.first && stay.visits.at(-1) === stay.last ? stay.visits.length : null;
+  }
   if (stay.last > lastPublicDay(today)) return null;
   const days = datesInRange(stay.first, stay.last, today).length;
   if (!days) return null;
@@ -88,16 +93,32 @@ export function stayLength(stay: BookingStay, today: string): number | null {
   return length >= 1 && length <= 92 ? length : null;
 }
 
-export function stayOpening(stay: BookingStay, today: string, slots: Record<string, DailySlots>) {
-  const days = datesInRange(stay.first, stay.last, today);
-  for (const date of days) {
+export function validDaycareVisits(value: unknown, today: string): value is string[] {
+  if (!Array.isArray(value) || value.length < 2 || value.length > weeklyDaycareLimit ||
+    !value.every((day, index) => typeof day === "string" && isCalendarDay(day) &&
+      (index === 0 || day > value[index - 1]))) return false;
+  const first = value[0] as string;
+  const last = value.at(-1) as string;
+  return last <= lastPublicDay(today) && datesInRange(first, last, today).length <= weeklyDaycareLimit && first >= today;
+}
+
+export function bookingDays(stay: BookingStay, today: string) {
+  return stay.visits ? stay.visits.filter(day => day >= today) : datesInRange(stay.first, stay.last, today);
+}
+
+export function unavailableBookingDays(stay: BookingStay, today: string, slots: Record<string, DailySlots>) {
+  return bookingDays(stay, today).flatMap(date => {
     const remaining = slotsForService(slots[date], stay.service);
-    if (!remaining) return { date, reason: remaining === 0 ? "full" : "unknown" } as const;
-  }
-  return null;
+    return remaining ? [] : [{ date, reason: remaining === 0 ? "full" : "unknown" } as const];
+  });
+}
+
+export function stayOpening(stay: BookingStay, today: string, slots: Record<string, DailySlots>) {
+  return unavailableBookingDays(stay, today, slots)[0] ?? null;
 }
 
 export function nextOpenStay(stay: BookingStay, today: string, slots: Record<string, DailySlots>): BookingStay | null {
+  if (stay.visits) return null;
   const span = Date.parse(stay.last) - Date.parse(stay.first);
   for (const first of Object.keys(slots).sort()) {
     if (first <= stay.first) continue;

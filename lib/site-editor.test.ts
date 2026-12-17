@@ -78,8 +78,8 @@ describe("owner homepage controls", () => {
     expect(brandSlot("logo")).toBe(true);
     expect(brandSlot("../logo")).toBe(false);
     expect(brandUrl({ logo, favicon: null }, "logo")).toBe("/api/site-brand/logo/" + logo);
-    expect(brandUrl({ logo, favicon: null }, "favicon")).toBe("/favicon-circle");
-    expect(brandUrl({ logo: null, favicon: logo }, "favicon")).toBe("/api/site-brand/favicon/" + logo + "?backing=circle");
+    expect(brandUrl({ logo, favicon: null }, "favicon")).toBe("/favicon-circle?v=2");
+    expect(brandUrl({ logo: null, favicon: logo }, "favicon")).toBe("/api/site-brand/favicon/" + logo + "?backing=circle&v=2");
     const { data, info } = await sharp("public" + defaultMark).raw().toBuffer({ resolveWithObject: true });
     expect(info.channels).toBe(4);
     expect(data[3]).toBe(0);

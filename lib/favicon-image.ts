@@ -6,10 +6,11 @@ const circle = Buffer.from(
 );
 
 export async function circleFavicon(source: Buffer) {
-  const mark = await sharp(source).resize(86, 86, {
+  const mark = await sharp(source).trim({ threshold: 10 }).resize(108, 108, {
     fit: "contain",
     background: { r: 0, g: 0, b: 0, alpha: 0 },
-  }).png().toBuffer();
-  const png = await sharp(circle).resize(size, size).composite([{ input: mark, gravity: "centre" }]).png().toBuffer();
+  }).linear([0.82, 0.82, 0.82, 1], [0, 0, 0, 0]).sharpen({ sigma: 0.7 }).png().toBuffer();
+  const composed = await sharp(circle).resize(size, size).composite([{ input: mark, gravity: "centre" }]).png().toBuffer();
+  const png = await sharp(composed).composite([{ input: circle, blend: "dest-in" }]).png().toBuffer();
   return new Uint8Array(png);
 }

@@ -100,12 +100,17 @@ export async function decideBooking(form: FormData) {
   const intent = value(form, "intent");
   if (intent !== "decline" && intent !== "approve" && intent !== "cancel") result("bookings", "missing");
 
+  const note = value(form, "confirmationNote");
+  if (intent === "approve" && (note.length > 500 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(note))) {
+    result("bookings", "invalid-confirmation-note");
+  }
+
   let status = "booking-error";
   try {
     if (intent === "decline") {
       status = await declineRequest(id);
     } else {
-      status = await approveBooking(id, intent === "cancel");
+      status = await approveBooking(id, intent === "cancel", note);
     }
   } catch {
     // An ambiguous Google write stays reserved for a safe retry with the same event ID.
@@ -136,7 +141,9 @@ export async function changeApprovedBooking(form: FormData) {
     updateTag(googleBookingsTag);
     revalidatePath("/");
   }
-  if (status === "booking-rescheduled") await notifyGuestOfApproval(id).catch(() => undefined);
+  if (status === "booking-rescheduled" || status === "booking-cancelled") {
+    await notifyGuestOfApproval(id).catch(() => undefined);
+  }
   result("bookings", status);
 }
 
@@ -173,10 +180,10 @@ async function updateApprovedBooking(id: string, intent: string, form: FormData)
     "booking-change-error";
 }
 
-async function approveBooking(id: string, cancel: boolean) {
+async function approveBooking(id: string, cancel: boolean, note: string) {
   const { data: initialSettings } = await readGoogleSettings();
   if (!initialSettings.bookingCalendarId || !googleServiceEmail()) return "connect-google";
-  const claim = await claimApproval(id, initialSettings.bookingCalendarId);
+  const claim = await claimApproval(id, initialSettings.bookingCalendarId, note);
   if (claim.status !== "claimed") return claim.status === "already-approved" ? "approved" : claim.status;
   const { data: settings } = await readGoogleSettings();
   if (claim.calendarId !== settings.bookingCalendarId) {

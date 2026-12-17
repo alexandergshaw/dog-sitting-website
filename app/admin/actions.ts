@@ -30,8 +30,11 @@ async function requireAdmin() {
 }
 
 export async function signIn(form: FormData) {
-  if (!await startAdminSession(field(form, "accessKey"))) redirect("/admin?status=invalid-key");
-  redirect("/admin");
+  const id = field(form, "request");
+  const query = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) ?
+    new URLSearchParams({ section: "bookings", request: id }) : new URLSearchParams();
+  if (!await startAdminSession(field(form, "accessKey"))) query.set("status", "invalid-key");
+  redirect("/admin" + (query.size ? "?" + query : ""));
 }
 
 export async function signOut() {

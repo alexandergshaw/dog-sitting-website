@@ -5,6 +5,7 @@ import { isIP } from "node:net";
 import { headers } from "next/headers";
 import { nextOpenStay, omahaToday, stayLength, unavailableBookingDays, type BookingConflict, type BookingStay } from "@/lib/availability";
 import { findExistingRequest, hasCapacity, queueRequest, requestFromForm } from "@/lib/booking-requests";
+import { bookingAvailability } from "@/lib/booking-availability";
 import { notifyOwnerOfRequest } from "@/lib/booking-notification";
 import { siteAvailability } from "@/lib/site-content";
 
@@ -49,7 +50,7 @@ export async function requestBooking(_previous: string, form: FormData): Promise
     const result = await queueRequest(booking, day, fingerprint);
     if (result.status === "requested") {
       // The private admin queue remains the receipt if the email provider is unavailable.
-      await notifyOwnerOfRequest(result.request).catch(() => undefined);
+      await notifyOwnerOfRequest(result.request, bookingAvailability(result.request, day, slots, Date.now())).catch(() => undefined);
     }
     return result.status === "requested" && result.request.id !== booking.id ? "already-requested" : result.status;
   } catch {

@@ -1,11 +1,15 @@
-import { bookingDogNames, bookingDogs, describeLocalTime, handoffWindow, omahaTimeZone } from "./booking-details";
-import { bookingDateText } from "./availability";
+import { bookingDogNames, bookingDogs, confirmationWindow, describeLocalTime, handoffWindow, omahaTimeZone } from "./booking-details";
+import { bookingDateText, omahaToday } from "./availability";
+import { availabilityCopy, bookingAvailability, type BookingAvailability } from "./booking-availability";
+import { bookingCalendarFile, bookingCalendarUrl } from "./booking-calendar-file";
+import { bookingEmail } from "./booking-email-template";
+import { siteAvailability } from "./site-content";
 import {
   type BookingRequest, canNotifyOwnerOfRequest, canSendGuestConfirmation, claimGuestConfirmation,
   claimRequestEmail, markGuestConfirmed, markOwnerNotified, readBookingRequests,
 } from "./booking-requests";
 import { serviceLabel } from "./google-bookings";
-import { contactEmail } from "./site";
+import { contactEmail, siteUrl } from "./site";
 
 export async function retryPendingRequestEmails() {
   if (!process.env.RESEND_API_KEY || !process.env.DOG_DEN_BOOKING_FROM) return;
@@ -13,14 +17,19 @@ export async function retryPendingRequestEmails() {
   const unsent = requests.filter(request => canNotifyOwnerOfRequest(request))
     .sort((a, b) => (a.requestEmail?.lastAttempt ?? 0) - (b.requestEmail?.lastAttempt ?? 0) || a.createdAt - b.createdAt)
     .slice(0, 3);
-  await Promise.allSettled(unsent.map(notifyOwnerOfRequest));
+  await Promise.allSettled(unsent.map(candidate => notifyOwnerOfRequest(candidate)));
 }
 
-export async function notifyOwnerOfRequest(candidate: BookingRequest) {
+export async function notifyOwnerOfRequest(candidate: BookingRequest, snapshot?: BookingAvailability) {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.DOG_DEN_BOOKING_FROM;
   if (!key || !from || !canNotifyOwnerOfRequest(candidate)) return;
-  const request = await claimRequestEmail(candidate.id);
+  if (!candidate.requestEmail && snapshot === undefined) {
+    const today = omahaToday();
+    const current = await siteAvailability(today, true).catch(() => null);
+    snapshot = current?.canRequest ? bookingAvailability(candidate, today, current.slots, Date.now()) : null;
+  }
+  const request = await claimRequestEmail(candidate.id, snapshot);
   if (!request?.details) return;
 
   const { details } = request;
@@ -42,6 +51,22 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest) {
     "https://omahadogden.com/admin?section=bookings",
   ].join("\n");
 
+
+  const availability = request.requestEmail?.availability;
+  const calendar = availability === undefined ? null : availabilityCopy(availability, request.dogs);
+  const updated = calendar ? bookingEmail({
+    title: "Booking Request for " + bookingDogNames(details),
+    preview: serviceLabel[request.service] + " · " + bookingDateSummary(request),
+    blocks: [
+      { heading: "Requested Handoffs", lines: handoffLines(request, details) },
+      { heading: "Availability for " + request.dogs + (request.dogs === 1 ? " Dog" : " Dogs"),
+        lines: [calendar.caption, ...calendar.rows.map(row => row.dates + " · " + row.spots + " · " + row.fit)] },
+      { heading: "Dog Details", lines: bookingDogs(details).map(dog => dog.dogName + " · " + dog.weight + " lb · " +
+        (dog.crateTrained ? "Crate-trained" : "Crate training: No")) },
+    ],
+    action: { label: "Review Request and Live Availability", url: siteUrl + "/admin?section=bookings&request=" + request.id },
+    note: "Reply to this email to reach the customer at " + request.email + ".",
+  }) : { text };
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -50,7 +75,8 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest) {
     },
     body: JSON.stringify({
       from, to: [process.env.DOG_DEN_BOOKING_TO || contactEmail],
-      reply_to: request.email, subject: "New Omaha Dog Den booking request", text,
+      reply_to: request.email, subject: calendar ? "New Booking Request · " + bookingDateSummary(request) :
+        "New Omaha Dog Den booking request", ...updated,
     }),
     signal: AbortSignal.timeout(4500),
     redirect: "error",
@@ -58,13 +84,31 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest) {
   if (response.ok) await markOwnerNotified(request.id);
 }
 
-const confirmationWindowFormat = new Intl.DateTimeFormat("en-US", {
-  timeZone: omahaTimeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
-});
+function bookingDateSummary(request: BookingRequest) {
+  if (request.visits) return request.visits.length + " weekly visits · " +
+    bookingDateText(request.first) + " – " + bookingDateText(request.last);
+  return bookingDateText(request.first) + (request.first === request.last ? "" : " – " + bookingDateText(request.last));
+}
 
-function confirmationWindow(time: string) {
-  const window = handoffWindow(time);
-  return confirmationWindowFormat.formatRange(new Date(window.start), new Date(window.end));
+function handoffLines(request: BookingRequest, details: NonNullable<BookingRequest["details"]>) {
+  if (request.visits) {
+    const times = new Intl.DateTimeFormat("en-US", { timeZone: omahaTimeZone, hour: "numeric", minute: "2-digit" });
+    const window = (value: string) => {
+      const { start, end } = handoffWindow(value);
+      return times.formatRange(new Date(start), new Date(end));
+    };
+    return [
+      "Visits · " + request.visits.map(bookingDateText).join(" · "),
+      "Drop-off each visit · " + window(details.dropoff),
+      "Pickup each visit · " + window(details.pickup),
+      "All times are Omaha time.",
+    ];
+  }
+  return [
+    "Drop-off window: " + confirmationWindow(details.dropoff),
+    "Pickup window: " + confirmationWindow(details.pickup),
+    "All times are Omaha time.",
+  ];
 }
 
 export async function notifyGuestOfApproval(id: string) {
@@ -90,6 +134,24 @@ export async function notifyGuestOfApproval(id: string) {
     "Reply to this email if you need to change your plans.",
     "Alex and Sarah · Omaha Dog Den",
   ].join("\n");
+  const email = request.confirmationEmail;
+  const cancelled = email?.change === "cancelled";
+  const calendarUrl = email?.branded && !cancelled ? bookingCalendarUrl(request.id) : null;
+  const calendar = email?.branded && !cancelled ? bookingCalendarFile({ ...request, details }) : null;
+  const subject = cancelled ? "Booking Cancelled" : email?.change === "updated" ? "Booking Updated" : "Booking Confirmed";
+  const formatted = email?.branded ? bookingEmail({
+    title: subject + " for " + bookingDogNames(details),
+    preview: serviceLabel[request.service] + " · " + bookingDateSummary(request),
+    blocks: [
+      ...(cancelled ? [{ heading: "Calendar Update", lines: ["If you added the handoffs to your calendar, remove those events."] }] :
+        [{ heading: "Your Handoff Windows", lines: handoffLines(request, details) }]),
+      ...(email.note ? [{ heading: "A Note From Alex and Sarah", lines: [email.note] }] : []),
+    ],
+    action: calendarUrl ? { label: request.visits ? "Add All Visits to Calendar" : "Add to Calendar", url: calendarUrl } : undefined,
+    note: cancelled ? "Reply if you’d like to arrange different dates." : email.change === "updated" ?
+      "If you already saved the previous handoff times, replace them with the updated times here." :
+      "We’ll follow up by email with your final total and payment arrangements. Reply if you need to change your plans.",
+  }) : { text };
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -97,7 +159,9 @@ export async function notifyGuestOfApproval(id: string) {
       "Idempotency-Key": "omaha-guest-confirmation/" + request.id + (version ? "/" + version : ""),
     },
     body: JSON.stringify({ from, to: [request.email], reply_to: contactEmail,
-      subject: "Your Omaha Dog Den booking is confirmed", text }),
+      subject: email?.branded ? subject + " · " + bookingDateSummary(request) : "Your Omaha Dog Den booking is confirmed",
+      ...formatted, ...(calendar && { attachments: [{ filename: "Omaha-Dog-Den-Booking.ics",
+        content_type: "text/calendar", content: Buffer.from(calendar).toString("base64") }] }) }),
     signal: AbortSignal.timeout(4500),
     redirect: "error",
   });

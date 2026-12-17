@@ -50,6 +50,7 @@ const notices: Record<string, string> = {
   "booking-change-error": "The booking update could not be verified. Retry the same update after a minute.",
   "booking-rescheduled": "Drop-off and pickup windows updated in Google Calendar.",
   "booking-cancelled": "Booking cancelled and removed from Google Calendar.",
+  "invalid-confirmation-note": "Use up to 500 characters for the confirmation note.",
   "invalid-handoff": "Choose valid Omaha drop-off and pickup times. Pickup must be after drop-off.",
   "invalid-alerts": "Enter a valid address or international phone number for each selected channel, and a lead time from 1 to 43,200 minutes.",
   "elapsed-dropoff": "The requested drop-off time has passed.",
@@ -176,7 +177,7 @@ async function PhotosAdmin() {
 }
 
 export default async function AdminPage({ searchParams }: {
-  searchParams: Promise<{ section?: string; date?: string; status?: string }>;
+  searchParams: Promise<{ section?: string; date?: string; status?: string; request?: string }>;
 }) {
   const query = await searchParams;
   const tabs = { calendar: "Availability", photos: "Photos", bookings: "Bookings", google: "Google Calendar",
@@ -185,6 +186,8 @@ export default async function AdminPage({ searchParams }: {
   const active = typeof query.section === "string" && Object.hasOwn(tabs, query.section) ? query.section : "calendar";
   const notice = typeof query.status === "string" && Object.hasOwn(notices, query.status) ? notices[query.status] : "";
   const signedIn = await adminSignedIn();
+  const requestId = active === "bookings" && typeof query.request === "string" &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(query.request) ? query.request : undefined;
   return (
     <main id="main" tabIndex={-1} className="site-wrap admin-layout">
       <div className="admin-heading">
@@ -195,6 +198,7 @@ export default async function AdminPage({ searchParams }: {
       {!signedIn ? (
         adminConfigured() ? (
           <form action={signIn} className="admin-form">
+            {requestId && <input type="hidden" name="request" value={requestId} />}
             <label>Admin Access Key
               <input type="password" name="accessKey" autoComplete="current-password" maxLength={43} required />
             </label>
@@ -210,7 +214,7 @@ export default async function AdminPage({ searchParams }: {
           </nav>
           {active === "calendar" && <CalendarAdmin date={typeof query.date === "string" ? query.date : omahaToday()} />}
           {active === "photos" && <PhotosAdmin />}
-          {active === "bookings" && <BookingsAdmin />}
+          {active === "bookings" && <BookingsAdmin requestId={requestId} />}
           {active === "google" && <GoogleCalendarAdmin />}
           {active === "rates" && <RatesAdmin />}
           {active === "reviews" && <ReviewsAdmin />}

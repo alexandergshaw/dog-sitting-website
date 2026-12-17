@@ -121,3 +121,12 @@ export function retimedDetails(form: FormData, details: BookingDetails, first: s
     return null;
   }
 }
+
+const confirmationWindowFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: omahaTimeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+});
+
+export function confirmationWindow(time: string) {
+  const window = handoffWindow(time);
+  return confirmationWindowFormat.formatRange(new Date(window.start), new Date(window.end));
+}

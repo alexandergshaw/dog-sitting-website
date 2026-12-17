@@ -240,7 +240,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                   <small aria-hidden="true">{past ? "" : count === undefined ? "Closed" : count === 0 ? "Full" : count}</small></>;
                 return past ? <span className="calendar-day calendar-past" key={date}>{content}</span> :
                   <button className="calendar-day calendar-open" key={date} type="button"
-                    disabled={!count}
+                    disabled={!count} data-availability={count === undefined ? "closed" : count === 0 ? "full" : "open"}
                     data-in-range={range ? "true" : undefined} aria-pressed={edge}
                     aria-label={dateText(date) + ", " + label}
                     onClick={() => {

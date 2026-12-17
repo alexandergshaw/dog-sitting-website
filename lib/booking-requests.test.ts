@@ -5,6 +5,8 @@ import {
   finishBookingChange, finishCalendarEdit, hasCapacity, markOwnerNotified, queueRequest, requestFromForm, stillApproving, stillCalendarEditing,
 } from "./booking-requests";
 
+vi.mock("./site-content", () => ({ siteAvailability: async () => ({ canRequest: false, slots: {} }) }));
+
 const store = vi.hoisted(() => ({ value: undefined as unknown, revision: 0 }));
 vi.mock("./admin-store", () => ({
   readAdminDocument: async (_path: string, fallback: unknown) => ({
@@ -96,7 +98,7 @@ describe("private booking request queue", () => {
     } }, day, "source");
     await notifyGuestOfApproval("1");
     expect(fetchMock).not.toHaveBeenCalled();
-    const claim = await claimApproval("1", calendarId);
+    const claim = await claimApproval("1", calendarId, "<A note for Basil>");
     if (claim.status !== "claimed") throw new Error("Expected approval claim");
     expect(await finishApproval(claim.attempt, "approved")).toBe(true);
     await Promise.all([notifyGuestOfApproval("1"), notifyGuestOfApproval("1")]);
@@ -107,7 +109,13 @@ describe("private booking request queue", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const options = fetchMock.mock.calls[0][1];
     expect(options.headers["Idempotency-Key"]).toBe("omaha-guest-confirmation/1");
-    expect(JSON.parse(options.body)).toMatchObject({ to: ["request1@example.com"], text: expect.stringContaining("Drop-off window") });
+    const payload = JSON.parse(options.body);
+    expect(payload).toMatchObject({ to: ["request1@example.com"], text: expect.stringContaining("Drop-off window"),
+      html: expect.stringContaining("&lt;A note for Basil&gt;"),
+      attachments: [{ filename: "Omaha-Dog-Den-Booking.ics", content_type: "text/calendar", content: expect.any(String) }],
+    });
+    const calendar = Buffer.from(payload.attachments[0].content, "base64").toString();
+    expect(calendar).toContain("DTSTART:20261215T183000Z");
     expect(fetchMock.mock.calls[1][1].body).toBe(options.body);
   });
 
@@ -198,7 +206,7 @@ describe("private booking request queue", () => {
     vi.stubEnv("RESEND_API_KEY", "fixture");
     vi.stubEnv("DOG_DEN_BOOKING_FROM", "Omaha Dog Den <calendar@example.com>");
     vi.stubEnv("DOG_DEN_BOOKING_TO", "owner@example.com");
-    const sent = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ id: "fixture-email" }));
+    const sent = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: "fixture-email" }));
     vi.stubGlobal("fetch", sent);
     const request: BookingRequest = { ...booking(1), first: "2026-12-16", last: "2026-12-16", details: {
       dogName: "Basil", weight: 12, crateTrained: true, dropoff: "2026-12-16T09:00", pickup: "2026-12-16T17:00",
@@ -211,9 +219,10 @@ describe("private booking request queue", () => {
     expect(sent).toHaveBeenCalledTimes(1);
     const [url, init] = sent.mock.calls[0];
     expect(url).toBe("https://api.resend.com/emails");
-    expect(init.headers).toMatchObject({ "Idempotency-Key": "omaha-booking-request/1" });
-    expect(JSON.parse(String(init.body))).toMatchObject({
-      to: ["owner@example.com"], reply_to: request.email, text: expect.stringContaining("Dog: Basil"),
+    expect(init?.headers).toMatchObject({ "Idempotency-Key": "omaha-booking-request/1" });
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      to: ["owner@example.com"], reply_to: request.email, text: expect.stringContaining("Basil · 12 lb"),
+      html: expect.stringContaining("Review Request and Live Availability"),
     });
   });
 

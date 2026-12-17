@@ -1,0 +1,64 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { availabilityCopy, bookingAvailability } from "./booking-availability";
+import { bookingCalendarFile, bookingCalendarToken, canDownloadBookingCalendar } from "./booking-calendar-file";
+import { bookingEmail } from "./booking-email-template";
+import type { BookingRequest } from "./booking-requests";
+
+const id = "3c7d3f34-b826-4ea3-b7d3-6256ba76158e";
+const details = { dogName: "Milo", weight: 12, crateTrained: true, dropoff: "2027-03-12T09:00", pickup: "2027-03-12T17:00" };
+const request: BookingRequest = {
+  id, email: "private@example.com", createdAt: Date.parse("2027-03-01"), status: "approved", dogs: 2,
+  service: "daycare", first: "2027-03-12", last: "2027-03-26", visits: ["2027-03-12", "2027-03-26"], details,
+};
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("booking calendar email", () => {
+  it("previews only requested dates and distinguishes closed dates from insufficient capacity", () => {
+    const snapshot = bookingAvailability(request, "2027-03-01", {
+      "2027-03-12": { daycare: 1, boarding: 3 }, "2027-03-19": { daycare: 0 }, "2027-03-26": { boarding: 3 },
+    }, request.createdAt);
+    expect(availabilityCopy(snapshot, 2).rows).toEqual([
+      expect.objectContaining({ spots: "1 spot open", fit: "Short by 1" }),
+      expect.objectContaining({ spots: "Closed or unverified", fit: "Needs review" }),
+    ]);
+  });
+
+  it("exports only approved handoff dates with the correct Omaha offsets through daylight saving", () => {
+    const file = bookingCalendarFile(request)!;
+    expect(file).toContain("DTSTART:20270312T143000Z");
+    expect(file).toContain("DTEND:20270312T153000Z");
+    expect(file).toContain("DTSTART:20270326T133000Z");
+    expect(file).toContain("DTEND:20270326T143000Z");
+    expect(file).not.toContain("20270319");
+    expect(file).not.toContain(request.email);
+    expect(file.match(/BEGIN:VEVENT/g)).toHaveLength(4);
+    expect(file.split("\r\n").every(line => Buffer.byteLength(line) <= 75)).toBe(true);
+  });
+
+  it("uses first and last handoffs for boarding with no all-day guest events", () => {
+    const file = bookingCalendarFile({ ...request, service: "boarding", visits: undefined, last: "2027-03-15",
+      details: { ...details, pickup: "2027-03-15T10:00" } })!;
+    expect(file.match(/BEGIN:VEVENT/g)).toHaveLength(2);
+    expect(file).toContain("DTSTART:20270315T143000Z");
+    expect(file).not.toContain("VALUE=DATE");
+  });
+
+  it("authenticates only a scoped calendar link", () => {
+    vi.stubEnv("DOG_DEN_ADMIN_ACCESS_KEY", "fixture-calendar-secret");
+    const token = bookingCalendarToken(id);
+    expect(canDownloadBookingCalendar(id, token)).toBe(true);
+    expect(canDownloadBookingCalendar(id, "a".repeat(43))).toBe(false);
+    expect(canDownloadBookingCalendar(id.replace(/^3/, "4"), token)).toBe(false);
+  });
+
+  it("renders real text and escapes markup in guest-supplied names and notes", () => {
+    const title = "Booking Confirmed for <Milo>";
+    const rendered = bookingEmail({ title, preview: "Daycare", blocks: [{ heading: "Note", lines: ["First\n<img>"] }],
+      action: { label: "Add to Calendar", url: "https://omahadogden.com/a?first=1&last=2" } });
+    expect(rendered.html).toContain("Booking Confirmed for &lt;Milo&gt;");
+    expect(rendered.html).toContain("First<br>&lt;img&gt;");
+    expect(rendered.html).toContain("first=1&amp;last=2");
+    expect(rendered.text).toContain(title);
+  });
+});

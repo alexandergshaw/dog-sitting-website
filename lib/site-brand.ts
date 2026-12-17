@@ -25,7 +25,7 @@ export const publicBrand = cache(async () => {
 });
 
 export function brandUrl(brand: Brand, slot: BrandSlot) {
-  if (slot === "favicon") return brand.favicon ? "/api/site-brand/favicon/" + brand.favicon + "?backing=circle" : "/favicon-circle";
+  if (slot === "favicon") return brand.favicon ? "/api/site-brand/favicon/" + brand.favicon + "?backing=circle&v=2" : "/favicon-circle?v=2";
   return brand.logo ? "/api/site-brand/logo/" + brand.logo : defaultMark;
 }
 

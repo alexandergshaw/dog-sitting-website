@@ -1,5 +1,8 @@
+import Link from "next/link";
+import { availabilityCopy, bookingAvailability } from "@/lib/booking-availability";
+import { siteAvailability } from "@/lib/site-content";
 import { readBookingRequests } from "@/lib/booking-requests";
-import { bookingDogNames, bookingDogs, describeLocalTime } from "@/lib/booking-details";
+import { bookingDogNames, bookingDogs, confirmationWindow, describeLocalTime } from "@/lib/booking-details";
 import { serviceLabel } from "@/lib/google-bookings";
 import { bookingDateText, omahaToday, type BookingStay } from "@/lib/availability";
 import { configuredChannels, readAlertSettings } from "@/lib/owner-alerts";
@@ -90,25 +93,32 @@ export async function AlertsAdmin() {
   );
 }
 
-export async function BookingsAdmin() {
+export async function BookingsAdmin({ requestId }: { requestId?: string }) {
   const result = await readBookingRequests().catch(() => null);
   if (!result) return <p role="status">The private store couldn’t be reached. Please try again.</p>;
   const { requests, approval, change } = result.data;
-  const pending = requests.filter((request) => request.status === "pending");
   const today = omahaToday();
-  const upcoming = requests.filter(request => request.status === "approved" && (request.last >= today || change?.id === request.id));
+  const selected = requests.find(request => request.id === requestId);
+  const pending = requests.filter(request => request.status === "pending" && (!requestId || request.id === requestId));
+  const current = requestId && pending.length ? await siteAvailability(today, true).catch(() => null) : null;
+  const snapshot = selected && current?.canRequest ? bookingAvailability(selected, today, current.slots, Date.now()) : null;
+  const calendar = selected && availabilityCopy(snapshot, selected.dogs);
+  const upcoming = requests.filter(request => request.status === "approved" && (!requestId || request.id === requestId) && (request.last >= today || change?.id === request.id));
   const decided = requests.filter(request => request.status === "declined" || request.status === "cancelled" ||
     request.status === "approved" && !upcoming.includes(request));
   return (
     <section className="admin-bookings" aria-labelledby="booking-requests-title">
       <h2 id="booking-requests-title">Booking Requests</h2>
       <p>Approving a request reserves its dates in Google Calendar and sends the guest a confirmation. Follow up by email with the final total and payment arrangements.</p>
-      {pending.length === 0 && <p>No pending requests.</p>}
+      {requestId && <p><Link className="text-link" href="/admin?section=bookings">View All Bookings</Link></p>}
+      {requestId && !selected && <p>This request is no longer in the booking queue.</p>}
+      {selected && selected.status !== "pending" && <p>This request is {selected.status}.</p>}
+      {!requestId && pending.length === 0 && <p>No pending requests.</p>}
       {approval && <p role="status" className="admin-status">An approval is in progress. If it was interrupted, retry that request first.</p>}
       {change && <p role="status" className="admin-status">A booking update is in progress. If it was interrupted, retry that update first.</p>}
       {pending.map((request) => (
         <article key={request.id} className="admin-panel">
-          <h3>{serviceLabel[request.service]}</h3>
+          <h3>{request.details ? bookingDogNames(request.details) + " · " : ""}{serviceLabel[request.service]}</h3>
           <BookingDateSummary booking={request} />
           <p>{request.dogs} {request.dogs === 1 ? "dog" : "dogs"}</p>
           <p><a className="text-link" href={replyTo(request.email)}>{request.email}</a></p>
@@ -121,10 +131,29 @@ export async function BookingsAdmin() {
             <div><dt>Request Email</dt><dd>{request.ownerNotifiedAt ? "Sent to the owner" :
               request.requestEmail ? "Waiting for delivery confirmation" : "Saved in this queue"}</dd></div>
           </dl>}
-          <form action={decideBooking} className="actions">
+          {calendar ? (
+            <section aria-label="Current Availability">
+              <h4>Current Availability</h4>
+              <p>{snapshot ? calendar.caption : "Availability couldn’t be checked. Refresh this page to try again."}</p>
+              {calendar.rows.length > 0 && <ul className="admin-availability-rows">
+                {calendar.rows.map(row => <li key={row.dates}><strong>{row.dates}</strong> · {row.spots} · {row.fit}</li>)}
+              </ul>}
+            </section>
+          ) : <p><Link className="text-link" href={"/admin?section=bookings&request=" + request.id}>Review Live Availability</Link></p>}
+          <form action={decideBooking} className="admin-form">
+            {request.details && (!approval || approval.id === request.id) && <details>
+              <summary>Preview Customer Confirmation</summary>
+              <p><strong>Booking Confirmed for {bookingDogNames(request.details)}</strong></p>
+              {request.visits && <p>The same times apply to each listed visit.</p>}
+              <p>Drop-off · {confirmationWindow(request.details.dropoff)} Omaha time</p>
+              <p>Pickup · {confirmationWindow(request.details.pickup)} Omaha time</p>
+              <p>The email includes an Add to Calendar button and a reply address.</p>
+              {approval?.id === request.id ? (approval.note && <p>{approval.note}</p>) :
+                <label>Personal Note (Optional)<textarea name="confirmationNote" rows={3} maxLength={500} /></label>}
+            </details>}
             <input type="hidden" name="id" value={request.id} />
             <button className="button" type="submit" name="intent" value="approve" disabled={Boolean(change || (approval && approval.id !== request.id))}>
-              {approval?.id === request.id ? "Retry Approval" : "Approve Booking"}
+              {approval?.id === request.id ? "Retry Approval" : "Approve Booking & Send Confirmation"}
             </button>
             {approval?.id === request.id
               ? <button className="admin-secondary" type="submit" name="intent" value="cancel">Resolve as Declined if No Calendar Event Remains</button>
@@ -140,6 +169,9 @@ export async function BookingsAdmin() {
             <p>{serviceLabel[request.service]}</p>
             <BookingDateSummary booking={request} />
             <p><a className="text-link" href={replyTo(request.email)}>{request.email}</a></p>
+            {request.details && <p><a className="text-link" href={"/api/booking-calendar/" + request.id} download>
+              Download Calendar File for Email
+            </a></p>}
             {(request.visits ? request.alerts?.slice(-2) :
               request.alerts?.filter(alert => alert.key.endsWith(":" + request.details?.dropoff)))?.map(alert => (
               <p className="admin-help" key={alert.key}>
@@ -182,7 +214,7 @@ export async function BookingsAdmin() {
           </article>
         ))}
       </section>}
-      {decided.length > 0 && (
+      {!requestId && decided.length > 0 && (
         <details>
           <summary>Recent Decisions ({decided.length})</summary>
           <ul>

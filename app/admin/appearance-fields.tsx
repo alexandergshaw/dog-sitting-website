@@ -8,7 +8,7 @@ export function AppearanceFields({ initial }: { initial: Appearance }) {
   const [dragged, setDragged] = useState<SectionId | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [customBackground, setCustomBackground] = useState(initial.background !== null);
-  const [background, setBackground] = useState(initial.background ?? "#f8f6f1");
+  const [background, setBackground] = useState(initial.background ?? "#f7f4ec");
   const [customButtons, setCustomButtons] = useState(initial.buttonRadius !== null);
   const [buttonRadius, setButtonRadius] = useState(initial.buttonRadius ?? 3);
   const [customPhotos, setCustomPhotos] = useState(initial.photoRadius !== null);

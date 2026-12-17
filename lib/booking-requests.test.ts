@@ -58,6 +58,33 @@ describe("private booking request queue", () => {
     expect(requestFromForm(form, day)).toBeNull();
   });
 
+  it("validates each dog, checks party capacity, and recognizes retries with the dogs reordered", async () => {
+    const form = new FormData();
+    const otherDog = { dogName: "Clover", dogWeight: "18.5", crateTrained: "no" };
+    for (const [key, value] of Object.entries({
+      service: "daycare", first: "2026-12-16", duration: "1", dogName: "Basil", dogWeight: "12",
+      crateTrained: "yes", dropoffTime: "09:00", pickupTime: "17:00", email: "visitor@example.com",
+      additionalDogs: JSON.stringify([otherDog]),
+    })) form.set(key, value);
+    const request = requestFromForm(form, day)!;
+    expect(request).toMatchObject({ dogs: 2, details: { dogName: "Basil", additionalDogs: [
+      { dogName: "Clover", weight: 18.5, crateTrained: false },
+    ] } });
+    expect(hasCapacity(request, day, { "2026-12-16": { daycare: 1 } })).toBe(false);
+    expect(hasCapacity(request, day, { "2026-12-16": { daycare: 2 } })).toBe(true);
+    await queueRequest(request, day, "test");
+    for (const [key, value] of Object.entries(otherDog)) form.set(key, value);
+    form.set("additionalDogs", JSON.stringify([{ dogName: "basil", dogWeight: "12", crateTrained: "yes" }]));
+    expect(await queueRequest(requestFromForm(form, day)!, day, "test")).toMatchObject({ request: { id: request.id } });
+    form.set("additionalDogs", JSON.stringify([{ ...otherDog, dogName: "Fern" }]));
+    expect(await queueRequest(requestFromForm(form, day)!, day, "test")).not.toMatchObject({ request: { id: request.id } });
+    for (const malformed of ["null", "[]x", "[null]", JSON.stringify([{ ...otherDog, crateTrained: true }]),
+      JSON.stringify(Array.from({ length: 100 }, () => otherDog))]) {
+      form.set("additionalDogs", malformed);
+      expect(requestFromForm(form, day)).toBeNull();
+    }
+  });
+
   it("sends a guest confirmation only after approval and retries with an identical payload", async () => {
     vi.stubEnv("RESEND_API_KEY", "fixture");
     vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");

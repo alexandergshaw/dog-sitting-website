@@ -1,4 +1,4 @@
-import { describeLocalTime, handoffWindow, omahaTimeZone } from "./booking-details";
+import { bookingDogNames, bookingDogs, describeLocalTime, handoffWindow, omahaTimeZone } from "./booking-details";
 import { bookingDateText } from "./availability";
 import {
   type BookingRequest, canNotifyOwnerOfRequest, canSendGuestConfirmation, claimGuestConfirmation,
@@ -30,9 +30,11 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest) {
     "Service: " + serviceLabel[request.service],
     ...(request.visits ? ["Weekly daycare dates: " + request.visits.map(bookingDateText).join("; "),
       "The same handoff times apply to each listed date."] : []),
-    "Dog: " + details.dogName,
-    "Weight: " + details.weight + " lb",
-    "Crate-trained: " + (details.crateTrained ? "Yes" : "No"),
+    ...bookingDogs(details).flatMap(dog => [
+      "Dog: " + dog.dogName,
+      "Weight: " + dog.weight + " lb",
+      "Crate-trained: " + (dog.crateTrained ? "Yes" : "No"),
+    ]),
     "Drop-off: " + describeLocalTime(details.dropoff) + " Omaha time",
     "Pickup: " + describeLocalTime(details.pickup) + " Omaha time",
     "Reply email: " + request.email,
@@ -75,7 +77,7 @@ export async function notifyGuestOfApproval(id: string) {
   const version = request.confirmationEmail?.version ?? 0;
 
   const text = [
-    "Your booking for " + details.dogName + " is confirmed.",
+    "Your booking for " + bookingDogNames(details) + " is confirmed.",
     "",
     serviceLabel[request.service],
     ...(request.visits ? ["Weekly daycare dates: " + request.visits.map(bookingDateText).join("; "),

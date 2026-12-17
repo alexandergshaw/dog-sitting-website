@@ -7,11 +7,16 @@ export type DailySlots =
   | { shared: number }
   | { daycare?: number; boarding?: number };
 export type CareService = "daycare" | "boarding";
-export type BookingStay = { service: CareService; first: string; last: string; visits?: string[] };
+export type BookingStay = { service: CareService; first: string; last: string; visits?: string[]; dogs?: number };
+export type BookingConflict = { date: string; reason: "full" | "unknown" } |
+  { date: string; reason: "insufficient"; available: number };
 export const weeklyDaycareLimit = 56;
 export type BookedDogs = { service?: CareService; dogs?: number };
 
 export const maxCapacity = 100;
+export function validDogCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= maxCapacity;
+}
 const centralDate = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit",
 });
@@ -82,6 +87,7 @@ export function bookingDateText(date: string) {
 }
 
 export function stayLength(stay: BookingStay, today: string): number | null {
+  if (stay.dogs !== undefined && !validDogCount(stay.dogs)) return null;
   if (stay.visits !== undefined) {
     return stay.service === "daycare" && validDaycareVisits(stay.visits, today) &&
       stay.visits[0] === stay.first && stay.visits.at(-1) === stay.last ? stay.visits.length : null;
@@ -107,9 +113,12 @@ export function bookingDays(stay: BookingStay, today: string) {
 }
 
 export function unavailableBookingDays(stay: BookingStay, today: string, slots: Record<string, DailySlots>) {
-  return bookingDays(stay, today).flatMap(date => {
+  const dogs = stay.dogs ?? 1;
+  return bookingDays(stay, today).flatMap<BookingConflict>(date => {
     const remaining = slotsForService(slots[date], stay.service);
-    return remaining ? [] : [{ date, reason: remaining === 0 ? "full" : "unknown" } as const];
+    if (remaining === undefined) return [{ date, reason: "unknown" }];
+    if (remaining === 0) return [{ date, reason: "full" }];
+    return remaining < dogs ? [{ date, reason: "insufficient", available: remaining }] : [];
   });
 }
 
@@ -123,7 +132,7 @@ export function nextOpenStay(stay: BookingStay, today: string, slots: Record<str
   for (const first of Object.keys(slots).sort()) {
     if (first <= stay.first) continue;
     const last = new Date(Date.parse(first) + span).toISOString().slice(0, 10);
-    const option = { service: stay.service, first, last };
+    const option = { ...stay, first, last };
     if (stayLength(option, today) && !stayOpening(option, today, slots)) return option;
   }
   return null;

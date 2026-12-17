@@ -18,7 +18,7 @@ function RateFields({ service, label, amount }: { service: keyof Rates; label: s
           <option value="quote">Ask for a quote</option>
         </select>
       </label>
-      <label>{service === "boarding" ? "Price per Night (USD)" : "Price per Day (USD)"}
+      <label>{service === "boarding" ? "Price per Dog per Night (USD)" : "Price per Dog per Day (USD)"}
         <input name={service + "Amount"} type="text" inputMode="decimal" maxLength={7}
           defaultValue={amount === null ? "" : (amount / 100).toFixed(2)} />
       </label>

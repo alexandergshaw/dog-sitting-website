@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { bookingDays, slotsForService, validDaycareVisits, type DailySlots } from "./availability";
+import { bookingDays, slotsForService, validDaycareVisits, validDogCount, type DailySlots } from "./availability";
 import { readAdminDocument, writeAdminDocument } from "./admin-store";
-import { daycareVisitDetails, requestDetails, type BookingDetails } from "./booking-details";
+import { bookingDogs, daycareVisitDetails, requestDetails, type BookingDetails } from "./booking-details";
 import type { CalendarBooking } from "./google-calendar";
 
 type AlertState = "reserved" | "sending" | "sent" | "retry" | "failed" | "unconfirmed";
@@ -56,13 +56,13 @@ export function requestFromForm(form: FormData, today: string): BookingRequest |
       !parsed.every(date => daycareVisitDetails(selected.details, date))) return null;
     visits = parsed;
   }
-  return { id: randomUUID(), service, first, last: visits?.at(-1) ?? selected.last, dogs: 1,
+  return { id: randomUUID(), service, first, last: visits?.at(-1) ?? selected.last, dogs: bookingDogs(selected.details).length,
     email, status: "pending", createdAt: Date.now(), details: selected.details, ...(visits && { visits }) };
 }
 
 export function hasCapacity(booking: CalendarBooking, today: string, slots: Record<string, DailySlots>) {
   const days = bookingDays(booking, today);
-  return days.length > 0 && days.every((date) => {
+  return validDogCount(booking.dogs) && days.length > 0 && days.every((date) => {
     const open = slotsForService(slots[date], booking.service);
     return open !== undefined && open >= booking.dogs;
   });
@@ -80,11 +80,13 @@ async function editQueue<T>(update: (queue: Queue) => { next: Queue; value: T } 
 type QueuedRequest = { status: "requested"; request: BookingRequest } | { status: "queue-full" };
 
 function matchingRequest(items: BookingRequest[], request: BookingRequest) {
+  const names = (details: BookingDetails) => JSON.stringify(bookingDogs(details).map(dog => dog.dogName.toLowerCase()).sort());
+  const requestedNames = request.details && names(request.details);
   return items.find(item => (item.status === "pending" || item.status === "approved") &&
     item.email === request.email && item.first === request.first && item.last === request.last &&
     item.service === request.service && item.dogs === request.dogs &&
     (item.visits?.join(",") ?? "") === (request.visits?.join(",") ?? "") &&
-    (!item.details || !request.details || item.details.dogName.toLowerCase() === request.details.dogName.toLowerCase()));
+    (!item.details || !requestedNames || names(item.details) === requestedNames));
 }
 
 export async function findExistingRequest(request: BookingRequest) {

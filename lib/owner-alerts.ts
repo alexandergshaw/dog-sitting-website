@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readAdminDocument } from "./admin-store";
-import { describeLocalTime, omahaTimestamp } from "./booking-details";
+import { bookingDogNames, describeLocalTime, omahaTimestamp } from "./booking-details";
 import {
   type AlertOutcome, type BookingRequest, alertCanRun, beginOwnerAlertSend, bookingDropoffs, claimOwnerAlert, finishOwnerAlert, readBookingRequests,
 } from "./booking-requests";
@@ -60,7 +60,9 @@ function providerOutcome(response: Response): AlertOutcome {
 
 async function deliverAlert(settings: Settings, request: BookingRequest, dropoff: string, channel: Channel, key: string): Promise<AlertOutcome> {
   if (!request.details) return "failed";
-  const text = serviceLabel[request.service] + " drop-off for " + request.details.dogName + " is " +
+  const names = bookingDogNames(request.details);
+  const party = channel === "text" && names.length > 90 ? `${request.dogs} dogs` : names;
+  const text = serviceLabel[request.service] + " drop-off for " + party + " is " +
     describeLocalTime(dropoff) + " Omaha time. https://omahadogden.com/admin?section=bookings";
   const signal = AbortSignal.timeout(4500);
   if (channel === "email") {

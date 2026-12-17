@@ -1,5 +1,5 @@
 import { readBookingRequests } from "@/lib/booking-requests";
-import { describeLocalTime } from "@/lib/booking-details";
+import { bookingDogNames, bookingDogs, describeLocalTime } from "@/lib/booking-details";
 import { serviceLabel } from "@/lib/google-bookings";
 import { bookingDateText, omahaToday, type BookingStay } from "@/lib/availability";
 import { configuredChannels, readAlertSettings } from "@/lib/owner-alerts";
@@ -113,8 +113,9 @@ export async function BookingsAdmin() {
           <p>{request.dogs} {request.dogs === 1 ? "dog" : "dogs"}</p>
           <p><a className="text-link" href={replyTo(request.email)}>{request.email}</a></p>
           {request.details && <dl className="admin-booking-details">
-            <div><dt>Dog</dt><dd>{request.details.dogName} · {request.details.weight} lb</dd></div>
-            <div><dt>Crate-Trained</dt><dd>{request.details.crateTrained ? "Yes" : "No"}</dd></div>
+            {bookingDogs(request.details).map((dog, index) => (
+              <div key={index}><dt>{dog.dogName}</dt><dd>{dog.weight} lb · Crate-Trained {dog.crateTrained ? "Yes" : "No"}</dd></div>
+            ))}
             <div><dt>Drop-Off</dt><dd>{describeLocalTime(request.details.dropoff)} Omaha time</dd></div>
             <div><dt>Pickup</dt><dd>{describeLocalTime(request.details.pickup)} Omaha time</dd></div>
             <div><dt>Request Email</dt><dd>{request.ownerNotifiedAt ? "Sent to the owner" :
@@ -135,7 +136,7 @@ export async function BookingsAdmin() {
         <h3 id="approved-bookings-title">Upcoming Approved Bookings</h3>
         {upcoming.map(request => (
           <article className="admin-panel" key={request.id}>
-            <h3>{request.details?.dogName ?? serviceLabel[request.service]}</h3>
+            <h3>{request.details ? bookingDogNames(request.details) : serviceLabel[request.service]}</h3>
             <p>{serviceLabel[request.service]}</p>
             <BookingDateSummary booking={request} />
             <p><a className="text-link" href={replyTo(request.email)}>{request.email}</a></p>

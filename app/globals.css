@@ -197,6 +197,11 @@ html:has(.home-opening) { scroll-behavior: smooth; }
 .booking-frequency { display: flex; flex-wrap: wrap; gap: .5rem; }
 .booking-frequency button, .booking-weekdays label { min-height: 44px; border: 1px solid var(--line); padding: .45rem .7rem; cursor: pointer; }
 .booking-frequency button[aria-pressed="true"], .booking-weekdays label:has(input:checked) { background: var(--soft); border-color: var(--accent); font-weight: 650; }
+.booking-dog-count { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.booking-dog-count strong { margin-inline-end: auto; }
+.booking-dog-count button { width: 44px; min-height: 44px; background: var(--paper); border: 1px solid var(--line); font-size: 1.2rem; cursor: pointer; }
+.booking-dog-count button:disabled { opacity: .55; cursor: default; }
+.booking-dog-count span { min-width: 4.4rem; text-align: center; font-variant-numeric: tabular-nums; }
 .booking-weekdays { min-inline-size: 0; }
 .booking-weekdays > div { display: flex; flex-wrap: wrap; gap: .35rem; }
 .booking-weekdays label { display: inline-flex; min-width: 44px; align-items: center; gap: .22rem; padding-inline: .35rem; }
@@ -210,13 +215,17 @@ html:has(.home-opening) { scroll-behavior: smooth; }
 .booking-summary { display: flex; justify-content: space-between; align-items: start; gap: .75rem; }
 .booking-summary .text-link { flex-shrink: 0; }
 .booking-details-form { margin: .85rem 0 0; }
+.booking-details-form .booking-dog { min-inline-size: 0; border: 1px solid var(--line); padding: .65rem .75rem .25rem; }
+.booking-dog > legend { padding-inline: .25rem; font-weight: 650; }
+.booking-dog-fields { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: .6rem; }
+.booking-dog-fields label { min-width: 0; }
 .booking-review { display: grid; gap: .35rem; }
 .booking-details-form .booking-crate { display: flex; gap: 1rem; padding-block: .45rem; }
 .booking-details-form .booking-crate label { display: flex; align-items: center; min-height: 34px; }
 .booking-receipt { display: grid; gap: .55rem; overflow-wrap: anywhere; }
 .booking-receipt .text-link { justify-self: start; }
 @media (max-width: 420px) {
-  .booking-dates { grid-template-columns: 1fr; }
+  .booking-dates, .booking-dog-fields { grid-template-columns: 1fr; }
 }
 .admin-form .admin-rover-settings { margin-bottom: 0; }
 .admin-form .admin-inline-check { grid-template-columns: auto minmax(0, 1fr); align-items: center; }

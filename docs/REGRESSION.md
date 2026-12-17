@@ -59,6 +59,11 @@ Production Admin saved daycare at $20 per day and reread the setting without
 changing the boarding price. The public homepage displayed the new daily rate.
 Pricing tests cover separate billing units, exact cents, and quote-only mode.
 
+The availability and request tests verify that a two-dog party needs two
+openings on each selected date. Suggestions keep the party size, and requests
+derive the count from validated dog records. Reordering the same dogs preserves
+the existing request ID. Single-dog requests retain their original record shape.
+
 The focused booking tests verify required request details, local dates derived
 from the selected service and stay length, duplicate request and email behavior,
 and one-hour drop-off and pickup windows for both services. The Calendar

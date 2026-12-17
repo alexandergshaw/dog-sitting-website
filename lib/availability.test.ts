@@ -37,6 +37,19 @@ describe("website availability", () => {
     expect(nextOpenStay(stay, today, slots)).toEqual({ service: "boarding", first: "2026-12-17", last: "2026-12-19" });
   });
 
+  it("checks enough places for the whole party in a weekly pattern or a continuous stay", () => {
+    const start = "2026-12-16";
+    const next = "2026-12-17";
+    const last = "2026-12-18";
+    const slots = { [start]: { shared: 1 }, [next]: { shared: 2 }, [last]: { shared: 2 } };
+    const party = { first: start, last: next, dogs: 2, service: "boarding" } as const;
+    expect(unavailableBookingDays(party, today, slots)).toEqual([{ date: start, reason: "insufficient", available: 1 }]);
+    expect(nextOpenStay(party, today, slots)).toEqual({ ...party, first: next, last });
+    expect(unavailableBookingDays({ ...party, service: "daycare", last, visits: [start, last] }, today,
+      { ...slots, [next]: { shared: 0 } })).toEqual([{ date: start, reason: "insufficient", available: 1 }]);
+    for (const dogs of [0, 1.5, 101]) expect(stayLength({ ...party, dogs }, today)).toBeNull();
+  });
+
   it("publishes only remaining counts for valid dates in the current and next two Omaha months", () => {
     expect(publicSlots({
       "2026-12-14": shared,

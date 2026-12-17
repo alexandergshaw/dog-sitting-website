@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { checkBookingStay, type StayCheck } from "@/app/request-actions";
-import { bookingDateText as dateText, datesInRange, isCalendarDay, lastPublicDay, slotsForService, stayLength, weeklyDaycareLimit, type BookingStay, type CareService, type DailySlots } from "@/lib/availability";
+import { bookingDateText as dateText, datesInRange, isCalendarDay, lastPublicDay, maxCapacity, slotsForService, stayLength, weeklyDaycareLimit, type BookingStay, type CareService, type DailySlots } from "@/lib/availability";
 import { contactEmail } from "@/lib/site";
 import { BookingPriceSummary } from "./booking-price-summary";
 import { BookingRequestForm } from "./booking-request-form";
@@ -55,12 +55,13 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const expired = expiredSnapshot === publishedAt;
   const through = lastPublicDay(today);
   const weeklyMode = weekly && stay.service === "daycare";
+  const dogs = stay.dogs ?? 1;
   const weeklyThrough = stay.first && isCalendarDay(stay.first) ?
     [through, throughDate(stay.first, weeklyDaycareLimit - 1)].sort()[0] : through;
   const visits = weeklyMode && stay.last <= weeklyThrough ?
     datesInRange(stay.first, stay.last, today).filter(date => daysSelected.includes(weekday(date)) && !skipped.includes(date)) : [];
   const selection: BookingStay = weeklyMode ? {
-    service: "daycare", first: visits[0] ?? "", last: visits.at(-1) ?? "", visits,
+    service: "daycare", first: visits[0] ?? "", last: visits.at(-1) ?? "", visits, dogs,
   } : stay;
   const length = stayLength(selection, today);
 
@@ -145,6 +146,12 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     if (recheck) router.refresh();
   }
 
+  function changeDogCount(count: number) {
+    setStay(previous => ({ ...previous, dogs: count }));
+    setCheck(null);
+    setChanged(false);
+  }
+
   function chooseFrequency(next: boolean) {
     if (next === weeklyMode) return;
     setWeekly(next);
@@ -162,6 +169,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const inquiry = "mailto:" + contactEmail + "?" + new URLSearchParams({
     subject: "Omaha Dog Den availability",
     body: "Hi Alex and Sarah,\n\nCould you check availability for " + labels[stay.service] +
+      ` for ${dogs} ${dogs === 1 ? "dog" : "dogs"}` +
       (isCalendarDay(stay.first) ? " starting " + dateText(stay.first) : "") +
       (isCalendarDay(stay.last) && stay.last !== stay.first ? " through " + dateText(stay.last) : "") + "?" +
       (visits.length ? "\n\nRequested dates: " + visits.map(dateText).join("; ") : "") + "\n\nThank you!",
@@ -186,6 +194,12 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
               <button type="button" aria-pressed={!weeklyMode} onClick={() => chooseFrequency(false)}>One-Time</button>
               <button type="button" aria-pressed={weeklyMode} onClick={() => chooseFrequency(true)}>Repeat Weekly</button>
             </div>}
+            <div className="booking-dog-count" role="group" aria-label="Number of Dogs">
+              <strong>Number of Dogs</strong>
+              <button type="button" aria-label="Remove a Dog" disabled={dogs === 1} onClick={() => changeDogCount(dogs - 1)}>−</button>
+              <span role="status" aria-atomic="true">{dogs} {dogs === 1 ? "dog" : "dogs"}</span>
+              <button type="button" aria-label="Add a Dog" disabled={dogs === maxCapacity} onClick={() => changeDogCount(dogs + 1)}>+</button>
+            </div>
             <div className="booking-dates">
               <label>{weeklyMode ? "Starts On" : stay.service === "boarding" ? "Drop-Off Date" : "First Day"}
                 <input type="date" min={today} max={through} required value={stay.first}
@@ -224,8 +238,8 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                 const count = past || expired ? undefined : slotsForService(slots[date], stay.service);
                 const range = weeklyMode ? visits.includes(date) : stay.last && date >= stay.first && date <= stay.last;
                 const edge = weeklyMode ? visits.includes(date) : date === stay.first || date === stay.last;
-                const label = count === undefined ? "ask for availability" :
-                  count === 0 ? "full" : `${count} ${count === 1 ? "slot" : "slots"} available`;
+                const label = count === undefined ? "ask for availability" : count === 0 ? "full" :
+                  `${count} ${count === 1 ? "slot" : "slots"} available` + (count < dogs ? `, too few for ${dogs} dogs` : "");
                 const content = <><time dateTime={date} aria-hidden="true">{Number(date.slice(-2))}</time>
                   <small aria-hidden="true">{past ? "" : count ?? "—"}</small></>;
                 return past ? <span className="calendar-day calendar-past" key={date}>{content}</span> :
@@ -256,7 +270,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
           {stay.service === "boarding" && stay.first && stay.first === stay.last &&
             <p className="calendar-note">Choose a pickup date after drop-off for an overnight stay.</p>}
           <div role="status" aria-atomic="true">
-            {length && <BookingPriceSummary count={length} price={prices[stay.service]} nights={stay.service === "boarding"} />}
+            {length && <BookingPriceSummary count={length} dogs={dogs} price={prices[stay.service]} nights={stay.service === "boarding"} />}
           </div>
           <div className="actions">
             <button className="button" type="submit" disabled={!length || checking}>
@@ -267,7 +281,11 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
           <div role="status">
             {changed && <p>Availability changed. Check your dates again. Your details are still here.</p>}
             {check?.status === "blocked" && <ul className="booking-conflicts">
-              {check.conflicts.map(({ date, reason }) => <li key={date}>{dateText(date)} {reason === "full" ? "is full." : "couldn’t be verified."}</li>)}
+              {check.conflicts.map(conflict => <li key={conflict.date}>
+                {dateText(conflict.date)} {conflict.reason === "insufficient" ?
+                  `has ${conflict.available} ${conflict.available === 1 ? "spot" : "spots"} for ${dogs} dogs.` :
+                  conflict.reason === "full" ? "is full." : "couldn’t be verified."}
+              </li>)}
             </ul>}
             {check?.status === "invalid" && <p>Choose a valid start and end date for this service.</p>}
             {check?.status === "unavailable" && <p>We couldn’t confirm those dates. Check again or ask us by email.</p>}
@@ -282,13 +300,21 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
               const conflicts = check.conflicts.map(item => item.date);
               const remaining = visits.filter(date => !conflicts.includes(date));
               setSkipped([...skipped, ...conflicts]);
-              void checkDates({ service: "daycare", first: remaining[0], last: remaining.at(-1)!, visits: remaining });
+              void checkDates({ service: "daycare", first: remaining[0], last: remaining.at(-1)!, visits: remaining, dogs });
             }}>Skip These Dates and Check Again</button>}
         </form>
       </div>}
       <BookingRequestForm key={draftKey} stay={step === "details" ? checkedStay : null}
         duration={checkedStay ? stayLength(checkedStay, today) ?? 1 : 1}
         price={prices[step === "details" && checkedStay ? checkedStay.service : stay.service]} onEditDates={editDates}
+        onAddDog={() => {
+          changeDogCount(dogs + 1);
+          editDates();
+        }}
+        onRemoveDog={() => {
+          changeDogCount(dogs - 1);
+          setCheckedStay(previous => previous && { ...previous, dogs: dogs - 1 });
+        }}
         onPending={pending => { requestSending.current = pending; }}
         onReceipt={received => { requestReceived.current = received; }} />
     </>

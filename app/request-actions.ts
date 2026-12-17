@@ -3,14 +3,14 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { headers } from "next/headers";
-import { nextOpenStay, omahaToday, stayLength, unavailableBookingDays, type BookingStay } from "@/lib/availability";
+import { nextOpenStay, omahaToday, stayLength, unavailableBookingDays, type BookingConflict, type BookingStay } from "@/lib/availability";
 import { findExistingRequest, hasCapacity, queueRequest, requestFromForm } from "@/lib/booking-requests";
 import { notifyOwnerOfRequest } from "@/lib/booking-notification";
 import { siteAvailability } from "@/lib/site-content";
 
 export type StayCheck =
   | { status: "available" | "invalid" | "unavailable" }
-  | { status: "blocked"; conflicts: { date: string; reason: "full" | "unknown" }[]; next: BookingStay | null };
+  | { status: "blocked"; conflicts: BookingConflict[]; next: BookingStay | null };
 
 export async function checkBookingStay(stay: BookingStay): Promise<StayCheck> {
   const today = omahaToday();

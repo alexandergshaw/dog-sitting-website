@@ -1,8 +1,19 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { datesInRange, isCalendarDay, lastPublicDay, type CareService } from "./availability";
+import { datesInRange, isCalendarDay, lastPublicDay, maxCapacity, validDogCount, type CareService } from "./availability";
 
 export const omahaTimeZone = "America/Chicago";
-export type BookingDetails = { dogName: string; weight: number; crateTrained: boolean; dropoff: string; pickup: string };
+type DogDetails = { dogName: string; weight: number; crateTrained: boolean };
+export type BookingDetails = DogDetails & { additionalDogs?: DogDetails[]; dropoff: string; pickup: string };
+
+export function bookingDogs({ dogName, weight, crateTrained, additionalDogs }: BookingDetails): DogDetails[] {
+  return [{ dogName, weight, crateTrained }, ...(additionalDogs ?? [])];
+}
+
+const dogListFormat = new Intl.ListFormat("en-US", { type: "conjunction" });
+
+export function bookingDogNames(details: BookingDetails) {
+  return dogListFormat.format(bookingDogs(details).map(dog => dog.dogName));
+}
 
 function text(form: FormData, field: string) {
   const value = form.get(field);
@@ -13,6 +24,33 @@ function centralDateTime(value: string) {
   return Temporal.PlainDateTime.from(value).toZonedDateTime(omahaTimeZone, { disambiguation: "reject" });
 }
 
+function parseDog(dogName: unknown, weight: unknown, crateTrained: unknown): DogDetails | null {
+  if (typeof dogName !== "string" || !dogName.trim() || dogName.trim().length > 80 || /[\x00-\x1f\x7f]/.test(dogName) ||
+    typeof weight !== "string" || !/^\d{1,3}(?:\.\d)?$/.test(weight) || Number(weight) <= 0 ||
+    (crateTrained !== "yes" && crateTrained !== "no")) return null;
+  return { dogName: dogName.trim(), weight: Number(weight), crateTrained: crateTrained === "yes" };
+}
+
+function parseAdditionalDogs(form: FormData): DogDetails[] | null {
+  if (!form.has("additionalDogs")) return [];
+  const raw = form.get("additionalDogs");
+  if (form.getAll("additionalDogs").length !== 1 || typeof raw !== "string" || raw.length > maxCapacity * 600) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || !validDogCount(parsed.length + 1)) return null;
+    const dogs: DogDetails[] = [];
+    for (const dog of parsed) {
+      if (!dog || typeof dog !== "object") return null;
+      const details = parseDog(dog.dogName, dog.dogWeight, dog.crateTrained);
+      if (!details) return null;
+      dogs.push(details);
+    }
+    return dogs;
+  } catch {
+    return null;
+  }
+}
+
 export function requestDetails(form: FormData, service: CareService, first: string, today: string) {
   const lengthText = text(form, "duration");
   const length = /^\d{1,3}$/.test(lengthText) ? Number(lengthText) : NaN;
@@ -20,23 +58,20 @@ export function requestDetails(form: FormData, service: CareService, first: stri
   const last = Temporal.PlainDate.from(first).add({ days: length - (service === "daycare" ? 1 : 0) }).toString();
   if (last > lastPublicDay(today) || !datesInRange(first, last, today).length) return null;
 
-  const dogName = text(form, "dogName");
-  const weight = text(form, "dogWeight");
-  const crate = text(form, "crateTrained");
+  const firstDog = parseDog(text(form, "dogName"), text(form, "dogWeight"), text(form, "crateTrained"));
+  const additionalDogs = parseAdditionalDogs(form);
   const dropoff = text(form, "dropoffTime");
   const pickup = text(form, "pickupTime");
   const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-  if (!dogName || dogName.length > 80 || /[\x00-\x1f\x7f]/.test(dogName) ||
-    !/^\d{1,3}(?:\.\d)?$/.test(weight) || Number(weight) <= 0 ||
-    (crate !== "yes" && crate !== "no") || !time.test(dropoff) || !time.test(pickup)) return null;
+  if (!firstDog || !additionalDogs || !time.test(dropoff) || !time.test(pickup)) return null;
 
   try {
     const dropoffDate = first + "T" + dropoff;
     const pickupDate = last + "T" + pickup;
     const start = centralDateTime(dropoffDate).epochMilliseconds;
     if (start < Date.now() || start >= centralDateTime(pickupDate).epochMilliseconds) return null;
-    const details: BookingDetails = { dogName, weight: Number(weight), crateTrained: crate === "yes",
-      dropoff: dropoffDate, pickup: pickupDate };
+    const details: BookingDetails = { ...firstDog, dropoff: dropoffDate, pickup: pickupDate,
+      ...(additionalDogs.length > 0 && { additionalDogs }) };
     return { last, details };
   } catch {
     return null;

@@ -4,7 +4,7 @@ import { readAdminDocument, storageConfigured } from "@/lib/admin-store";
 import { googleBookings, googleServiceEmail, readGoogleSettings, recentGoogleBookings } from "@/lib/google-calendar";
 import { defaultLibrary, type PhotoLibrary, publicPhotos } from "@/lib/site-photos";
 import { defaultRates, defaultReviews, readCustomerReviews, readRates } from "@/lib/site-editor";
-import { appearancePath, defaultAppearance } from "@/lib/site-appearance";
+import { appearancePath, appearanceWithServices, defaultAppearance } from "@/lib/site-appearance";
 import { typographyPath, type Typography } from "@/lib/site-typography";
 
 export const calendarPath = "calendar/plans-v1.json";
@@ -28,8 +28,9 @@ export function readPhotoLibrary() {
   return readAdminDocument<PhotoLibrary>(photosPath, defaultLibrary);
 }
 
-export function readAppearance() {
-  return readAdminDocument(appearancePath, defaultAppearance);
+export async function readAppearance() {
+  const { data, revision } = await readAdminDocument(appearancePath, defaultAppearance);
+  return { data: appearanceWithServices(data), revision };
 }
 
 export const publicAppearance = cache(async () => {

@@ -1,6 +1,7 @@
 export const sectionLabels = {
-  opening: "Boarding and Daycare",
+  opening: "Opening",
   availability: "Availability",
+  services: "Services and Rates",
   about: "About",
   guests: "Guests and Reviews",
   contact: "Contact",
@@ -16,15 +17,32 @@ export type Appearance = {
 
 export const appearancePath = "site/appearance-v1.json";
 export const defaultAppearance: Appearance = {
-  order: ["opening", "availability", "about", "guests", "contact"],
+  order: ["opening", "availability", "services", "about", "guests", "contact"],
   background: null, buttonRadius: null, photoRadius: null,
 };
+
+function validOrder(order: unknown, count = defaultAppearance.order.length) {
+  return Array.isArray(order) && order.length === count && new Set(order).size === count &&
+    order.every(id => typeof id === "string" && Object.hasOwn(sectionLabels, id));
+}
+
+export function appearanceWithServices(appearance: Appearance): Appearance {
+  const { order } = appearance;
+  if (validOrder(order)) return appearance;
+  if (!validOrder(order, defaultAppearance.order.length - 1) || order.includes("services")) {
+    return { ...appearance, order: defaultAppearance.order };
+  }
+
+  const next = [...order];
+  const afterOpening = next.indexOf("opening") + 1;
+  next.splice(next[afterOpening] === "availability" ? afterOpening + 1 : afterOpening, 0, "services");
+  return { ...appearance, order: next };
+}
 
 export function appearanceFromForm(form: FormData): Appearance | null {
   const formText = (name: string) => String(form.get(name) ?? "");
   const order = formText("order").split(",");
-  if (order.length !== defaultAppearance.order.length || new Set(order).size !== order.length ||
-    !order.every(id => Object.hasOwn(sectionLabels, id))) return null;
+  if (!validOrder(order)) return null;
 
   const background = formText("customBackground") === "on" ? formText("background") : null;
   if (background !== null && !/^#[a-f0-9]{6}$/i.test(background)) return null;

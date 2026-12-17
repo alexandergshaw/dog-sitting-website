@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { circleFavicon } from "./favicon-image";
-import { appearanceFromForm, defaultAppearance, foregroundForBackground } from "./site-appearance";
+import { appearanceFromForm, appearanceWithServices, defaultAppearance, foregroundForBackground } from "./site-appearance";
 import { brandSlot, brandUrl, defaultMark } from "./site-brand";
 import { defaultRates, defaultReviews, rateText, ratesFromForm, reviewFromForm } from "./site-editor";
 import { publicTypographyCss, textStyleFromForm } from "./site-typography";
@@ -41,7 +41,7 @@ describe("owner homepage controls", () => {
   });
 
   it("requires the exact homepage section set and saves each color and radius independently", () => {
-    const order = ["opening", "about", "availability", "contact", "guests"];
+    const order = ["opening", "about", "services", "availability", "contact", "guests"];
     expect(appearanceFromForm(fields({
       order: order.join(","), customBackground: "on", background: "#192538",
       customButtons: "on", buttonRadius: "0", photoRadius: "30",
@@ -57,6 +57,20 @@ describe("owner homepage controls", () => {
     expect(foregroundForBackground("#192538")).toBe("#fff");
     expect(foregroundForBackground("#f8f6f1")).toBe("#000");
     expect(foregroundForBackground("#767676")).toBe("#000");
+  });
+
+  it("adds Services to legacy appearance orders without losing existing positions or styling", () => {
+    expect(appearanceWithServices({ ...defaultAppearance,
+      order: ["opening", "availability", "about", "guests", "contact"],
+    })).toEqual(defaultAppearance);
+
+    const migrated = appearanceWithServices({ ...defaultAppearance,
+      order: ["contact", "opening", "about", "availability", "guests"],
+      background: "#192538", buttonRadius: 7, photoRadius: 12,
+    });
+    expect(migrated).toEqual({ order: ["contact", "opening", "services", "about", "availability", "guests"],
+      background: "#192538", buttonRadius: 7, photoRadius: 12 });
+    expect(appearanceWithServices(migrated)).toBe(migrated);
   });
 
   it("serves distinct brand URLs and retains an alpha channel in the default mark", async () => {

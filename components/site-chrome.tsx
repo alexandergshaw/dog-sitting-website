@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- Native fragment links move keyboard focus to the target section. */
 import Image from "next/image";
 import Link from "next/link";
+import { HeaderScrollOffset } from "@/components/header-scroll-offset";
 import { nextdoorUrl, roverUrl, siteName } from "@/lib/site";
 import type { SectionId } from "@/lib/site-appearance";
 
@@ -14,8 +15,9 @@ function Wordmark({ logo }: { logo: string }) {
 }
 
 const navigation: Record<SectionId, { id: string; label: string }[]> = {
-  opening: [{ id: "services", label: "Services" }, { id: "rates", label: "Rates" }],
+  opening: [],
   availability: [{ id: "availability", label: "Check Availability" }],
+  services: [{ id: "services", label: "Services" }, { id: "rates", label: "Rates" }],
   about: [{ id: "about", label: "About" }],
   guests: [],
   contact: [{ id: "contact", label: "Contact" }],
@@ -23,13 +25,18 @@ const navigation: Record<SectionId, { id: string; label: string }[]> = {
 
 export function SiteHeader({ order, logo }: { order: SectionId[]; logo: string }) {
   return (
-    <header className="site-header">
+    <header className="site-header" id="site-header">
+      <HeaderScrollOffset />
       <a className="skip-link" href="#main">Skip to Content</a>
       <div className="site-wrap header-inner">
         <Wordmark logo={logo} />
         <nav className="site-nav" aria-label="Main navigation">
           {order.flatMap(id => navigation[id]).map(({ id, label }) => (
-            <a key={id} className={id === "availability" ? "button nav-booking" : undefined} href={"/#" + id}>{label}</a>
+            id === "availability" ? (
+              <a key={id} className="button nav-booking" href="/#availability" aria-label={label}>
+                <span className="nav-booking-wide">{label}</span><span className="nav-booking-compact">Availability</span>
+              </a>
+            ) : <a key={id} href={"/#" + id}>{label}</a>
           ))}
         </nav>
       </div>

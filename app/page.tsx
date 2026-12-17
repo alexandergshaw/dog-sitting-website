@@ -34,16 +34,10 @@ export default async function HomePage() {
               <a className="button" href="#availability">Check Availability</a>
               <a className="text-link" href="#rates">View Rates</a>
             </div>
-            <HeroReviews reviews={heroReviews} />
           </div>
           <HeroPhotos photos={heroPhotos} hasGallery={photos.gallery.length > 0} />
+          <HeroReviews reviews={heroReviews} />
         </div>
-        <section id="services" tabIndex={-1} className="opening-details" aria-labelledby="care-title">
-          <h2 id="care-title">Services and <span id="rates-title">Rates</span></h2>
-          <section id="rates" tabIndex={-1} aria-labelledby="rates-title">
-            <CareOptions rates={rateLabels} />
-          </section>
-        </section>
       </section>
     ),
     availability: (
@@ -56,6 +50,14 @@ export default async function HomePage() {
           <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} canRequest={canRequest}
             rates={rateLabels} prices={rates} />
         </div>
+      </section>
+    ),
+    services: (
+      <section id="services" tabIndex={-1} className="site-wrap services-section" aria-labelledby="care-title">
+        <h2 id="care-title">Services and <span id="rates-title">Rates</span></h2>
+        <section id="rates" tabIndex={-1} aria-labelledby="rates-title">
+          <CareOptions rates={rateLabels} />
+        </section>
       </section>
     ),
     about: (

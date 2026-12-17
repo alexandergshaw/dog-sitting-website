@@ -296,6 +296,7 @@ html:has(.home-opening) { scroll-behavior: smooth; --site-header-fallback: 5rem;
   .guest-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 540px) {
+  html:has(.home-opening) { --site-header-fallback: 10rem; }
   .site-wrap { width: min(100% - 2rem, 1220px); }
   .site-header .wordmark { min-height: 44px; }
   .site-header .brand-mark { width: 38px; height: 38px; }

@@ -51,7 +51,7 @@ export default async function HomePage() {
         </div>
         <section id="services" tabIndex={-1} className="opening-details" aria-labelledby="care-title">
           <h2 id="care-title">Services and <span id="rates-title">Rates</span></h2>
-          <section id="rates" tabIndex={-1} aria-labelledby="care-title">
+          <section id="rates" tabIndex={-1} aria-labelledby="rates-title">
             <CareOptions rates={rateLabels} />
             <p>Alex and Sarah confirm the final price by email.</p>
           </section>

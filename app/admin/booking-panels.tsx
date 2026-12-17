@@ -6,8 +6,9 @@ import { bookingDogNames, bookingDogs, confirmationWindow, describeLocalTime } f
 import { serviceLabel } from "@/lib/google-bookings";
 import { bookingDateText, omahaToday, type BookingStay } from "@/lib/availability";
 import { configuredChannels, readAlertSettings } from "@/lib/owner-alerts";
+import { gmailPilotConfigured, readGmailPilotRuns } from "@/lib/gmail-booking-pilot";
 import { googleServiceEmail, readGoogleSettings } from "@/lib/google-calendar";
-import { changeApprovedBooking, decideBooking, saveGoogleCalendar, saveOwnerAlerts } from "./booking-actions";
+import { changeApprovedBooking, decideBooking, saveGoogleCalendar, saveOwnerAlerts, sendGmailPreviewSample } from "./booking-actions";
 
 function replyTo(email: string) {
   const separator = email.lastIndexOf("@");
@@ -66,7 +67,8 @@ export async function AlertsAdmin() {
   if (!result) return <p role="status">The private store couldn’t be reached. Please try again.</p>;
   const { data: settings, revision } = result;
   const channels = configuredChannels({ ...settings, email: true, text: true });
-  return (
+  const pilot = gmailPilotConfigured() ? await readGmailPilotRuns().catch(() => null) : null;
+  return (<>
     <form key={revision} action={saveOwnerAlerts} className="admin-form">
       <h2>Owner Booking Alerts</h2>
       <input type="hidden" name="revision" value={revision} />
@@ -90,7 +92,18 @@ export async function AlertsAdmin() {
       {!process.env.DOG_DEN_ALERT_JOB_SECRET && <p className="admin-help">Automatic reminders need a scheduled alert job.</p>}
       <button className="button" type="submit">Save Owner Alerts</button>
     </form>
-  );
+    {pilot && <section className="admin-panel" aria-labelledby="gmail-pilot-title">
+      <h2 id="gmail-pilot-title">Gmail Live Calendar Pilot</h2>
+      <p>Send a fictional booking to your inbox. Verify that Gmail shows the live panel before submitting the registration sample to Google.</p>
+      <form action={sendGmailPreviewSample} className="actions">
+        <button className="button" type="submit" name="destination" value="inbox" disabled={pilot.data.inbox?.accepted}>
+          Send Inbox Preview
+        </button>
+        {pilot.data.inbox?.accepted && <button className="admin-secondary" type="submit" name="destination" value="google"
+          disabled={pilot.data.google?.accepted}>Send Registration Sample to Google</button>}
+      </form>
+    </section>}
+  </>);
 }
 
 async function readBookingReviewAvailability(request: BookingRequest, today: string) {

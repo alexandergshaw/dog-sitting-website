@@ -6,6 +6,7 @@ import { adminSignedIn } from "@/lib/admin-auth";
 import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
 import { omahaToday, publicSlots } from "@/lib/availability";
 import { daycareVisitDetails, omahaTimestamp, retimedDetails, type BookingDetails } from "@/lib/booking-details";
+import { sendGmailPilot } from "@/lib/gmail-booking-pilot";
 import { notifyGuestOfApproval } from "@/lib/booking-notification";
 import { alertSettingsFromForm, alertSettingsPath, readAlertSettings } from "@/lib/owner-alerts";
 import {
@@ -31,6 +32,14 @@ function result(section: "bookings" | "google" | "alerts", status: string): neve
 async function verifyOwner() {
   if (!await adminSignedIn()) redirect("/admin?status=signin");
   if (!storageConfigured()) redirect("/admin?status=storage");
+}
+
+export async function sendGmailPreviewSample(form: FormData) {
+  await verifyOwner();
+  const destination = value(form, "destination");
+  if (destination !== "inbox" && destination !== "google") result("alerts", "gmail-unavailable");
+  const status = await sendGmailPilot(destination).catch(() => "gmail-delivery-unconfirmed");
+  result("alerts", status);
 }
 
 export async function saveOwnerAlerts(form: FormData) {

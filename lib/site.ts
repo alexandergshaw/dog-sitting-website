@@ -6,13 +6,15 @@ export const nextdoorUrl = "https://nextdoor.com/page/omaha-dog-den-elkhorn-ne";
 
 export const careOptions = [
   {
+    service: "daycare",
     title: "Doggy Daycare",
     description:
-      "Daytime care at our home, with breaks in the fenced yard and space to settle down between play sessions.",
+      "Daytime care at our home for a single visit or a weekly routine.",
   },
   {
+    service: "boarding",
     title: "Overnight Boarding",
     description:
-      "Your dog stays in our home while you travel. Tell us how they eat, sleep, and spend their day so we can follow their routine.",
+      "Overnight care at our home, with meals and rest around your dog’s routine.",
   },
 ] as const;

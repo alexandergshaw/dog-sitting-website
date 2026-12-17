@@ -15,7 +15,7 @@ function Wordmark({ logo }: { logo: string }) {
 
 const navigation: Record<SectionId, { id: string; label: string }[]> = {
   opening: [{ id: "services", label: "Services" }, { id: "rates", label: "Rates" }],
-  availability: [{ id: "availability", label: "Availability" }],
+  availability: [{ id: "availability", label: "Check Availability" }],
   about: [{ id: "about", label: "About" }],
   guests: [],
   contact: [{ id: "contact", label: "Contact" }],
@@ -29,7 +29,7 @@ export function SiteHeader({ order, logo }: { order: SectionId[]; logo: string }
         <Wordmark logo={logo} />
         <nav className="site-nav" aria-label="Main navigation">
           {order.flatMap(id => navigation[id]).map(({ id, label }) => (
-            <a key={id} className={id === "contact" ? "button button-small" : undefined} href={"/#" + id}>{label}</a>
+            <a key={id} className={id === "availability" ? "button nav-booking" : undefined} href={"/#" + id}>{label}</a>
           ))}
         </nav>
       </div>

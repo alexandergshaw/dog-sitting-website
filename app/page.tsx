@@ -17,6 +17,8 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const [{ today, slots, photos, rates, reviews, publishedAt, canRequest }, appearance] =
     await Promise.all([getSiteContent(), publicAppearance()]);
+  const featuredReview = reviews.find(review => review.source === roverUrl && review.quote.length <= 140);
+  const rateLabels = { daycare: rateText(rates, "daycare"), boarding: rateText(rates, "boarding") };
 
   const sections: Record<SectionId, ReactNode> = {
     opening: (
@@ -25,11 +27,15 @@ export default async function HomePage() {
           <div className="hero-copy">
             <p className="eyebrow">Elkhorn, Nebraska</p>
             <h1 id="home-title">Small-Dog Boarding and Daycare</h1>
-            <p className="hero-description">Alex and Sarah care for dogs in their Elkhorn home. There’s a fenced yard for play, room to rest, and someone home during the workday.</p>
+            <p className="hero-description">In-home care with Alex and Sarah, with a fenced yard for play and space to settle in.</p>
             <div className="actions">
               <a className="button" href="#availability">Check Availability</a>
               <a className="text-link" href="#rates">View Rates</a>
             </div>
+            {featuredReview && <article className="hero-review" aria-label="Featured Rover Review" data-review-id={featuredReview.id}>
+              <blockquote>“{featuredReview.quote}”</blockquote>
+              <footer><strong>{featuredReview.author}</strong> <span>on Rover</span><a href="#reviews">Read Reviews</a></footer>
+            </article>}
           </div>
           {photos.hero && <figure className="hero-photo">
             <div className="hero-photo-frame">
@@ -43,35 +49,24 @@ export default async function HomePage() {
             {photos.hero.caption && <figcaption>{photos.hero.caption}</figcaption>}
           </figure>}
         </div>
-        <div className="opening-details section-split">
-          <section id="services" tabIndex={-1} aria-labelledby="care-title">
-            <h2 id="care-title">Daycare and Boarding</h2>
-            <CareOptions />
+        <section id="services" tabIndex={-1} className="opening-details" aria-labelledby="care-title">
+          <h2 id="care-title">Services and <span id="rates-title">Rates</span></h2>
+          <section id="rates" tabIndex={-1} aria-labelledby="care-title">
+            <CareOptions rates={rateLabels} />
+            <p>Alex and Sarah confirm the final price by email.</p>
           </section>
-          <section id="rates" tabIndex={-1} aria-labelledby="rates-title">
-            <h2 id="rates-title">Rates</h2>
-            <dl className="rate-list">
-              <div><dt>Doggy Daycare</dt><dd>{rateText(rates, "daycare")}</dd></div>
-              <div><dt>Overnight Boarding</dt><dd>{rateText(rates, "boarding")}</dd></div>
-            </dl>
-            <p>Share your dates to confirm availability and the total before booking.</p>
-            <div className="actions">
-              <a className="text-link" href="#contact">Ask About a First Visit</a>
-              <a className="text-link" href={roverUrl}>Alex &amp; Sarah on Rover</a>
-            </div>
-          </section>
-        </div>
+        </section>
       </section>
     ),
     availability: (
-      <section id="availability" tabIndex={-1} className="site-wrap section-split content-section" aria-labelledby="availability-title">
+      <section id="availability" tabIndex={-1} className="site-wrap content-section booking-layout" aria-labelledby="availability-title">
         <div>
-          <h2 id="availability-title">Availability</h2>
-          <p>Choose daycare or overnight boarding and check your whole stay. Once the dates are open, you can send a request for Alex and Sarah to review.</p>
+          <h2 id="availability-title">Check Availability</h2>
+          <p>Choose your service and dates. If your whole stay is available, tell us about your dog and send a request. Alex and Sarah will email you after reviewing it.</p>
         </div>
         <div>
           <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} canRequest={canRequest}
-            rates={{ daycare: rateText(rates, "daycare"), boarding: rateText(rates, "boarding") }} prices={rates} />
+            rates={rateLabels} prices={rates} />
         </div>
       </section>
     ),
@@ -81,9 +76,18 @@ export default async function HomePage() {
           <div>
             <h2 id="meet-title">Meet Alex and Sarah</h2>
             <p>We’re a husband-and-wife team who care for dogs in our Elkhorn home. Alex works remotely, so we can plan breaks and meals around your dog’s routine. At a meet-and-greet, you can see where your dog will stay and introduce them to George and Milo.</p>
+            <a className="text-link" href="#contact">Ask About a Meet-and-Greet</a>
           </div>
           <MeetTheDogs george={photos.george} milo={photos.milo} />
         </div>
+        <section className="site-wrap visit-questions" aria-labelledby="visit-questions-title">
+          <h3 id="visit-questions-title">Before You Book</h3>
+          <dl>
+            <div><dt>Can I Meet You First?</dt><dd>Yes. Send us a message to arrange a meet-and-greet at our home.</dd></div>
+            <div><dt>Can I Request Weekly Daycare?</dt><dd>Yes. Choose Repeat Weekly and pick the weekdays you’d like us to check.</dd></div>
+            <div><dt>When Do I Pay?</dt><dd>After we approve your request, we’ll email you the final price and arrange payment directly.</dd></div>
+          </dl>
+        </section>
       </section>
     ),
     guests: <GuestsAndReviews photos={photos.gallery} reviews={reviews} />,
@@ -95,11 +99,14 @@ export default async function HomePage() {
             <p className="intro">Ask about daycare, overnight boarding, or a meet-and-greet.</p>
             <ContactForm />
           </div>
-          <aside className="contact-checklist">
-            <h3>Email</h3>
-            <a className="text-link" href={`mailto:${contactEmail}`}>{contactEmail}</a>
-            <p>We’ll reply by email with availability and next steps.</p>
-          </aside>
+          <div>
+            <aside className="contact-checklist">
+              <h3>Email</h3>
+              <a className="text-link" href={`mailto:${contactEmail}`}>{contactEmail}</a>
+              <p>We’ll reply by email with availability and next steps.</p>
+            </aside>
+            <a className="text-link" href="#availability">Check Availability</a>
+          </div>
         </div>
       </section>
     ),

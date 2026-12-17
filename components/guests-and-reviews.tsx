@@ -4,26 +4,12 @@ import type { CustomerReview } from "@/lib/site-editor";
 import type { Photo } from "@/lib/site-photos";
 
 export function GuestsAndReviews({ photos, reviews }: { photos: Photo[]; reviews: CustomerReview[] }) {
-  return (
-    <section className="guest-band" aria-labelledby="guest-title">
-      <div className="site-wrap guest-inner">
-        <header className="guest-header">
-          <h2 id="guest-title">Our Guests</h2>
-          <a className="text-link" href={roverUrl}>More Photos on Rover</a>
-        </header>
-        {photos.length > 0 && <ul className="guest-photos" aria-label="Guest Dog Photos">
-          {photos.map((photo) => (
-            <li key={photo.id}>
-              <SitePhoto
-                photo={photo}
-                fill
-                sizes="(max-width: 680px) 45vw, (max-width: 1250px) 23vw, 275px"
-              />
-            </li>
-          ))}
-        </ul>}
+  if (photos.length === 0 && reviews.length === 0) return null;
 
-        {reviews.length > 0 && <section className="reviews-section" aria-labelledby="review-title">
+  return (
+    <div className="guest-band">
+      <div className="site-wrap guest-inner">
+        {reviews.length > 0 && <section id="reviews" tabIndex={-1} className="reviews-section" aria-labelledby="review-title">
           <header className="guest-header">
             <h2 id="review-title">Customer Reviews</h2>
             <a className="text-link" href={roverUrl}>Read Reviews on Rover</a>
@@ -40,7 +26,24 @@ export function GuestsAndReviews({ photos, reviews }: { photos: Photo[]; reviews
             ))}
           </div>
         </section>}
+        {photos.length > 0 && <section className="guest-gallery" aria-labelledby="guest-title">
+          <header className="guest-header">
+            <h2 id="guest-title">Our Guests</h2>
+            <a className="text-link" href={roverUrl}>More Photos on Rover</a>
+          </header>
+          <ul className="guest-photos" aria-label="Guest Dog Photos">
+            {photos.map((photo) => (
+              <li key={photo.id}>
+                <SitePhoto
+                  photo={photo}
+                  fill
+                  sizes="(max-width: 760px) 45vw, (max-width: 1250px) 23vw, 275px"
+                />
+              </li>
+            ))}
+          </ul>
+        </section>}
       </div>
-    </section>
+    </div>
   );
 }

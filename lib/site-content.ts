@@ -1,11 +1,11 @@
 import { cache } from "react";
-import { type CalendarPlans, type DayPlan, omahaToday, publicSlots } from "@/lib/availability";
-import { readAdminDocument, storageConfigured } from "@/lib/admin-store";
-import { googleBookings, googleServiceEmail, readGoogleSettings, recentGoogleBookings } from "@/lib/google-calendar";
-import { defaultLibrary, type PhotoLibrary, publicPhotos } from "@/lib/site-photos";
-import { defaultRates, defaultReviews, readCustomerReviews, readRates } from "@/lib/site-editor";
-import { appearancePath, appearanceWithServices, defaultAppearance } from "@/lib/site-appearance";
-import { typographyPath, type Typography } from "@/lib/site-typography";
+import { type CalendarPlans, type DayPlan, omahaToday, publicSlots } from "./availability";
+import { readAdminDocument, storageConfigured } from "./admin-store";
+import { googleBookings, googleServiceEmail, readGoogleSettings, recentGoogleBookings } from "./google-calendar";
+import { defaultLibrary, type PhotoLibrary, publicPhotos } from "./site-photos";
+import { defaultRates, defaultReviews, readCustomerReviews, readRates } from "./site-editor";
+import { appearancePath, appearanceWithServices, defaultAppearance } from "./site-appearance";
+import { typographyPath, type Typography } from "./site-typography";
 
 export const calendarPath = "calendar/plans-v1.json";
 export const calendarDefaultPath = "calendar/default-capacity-v1.json";

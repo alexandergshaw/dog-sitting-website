@@ -58,6 +58,9 @@ verified keyboard focus, touch swipes, wraparound, single and empty content,
 and server-rendered first items with usable archive links without JavaScript.
 The production calendar connection test passed for the existing website and
 Rover calendars. The owner sets the capacity used to publish open slot counts.
+The standing-capacity test verifies that the default applies across the rolling
+booking window, Google occupancy uses the corresponding service limit, and a
+saved date such as a closure takes precedence over the default.
 
 ## Booking requests, reminders, and text styles
 

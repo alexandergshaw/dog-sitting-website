@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { type CalendarPlans, omahaToday, publicSlots } from "@/lib/availability";
+import { type CalendarPlans, type DayPlan, omahaToday, publicSlots } from "@/lib/availability";
 import { readAdminDocument, storageConfigured } from "@/lib/admin-store";
 import { googleBookings, googleServiceEmail, readGoogleSettings, recentGoogleBookings } from "@/lib/google-calendar";
 import { defaultLibrary, type PhotoLibrary, publicPhotos } from "@/lib/site-photos";
@@ -8,10 +8,20 @@ import { appearancePath, defaultAppearance } from "@/lib/site-appearance";
 import { typographyPath, type Typography } from "@/lib/site-typography";
 
 export const calendarPath = "calendar/plans-v1.json";
+export const calendarDefaultPath = "calendar/default-capacity-v1.json";
 export const photosPath = "photos/library-v1.json";
 
 export function readCalendar() {
   return readAdminDocument<CalendarPlans>(calendarPath, {});
+}
+
+export function readCalendarDefault() {
+  return readAdminDocument<DayPlan | null>(calendarDefaultPath, null);
+}
+
+export async function readCalendarCapacity() {
+  const [plans, dailyDefault] = await Promise.all([readCalendar(), readCalendarDefault()]);
+  return { plans: plans.data, dailyDefault: dailyDefault.data };
 }
 
 export function readPhotoLibrary() {
@@ -38,11 +48,11 @@ export const publicTypography = cache(async () => {
 });
 
 export async function siteAvailability(today: string, fresh = false) {
-  const [{ data: plans }, { data: google }] = await Promise.all([readCalendar(), readGoogleSettings()]);
-  if (!google.bookingCalendarId) return { slots: publicSlots(plans, today), canRequest: false };
+  const [{ plans, dailyDefault }, { data: google }] = await Promise.all([readCalendarCapacity(), readGoogleSettings()]);
+  if (!google.bookingCalendarId) return { slots: publicSlots(plans, today, {}, dailyDefault), canRequest: false };
   if (!googleServiceEmail()) return { slots: {}, canRequest: false };
   const booked = fresh ? (await googleBookings(google, today)).byDate : await recentGoogleBookings(google, today);
-  return booked ? { slots: publicSlots(plans, today, booked), canRequest: true } :
+  return booked ? { slots: publicSlots(plans, today, booked, dailyDefault), canRequest: true } :
     { slots: {}, canRequest: false };
 }
 

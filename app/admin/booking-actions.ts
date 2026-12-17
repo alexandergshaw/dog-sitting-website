@@ -17,7 +17,7 @@ import {
   googleBookingState, googleBookings, googleBookingsTag, googleServiceEmail,
   googleSettingsPath, readGoogleSettings, removeGoogleBooking, writeGoogleBooking, writeGoogleHandoffs,
 } from "@/lib/google-calendar";
-import { readCalendar } from "@/lib/site-content";
+import { readCalendarCapacity } from "@/lib/site-content";
 
 function value(form: FormData, name: string) {
   const input = form.get(name);
@@ -201,8 +201,8 @@ async function approveBooking(id: string, cancel: boolean) {
     }
     const today = omahaToday();
     try {
-      const [{ data: plans }, { byDate }] = await Promise.all([readCalendar(), googleBookings(settings, today)]);
-      if (!hasCapacity(claim.booking, today, publicSlots(plans, today, byDate))) {
+      const [{ plans, dailyDefault }, { byDate }] = await Promise.all([readCalendarCapacity(), googleBookings(settings, today)]);
+      if (!hasCapacity(claim.booking, today, publicSlots(plans, today, byDate, dailyDefault))) {
         await finishApproval(claim.attempt, "pending");
         return "no-capacity";
       }

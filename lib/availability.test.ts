@@ -65,6 +65,18 @@ describe("website availability", () => {
     });
   });
 
+  it("applies a standing daily limit as the booking window rolls, with explicit date overrides", () => {
+    const defaults: DayPlan = { mode: "separate", daycare: { capacity: 3, booked: 0 }, boarding: { capacity: 3, booked: 0 } };
+    const plans = { "2026-12-17": { mode: "shared", shared: { capacity: 0, booked: 0 } } } as const;
+    const slots = publicSlots(plans, today, { "2026-12-16": [{ service: "boarding", dogs: 2 }] }, defaults);
+    expect(slots[today]).toEqual({ daycare: 3, boarding: 3 });
+    expect(slots["2026-12-16"]).toEqual({ daycare: 3, boarding: 1 });
+    expect(slots["2026-12-17"]).toEqual({ shared: 0 });
+    expect(slots["2027-02-28"]).toEqual({ daycare: 3, boarding: 3 });
+    expect(slots["2027-03-01"]).toBeUndefined();
+    expect(publicSlots(plans, "2027-01-01", {}, defaults)["2027-03-31"]).toEqual({ daycare: 3, boarding: 3 });
+  });
+
   it("validates real Central calendar dates and includes both ends of a range across a clock change", () => {
     expect(omahaToday(new Date("2026-12-16T04:00:00Z"))).toBe(today);
     expect(datesInRange("2027-03-13", "2027-03-15", today)).toEqual(["2027-03-13", "2027-03-14", "2027-03-15"]);
@@ -80,6 +92,7 @@ describe("website availability", () => {
     form.set("sharedCapacity", "0");
     form.set("sharedBooked", "1");
     expect(readDayPlan(form)).toEqual({ mode: "shared", shared: { capacity: 0, booked: 1 } });
+    expect(readDayPlan(form, true)).toEqual({ mode: "shared", shared: { capacity: 0, booked: 0 } });
     for (const invalid of ["", "1.5", "-1", "101", "1e2"]) {
       form.set("sharedCapacity", invalid);
       expect(readDayPlan(form)).toBeNull();

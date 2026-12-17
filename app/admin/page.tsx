@@ -4,9 +4,9 @@ import { SitePhoto } from "@/components/site-photo";
 import { adminConfigured, adminSignedIn } from "@/lib/admin-auth";
 import { storageConfigured } from "@/lib/admin-store";
 import { datesInRange, omahaToday } from "@/lib/availability";
-import { readCalendar, readPhotoLibrary } from "@/lib/site-content";
+import { readCalendar, readCalendarDefault, readPhotoLibrary } from "@/lib/site-content";
 import { defaultPhotos, photoIsPublic, photoPlacements } from "@/lib/site-photos";
-import { deletePhoto, saveCalendar, savePhotos, signIn, signOut } from "./actions";
+import { deletePhoto, saveCalendar, saveCalendarDefault, savePhotos, signIn, signOut } from "./actions";
 import { CalendarFields } from "./calendar-fields";
 import { PhotoUpload } from "./photo-upload";
 import { AlertsAdmin, BookingsAdmin, GoogleCalendarAdmin } from "./booking-panels";
@@ -66,12 +66,22 @@ const placementLabels = { hero: "Homepage Hero", george: "George", milo: "Milo" 
 async function CalendarAdmin({ date }: { date: string }) {
   const today = omahaToday();
   const selected = datesInRange(date, date, today).length ? date : today;
-  const result = await readCalendar().catch(() => null);
-  if (!result) return <p role="status">{notices.storage}</p>;
+  const [result, defaults] = await Promise.all([readCalendar(), readCalendarDefault()]).catch(() => []);
+  if (!result || !defaults) return <p role="status">{notices.storage}</p>;
   const plan = result.data[selected];
   const upcoming = Object.entries(result.data).filter(([day]) => day >= today).sort(([a], [b]) => a.localeCompare(b));
   return (
     <>
+      <form action={saveCalendarDefault} className="admin-form" aria-labelledby="calendar-default-title">
+        <h2 id="calendar-default-title">Default Daily Capacity</h2>
+        <input type="hidden" name="revision" value={defaults.revision} />
+        <p>Applies every day unless you set a date-specific limit. Calendar bookings use these spots automatically.</p>
+        <CalendarFields key={defaults.revision} plan={defaults.data ?? undefined} capacityOnly />
+        <div className="actions">
+          <button className="button" type="submit" name="intent" value="save">Save Daily Capacity</button>
+          {defaults.data && <button className="admin-secondary" type="submit" name="intent" value="clear" formNoValidate>Remove Daily Default</button>}
+        </div>
+      </form>
       <form action="/admin" className="admin-form admin-date-picker">
         <input type="hidden" name="section" value="calendar" />
         <label>Date to Edit<input name="date" type="date" min={today} defaultValue={selected} required /></label>
@@ -81,14 +91,17 @@ async function CalendarAdmin({ date }: { date: string }) {
         <input type="hidden" name="revision" value={result.revision} />
         <input type="hidden" name="date" value={selected} />
         <h2>Availability for <time dateTime={selected}>{selected}</time></h2>
-        <p>{plan ? "Slot counts are saved for this date." : "No slot counts are set for this date."}</p>
-        <CalendarFields key={selected + result.revision} plan={plan} />
+        <p>{plan ? "Slot counts are saved for this date." : defaults.data ?
+          "This date uses your daily default." : "No slot counts are set for this date."}</p>
+        <CalendarFields key={selected + result.revision + defaults.revision} plan={plan ?? defaults.data ?? undefined} />
         <p className="admin-help">When Google Calendar is connected, enter only booked slots kept outside Google Calendar.</p>
         <label>Apply Through (Optional)<input type="date" name="end" min={selected} /></label>
         <p className="admin-help">A date range replaces the slot counts for every day in the range. Leave it blank to change one day.</p>
         <div className="actions">
           <button className="button" type="submit" name="intent" value="save">Save Availability</button>
-          {plan && <button className="admin-secondary" type="submit" name="intent" value="clear" formNoValidate>Clear Availability</button>}
+          {plan && <button className="admin-secondary" type="submit" name="intent" value="clear" formNoValidate>
+            {defaults.data ? "Use Daily Default" : "Clear Availability"}
+          </button>}
         </div>
       </form>
       {upcoming.length > 0 && (

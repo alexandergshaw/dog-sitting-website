@@ -9,7 +9,7 @@ import { adminSignedIn, endAdminSession, startAdminSession } from "@/lib/admin-a
 import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
 import { datesInRange, omahaToday, readDayPlan } from "@/lib/availability";
 import { beginCalendarEdit, finishCalendarEdit, stillCalendarEditing } from "@/lib/booking-requests";
-import { calendarPath, photosPath, readCalendar, readPhotoLibrary } from "@/lib/site-content";
+import { calendarDefaultPath, calendarPath, photosPath, readCalendar, readCalendarDefault, readPhotoLibrary } from "@/lib/site-content";
 import { defaultPhotos, photoIsPublic, photoPlacements, type PhotoLibrary } from "@/lib/site-photos";
 import { isSupportedRaster } from "@/lib/site-images";
 
@@ -37,6 +37,33 @@ export async function signIn(form: FormData) {
 export async function signOut() {
   await endAdminSession();
   redirect("/admin");
+}
+
+export async function saveCalendarDefault(form: FormData) {
+  await requireAdmin();
+  const clear = form.get("intent") === "clear";
+  const next = clear ? null : readDayPlan(form, true);
+  if (!clear && !next) returnTo("calendar", "invalid-count");
+
+  let outcome = "storage";
+  let edit: string | null = null;
+  try {
+    edit = await beginCalendarEdit();
+    if (!edit) {
+      outcome = "calendar-busy";
+    } else {
+      const current = await readCalendarDefault();
+      if (!await stillCalendarEditing(edit)) outcome = "calendar-busy";
+      else if (current.revision !== field(form, "revision")) outcome = "conflict";
+      else outcome = await writeAdminDocument(calendarDefaultPath, next, current.revision) ? "saved" : "conflict";
+    }
+  } catch {
+    // Keep the prior daily default if storage cannot confirm this edit.
+  } finally {
+    if (edit) await finishCalendarEdit(edit).catch(() => undefined);
+  }
+  if (outcome === "saved") revalidatePath("/");
+  returnTo("calendar", outcome);
 }
 
 export async function saveCalendar(form: FormData) {

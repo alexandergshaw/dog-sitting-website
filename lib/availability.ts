@@ -57,12 +57,12 @@ export function isDayPlan(value: unknown): value is DayPlan {
     isCapacity(value.daycare) && isCapacity(value.boarding);
 }
 
-export function readDayPlan(form: FormData): DayPlan | null {
+export function readDayPlan(form: FormData, capacityOnly = false): DayPlan | null {
   const count = (key: string) => {
     const value = form.get(key);
     return typeof value === "string" && /^\d{1,3}$/.test(value) ? Number(value) : NaN;
   };
-  const pair = (key: string) => ({ capacity: count(key + "Capacity"), booked: count(key + "Booked") });
+  const pair = (key: string) => ({ capacity: count(key + "Capacity"), booked: capacityOnly ? 0 : count(key + "Booked") });
   const mode = form.get("mode");
   const plan = mode === "shared" ? { mode, shared: pair("shared") } :
     { mode, daycare: pair("daycare"), boarding: pair("boarding") };
@@ -142,6 +142,7 @@ export function publicSlots(
   plans: CalendarPlans,
   today: string,
   bookedByDate: Record<string, BookedDogs[]> = {},
+  dailyDefault: DayPlan | null = null,
 ): Record<string, DailySlots> {
   const through = lastPublicDay(today);
   const open = ({ capacity, booked }: Capacity) => Math.max(0, capacity - booked);
@@ -157,7 +158,9 @@ export function publicSlots(
     return Math.max(0, total);
   }
   const result: Record<string, DailySlots> = {};
-  for (const [date, plan] of Object.entries(plans)) {
+  const dates = dailyDefault ? datesInRange(today, through, today) : Object.keys(plans);
+  for (const date of dates) {
+    const plan = plans[date] ?? dailyDefault;
     if (date < today || date > through || !isCalendarDay(date) || !isDayPlan(plan)) continue;
     const visits = bookedByDate[date] ?? [];
     if (plan.mode === "shared") {

@@ -16,7 +16,7 @@ export function GuestsAndReviews({ photos, reviews }: { photos: Photo[]; reviews
           </header>
           <div className="review-grid">
             {reviews.map((review) => (
-              <article className="review-card" key={review.id} data-review-id={review.id}>
+              <article className="review-card" key={review.id} id={`review-${review.id}`} tabIndex={-1} data-review-id={review.id}>
                 <blockquote>“{review.quote}”</blockquote>
                 <footer>
                   <strong>{review.author}</strong>{review.service && <span>{review.service}</span>}
@@ -26,7 +26,7 @@ export function GuestsAndReviews({ photos, reviews }: { photos: Photo[]; reviews
             ))}
           </div>
         </section>}
-        {photos.length > 0 && <section className="guest-gallery" aria-labelledby="guest-title">
+        {photos.length > 0 && <section id="guest-photos" tabIndex={-1} className="guest-gallery" aria-labelledby="guest-title">
           <header className="guest-header">
             <h2 id="guest-title">Our Guests</h2>
             <a className="text-link" href={roverUrl}>More Photos on Rover</a>

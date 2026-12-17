@@ -20,6 +20,8 @@ export const textBlocks = [
   ["hero-availability", "Opening Availability Button", ".hero a[href='#availability']"],
   ["hero-rates", "Opening Rates Link", ".hero a[href='#rates']"],
   ["hero-caption", "Opening Photo Caption", ".hero-photo figcaption"],
+  ["hero-photos-link", "Opening Photo Gallery Link", ".hero-photo .hero-carousel-link"],
+  ["hero-reviews-link", "Opening Reviews Link", ".hero-review .hero-carousel-link"],
   ["services-title", "Services Heading", "#care-title"],
   ["daycare-title", "Daycare Name", ".care-card:nth-child(1) h3"],
   ["daycare-description", "Daycare Description", ".care-card:nth-child(1) p"],

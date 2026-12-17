@@ -4,8 +4,8 @@ import { AvailabilityCalendar } from "@/components/availability-calendar";
 import { CareOptions } from "@/components/care-options";
 import { ContactForm } from "@/components/contact-form";
 import { GuestsAndReviews } from "@/components/guests-and-reviews";
+import { HeroPhotos, HeroReviews } from "@/components/hero-carousels";
 import { MeetTheDogs } from "@/components/meet-the-dogs";
-import { SitePhoto } from "@/components/site-photo";
 import { getSiteContent, publicAppearance } from "@/lib/site-content";
 import { contactEmail, roverUrl } from "@/lib/site";
 import { rateText } from "@/lib/site-editor";
@@ -18,6 +18,8 @@ export default async function HomePage() {
   const [{ today, slots, photos, rates, reviews, publishedAt, canRequest }, appearance] =
     await Promise.all([getSiteContent(), publicAppearance()]);
   const featuredReview = reviews.find(review => review.source === roverUrl && review.quote.length <= 140);
+  const heroReviews = featuredReview ? [featuredReview, ...reviews.filter(review => review.id !== featuredReview.id)] : reviews;
+  const heroPhotos = photos.hero ? [...new Map([photos.hero, ...photos.gallery].map(photo => [photo.id, photo])).values()] : [];
   const rateLabels = { daycare: rateText(rates, "daycare"), boarding: rateText(rates, "boarding") };
 
   const sections: Record<SectionId, ReactNode> = {
@@ -32,22 +34,9 @@ export default async function HomePage() {
               <a className="button" href="#availability">Check Availability</a>
               <a className="text-link" href="#rates">View Rates</a>
             </div>
-            {featuredReview && <article className="hero-review" aria-label="Featured Rover Review" data-review-id={featuredReview.id}>
-              <blockquote>“{featuredReview.quote}”</blockquote>
-              <footer><strong>{featuredReview.author}</strong> <span>on Rover</span><a href="#reviews">Read Reviews</a></footer>
-            </article>}
+            <HeroReviews reviews={heroReviews} />
           </div>
-          {photos.hero && <figure className="hero-photo">
-            <div className="hero-photo-frame">
-              <SitePhoto
-                photo={photos.hero}
-                fill
-                preload
-                sizes="(max-width: 760px) 92vw, (max-width: 1250px) 48vw, 610px"
-              />
-            </div>
-            {photos.hero.caption && <figcaption>{photos.hero.caption}</figcaption>}
-          </figure>}
+          <HeroPhotos photos={heroPhotos} hasGallery={photos.gallery.length > 0} />
         </div>
         <section id="services" tabIndex={-1} className="opening-details" aria-labelledby="care-title">
           <h2 id="care-title">Services and <span id="rates-title">Rates</span></h2>
@@ -110,6 +99,7 @@ export default async function HomePage() {
 
   return (
     <main id="main" tabIndex={-1}>
+      <noscript><style>{".hero-carousel-controls{display:none}"}</style></noscript>
       {appearance.order.map(id => <Fragment key={id}>{sections[id]}</Fragment>)}
     </main>
   );

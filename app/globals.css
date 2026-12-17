@@ -201,6 +201,11 @@ html:has(.home-opening) { scroll-behavior: smooth; }
 .booking-dates input { min-height: 44px; padding-inline: .4rem; }
 .booking-date-form .actions { margin-top: 0; }
 .booking-date-form [role="status"]:empty { display: none; }
+.booking-check { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .55rem; padding-block: .6rem; }
+.booking-check .button { justify-self: start; }
+.booking-check .booking-price { border: 0; padding-top: 0; }
+.booking-check .booking-price p:has(strong + strong) { flex-wrap: wrap; justify-content: start; gap: 0 .35rem; }
+.booking-check-result { border-inline-start: 2px solid var(--accent); padding-inline-start: .65rem; }
 .booking-date-form :is(.button, .text-link):disabled, .booking-request .button:disabled { opacity: .6; cursor: default; }
 .booking-alt { justify-self: start; }
 .booking-total { font-weight: 650; }
@@ -235,7 +240,14 @@ html:has(.home-opening) { scroll-behavior: smooth; }
 .booking-receipt { display: grid; gap: .55rem; overflow-wrap: anywhere; }
 .booking-receipt .text-link { justify-self: start; }
 @media (max-width: 420px) {
-  .booking-dates, .booking-dog-fields { grid-template-columns: 1fr; }
+  .booking-details-form .booking-dates, .booking-dog-fields { grid-template-columns: 1fr; }
+}
+@media (max-width: 360px) {
+  .booking-dates { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) and (min-height: 480px) {
+  .booking-check[data-ready="true"] { position: sticky; bottom: 0; z-index: 2; border-top: 1px solid var(--line); background: var(--white); padding-bottom: max(.6rem, env(safe-area-inset-bottom)); }
+  .booking-date-form:has(.booking-date-fields :focus-visible, .booking-date-fields input:focus) .booking-check { position: static; }
 }
 .admin-form .admin-rover-settings { margin-bottom: 0; }
 .admin-form .admin-inline-check { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
@@ -276,6 +288,8 @@ html:has(.home-opening) { scroll-behavior: smooth; }
   .header-inner { min-height: 0; padding-block: .68rem .45rem; grid-template-columns: 1fr; gap: .22rem; }
   .site-nav { justify-content: space-between; gap: .25rem; flex-wrap: wrap; }
   .site-nav > a { font-size: .81rem; }
+  .hero .actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .7rem; }
+  .hero .actions .button { width: 100%; }
   .care-list, .visit-questions dl, .guest-header, .review-grid, .footer-inner { grid-template-columns: minmax(0, 1fr); }
   .guest-header { margin-bottom: .65rem; }
   .review-card + .review-card { border-top: 1px solid var(--line); }

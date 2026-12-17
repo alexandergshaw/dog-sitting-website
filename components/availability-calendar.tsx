@@ -48,6 +48,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const [draftKey, setDraftKey] = useState(0);
   const [expiredSnapshot, setExpiredSnapshot] = useState<number>();
   const datesHeading = useRef<HTMLHeadingElement>(null);
+  const checkResult = useRef<HTMLDivElement>(null);
   const editFocus = useRef(false);
   const requestSending = useRef(false);
   const requestReceived = useRef(false);
@@ -104,6 +105,10 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
       editFocus.current = false;
     }
   }, [step]);
+
+  useEffect(() => {
+    if (check) checkResult.current?.focus();
+  }, [check]);
 
   function updateStay(next: BookingStay) {
     setStay(next);
@@ -258,31 +263,24 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
               Include Skipped Dates
             </button>
           </p>}
-          {length && !weeklyMode && <p className="booking-total">{stayText(selection)}</p>}
           {stay.service === "boarding" && stay.first && stay.first === stay.last &&
             <p className="calendar-note">Choose a pickup date after drop-off for an overnight stay.</p>}
-          <div role="status" aria-atomic="true">
-            {length && <BookingPriceSummary count={length} dogs={dogs} price={prices[stay.service]} nights={stay.service === "boarding"} />}
-          </div>
-          <div className="actions">
-            <button className="button" type="submit" disabled={!length || !hasOpenDates || checking}>
-              {checking ? "Checking Dates…" : "Check These Dates"}
-            </button>
-          </div>
           <div role="status">
             {changed && <p>Availability changed. Check your dates again. Your details are still here.</p>}
-            {check?.status === "blocked" && <ul className="booking-conflicts">
+            {!hasOpenDates && !check && !changed && <p>{canRequest && !expired ?
+              "No dates are open for this service." : "Online booking is temporarily closed."}</p>}
+          </div>
+          {check && <div ref={checkResult} role="group" aria-label="Date Check Result" tabIndex={-1} className="booking-check-result">
+            {check.status === "blocked" && <ul className="booking-conflicts">
               {check.conflicts.map(conflict => <li key={conflict.date}>
                 {dateText(conflict.date)} {conflict.reason === "insufficient" ?
                   `has ${conflict.available} ${conflict.available === 1 ? "spot" : "spots"} for ${dogs} dogs.` :
                   conflict.reason === "full" ? "is full." : "is closed for online booking."}
               </li>)}
             </ul>}
-            {check?.status === "invalid" && <p>Choose a valid start and end date for this service.</p>}
-            {check?.status === "unavailable" && <p>Online booking is temporarily closed. Try again later.</p>}
-            {!hasOpenDates && !check && !changed && <p>{canRequest && !expired ?
-              "No dates are open for this service." : "Online booking is temporarily closed."}</p>}
-          </div>
+            {check.status === "invalid" && <p>Choose a valid start and end date for this service.</p>}
+            {check.status === "unavailable" && <p>Online booking is temporarily closed. Try again later.</p>}
+          </div>}
           {check?.status === "blocked" && check.next && <button className="text-link booking-alt" type="button"
             disabled={checking} onClick={() => { if (check.next) { updateStay(check.next); void checkDates(check.next); } }}>
             Check {stayText(check.next)} Instead
@@ -294,6 +292,15 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
               setSkipped([...skipped, ...conflicts]);
               void checkDates({ service: "daycare", first: remaining[0], last: remaining.at(-1)!, visits: remaining, dogs });
             }}>Skip These Dates and Check Again</button>}
+          <div className="booking-check" data-ready={Boolean(length && hasOpenDates && !check && !changed) || undefined}>
+            <div className="booking-check-summary" role="status" aria-atomic="true">
+              {length && !weeklyMode && <p className="booking-total">{stayText(selection)}</p>}
+              {length && <BookingPriceSummary count={length} dogs={dogs} price={prices[stay.service]} nights={stay.service === "boarding"} />}
+            </div>
+            <button className="button" type="submit" disabled={!length || !hasOpenDates || checking}>
+              {checking ? "Checking Dates…" : "Check These Dates"}
+            </button>
+          </div>
         </form>
       </div>}
       <BookingRequestForm key={draftKey} stay={step === "details" ? checkedStay : null}

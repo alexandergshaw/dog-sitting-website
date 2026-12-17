@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 import { readAdminDocument, writeAdminDocument } from "./admin-store";
-import { ampPreviewUrl, bookingAmpEmail, fictionalBookingAvailability, pilotSender } from "./booking-amp";
+import { ampPreviewUrl, bookingAmpEmail, fictionalBookingAvailability, pilotSender, productionGmailPilot } from "./booking-amp";
 import { availabilityCopy } from "./booking-availability";
 import { bookingEmail } from "./booking-email-template";
 import { contactEmail, siteUrl } from "./site";
@@ -15,22 +15,22 @@ export function readGmailPilotRuns() {
 }
 
 export function gmailPilotConfigured() {
-  return Boolean(process.env.RESEND_API_KEY && pilotSender() && ampPreviewUrl("sample"));
+  return productionGmailPilot() && Boolean(process.env.RESEND_API_KEY && pilotSender() && ampPreviewUrl("sample"));
 }
 
-export async function sendGmailPilot(destination: Destination) {
+export async function sendGmailPilot(destination: Destination, rendered: boolean) {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.DOG_DEN_BOOKING_FROM;
   const sender = pilotSender(from);
   const now = Date.now();
   const url = ampPreviewUrl("sample", now);
-  if (!key || !from || !sender || !url) return "gmail-unavailable";
+  if (!productionGmailPilot() || !key || !from || !sender || !url) return "gmail-unavailable";
 
   const { data, revision } = await readGmailPilotRuns();
   const previous = data[destination];
   if (previous?.accepted) return "gmail-already-sent";
   if (previous && now - previous.startedAt < 10 * 60_000) return "gmail-delivery-unconfirmed";
-  if (destination === "google" && !data.inbox?.accepted) return "gmail-test-first";
+  if (destination === "google" && (!data.inbox?.accepted || !rendered)) return "gmail-test-first";
 
   const next = { ...data, [destination]: { startedAt: now } };
   if (!await writeAdminDocument(pilotPath, next, revision)) return "gmail-delivery-unconfirmed";
@@ -62,11 +62,14 @@ export async function sendGmailPilot(destination: Destination) {
       disableUrlAccess: true,
     });
     if (!info.accepted.length) return "gmail-delivery-unconfirmed";
-    const latest = await readGmailPilotRuns();
-    if (latest.data[destination]?.startedAt === now) {
-      await writeAdminDocument(pilotPath, { ...latest.data, [destination]: { startedAt: now, accepted: true } }, latest.revision);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const latest = await readGmailPilotRuns();
+      if (latest.data[destination]?.startedAt !== now) break;
+      if (await writeAdminDocument(pilotPath, { ...latest.data, [destination]: { startedAt: now, accepted: true } }, latest.revision)) {
+        return "gmail-sent";
+      }
     }
-    return "gmail-sent";
+    return "gmail-delivery-unconfirmed";
   } catch {
     return "gmail-delivery-unconfirmed";
   }

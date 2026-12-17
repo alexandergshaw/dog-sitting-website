@@ -8,6 +8,10 @@ const sampleId = "sample";
 const tokenLifetime = 31 * 24 * 60 * 60;
 const mimeSender = /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/;
 
+export function productionGmailPilot() {
+  return process.env.VERCEL_ENV === "production";
+}
+
 export function pilotSender(from = process.env.DOG_DEN_BOOKING_FROM ?? "") {
   const address = (from.match(/<([^<>]+)>\s*$/)?.[1] ?? from).trim().toLowerCase();
   return mimeSender.test(address) ? address : null;
@@ -60,7 +64,7 @@ export function fictionalBookingAvailability(now = Date.now(), createdAt = now):
   const today = omahaToday(new Date(now));
   const created = omahaToday(new Date(createdAt));
   const nextFriday = (5 - new Date(created + "T12:00:00Z").getUTCDay() + 7) % 7;
-  const [first, second, last] = [14, 21, 28].map(days => shiftDay(created, days + nextFriday));
+  const [first, second, last] = [35, 42, 49].map(days => shiftDay(created, days + nextFriday));
   return bookingAvailability({ first, last, visits: [first, second, last], dogs: 2, service: "daycare" },
     today, { [first]: { daycare: 3 }, [second]: { daycare: 1 }, [last]: { daycare: 2 } }, now);
 }

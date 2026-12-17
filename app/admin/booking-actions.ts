@@ -38,7 +38,7 @@ export async function sendGmailPreviewSample(form: FormData) {
   await verifyOwner();
   const destination = value(form, "destination");
   if (destination !== "inbox" && destination !== "google") result("alerts", "gmail-unavailable");
-  const status = await sendGmailPilot(destination).catch(() => "gmail-delivery-unconfirmed");
+  const status = await sendGmailPilot(destination, value(form, "previewRendered") === "on").catch(() => "gmail-delivery-unconfirmed");
   result("alerts", status);
 }
 

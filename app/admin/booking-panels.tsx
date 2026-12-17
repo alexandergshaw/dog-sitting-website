@@ -99,9 +99,15 @@ export async function AlertsAdmin() {
         <button className="button" type="submit" name="destination" value="inbox" disabled={pilot.data.inbox?.accepted}>
           Send Inbox Preview
         </button>
-        {pilot.data.inbox?.accepted && <button className="admin-secondary" type="submit" name="destination" value="google"
-          disabled={pilot.data.google?.accepted}>Send Registration Sample to Google</button>}
       </form>
+      {pilot.data.inbox?.accepted && !pilot.data.google?.accepted && (
+        <form action={sendGmailPreviewSample} className="admin-form">
+          <label className="admin-inline-check"><input type="checkbox" name="previewRendered" required />
+            I verified that Gmail showed the live availability panel.
+          </label>
+          <button className="button" type="submit" name="destination" value="google">Send Registration Sample to Google</button>
+        </form>
+      )}
     </section>}
   </>);
 }

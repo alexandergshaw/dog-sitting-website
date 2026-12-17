@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { availabilityCopy, bookingAvailability } from "@/lib/booking-availability";
 import { siteAvailability } from "@/lib/site-content";
-import { readBookingRequests } from "@/lib/booking-requests";
+import { readBookingRequests, type BookingRequest } from "@/lib/booking-requests";
 import { bookingDogNames, bookingDogs, confirmationWindow, describeLocalTime } from "@/lib/booking-details";
 import { serviceLabel } from "@/lib/google-bookings";
 import { bookingDateText, omahaToday, type BookingStay } from "@/lib/availability";
@@ -93,6 +93,11 @@ export async function AlertsAdmin() {
   );
 }
 
+async function readBookingReviewAvailability(request: BookingRequest, today: string) {
+  const current = await siteAvailability(today, true).catch(() => null);
+  return current?.canRequest ? bookingAvailability(request, today, current.slots, Date.now()) : null;
+}
+
 export async function BookingsAdmin({ requestId }: { requestId?: string }) {
   const result = await readBookingRequests().catch(() => null);
   if (!result) return <p role="status">The private store couldn’t be reached. Please try again.</p>;
@@ -100,8 +105,7 @@ export async function BookingsAdmin({ requestId }: { requestId?: string }) {
   const today = omahaToday();
   const selected = requests.find(request => request.id === requestId);
   const pending = requests.filter(request => request.status === "pending" && (!requestId || request.id === requestId));
-  const current = requestId && pending.length ? await siteAvailability(today, true).catch(() => null) : null;
-  const snapshot = selected && current?.canRequest ? bookingAvailability(selected, today, current.slots, Date.now()) : null;
+  const snapshot = selected?.status === "pending" ? await readBookingReviewAvailability(selected, today) : null;
   const calendar = selected && availabilityCopy(snapshot, selected.dogs);
   const upcoming = requests.filter(request => request.status === "approved" && (!requestId || request.id === requestId) && (request.last >= today || change?.id === request.id));
   const decided = requests.filter(request => request.status === "declined" || request.status === "cancelled" ||

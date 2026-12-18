@@ -51,7 +51,8 @@ export function saveBookingDetails(storage: Storage, details: SavedBookingDetail
     includeEmail && currentEmail ? safeEmail(currentEmail) || previous?.email || "" : previous?.email ?? "";
   const dropoffTime = safeTime(details.dropoffTime);
   const pickupTime = safeTime(details.pickupTime);
-  if (!current.length && !dropoffTime && !pickupTime && !email) return null;
+  const clearingEmail = includeEmail === false && Boolean(previous?.email);
+  if (!current.length && !dropoffTime && !pickupTime && !email && !clearingEmail) return null;
 
   const existing = [...(previous?.dogs ?? [])];
   // Match one occurrence at a time so a pair of dogs with the same details survives a save.

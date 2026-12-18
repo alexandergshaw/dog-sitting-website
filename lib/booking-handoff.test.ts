@@ -78,8 +78,10 @@ describe("saved booking details", () => {
     expect(readSavedBookingDetails(storage, 1002)?.email).toBe(first.email);
     expect(saveBookingDetails(storage, { ...second, email: "" }, undefined, 1003)?.email).toBe(first.email);
     expect(saveBookingDetails(storage, { ...second, email: "" }, true, 1003)?.email).toBe(first.email);
+    const blank = { dogs: [], dropoffTime: "", pickupTime: "", email: "" };
+    expect(saveBookingDetails(storage, blank, false, 1004)).toEqual({ ...times, dogs: [george, milo, milo], email: "" });
     forgetBookingDetails(storage);
-    expect(readSavedBookingDetails(storage, 1004)).toBeNull();
+    expect(readSavedBookingDetails(storage, 1005)).toBeNull();
   });
 
   it("drops expired and malformed data and skips incomplete or invalid fields", () => {

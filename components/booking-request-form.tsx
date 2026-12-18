@@ -216,8 +216,10 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
             setMessage("");
             setChannel(option.id);
           }} />
-          {option.id !== "website" && <Image className="booking-channel-icon"
-            src={`/booking-channels/${option.id}.jpg`} width={24} height={24} alt="" unoptimized />}
+          {option.id === "website" ?
+            <span className="booking-channel-icon booking-channel-email" aria-hidden="true" /> :
+            <Image className="booking-channel-icon" src={`/booking-channels/${option.id}.jpg`}
+              width={24} height={24} alt="" unoptimized />}
           {option.label}
         </label>)}</div>
       </fieldset>

@@ -22,9 +22,9 @@ const blankDraft = { dropoffTime: "", pickupTime: "", email: "" };
 type Draft = typeof blankDraft;
 
 const channels = [
-  { id: "website", label: "Request on This Site" },
-  { id: "nextdoor", label: "Message on Nextdoor" },
-  { id: "rover", label: "Request on Rover" },
+  { id: "website", label: "Request by Email", icon: "/booking-channels/gmail.png" },
+  { id: "nextdoor", label: "Message on Nextdoor", icon: "/booking-channels/nextdoor.jpg" },
+  { id: "rover", label: "Request on Rover", icon: "/booking-channels/rover.jpg" },
 ] as const;
 const destinations = {
   nextdoor: { name: "Nextdoor", url: nextdoorUrl, button: "Copy Message and Open Nextdoor",
@@ -216,10 +216,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
             setMessage("");
             setChannel(option.id);
           }} />
-          {option.id === "website" ?
-            <span className="booking-channel-icon booking-channel-email" aria-hidden="true" /> :
-            <Image className="booking-channel-icon" src={`/booking-channels/${option.id}.jpg`}
-              width={24} height={24} alt="" unoptimized />}
+          <Image className="booking-channel-icon" src={option.icon} width={24} height={24} alt="" unoptimized />
           {option.label}
         </label>)}</div>
       </fieldset>

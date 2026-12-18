@@ -262,13 +262,6 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-channels label:has(:checked) { border-color: var(--accent); background: var(--soft); font-weight: 650; }
 .booking-channels label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .booking-channel-icon { flex: none; border-radius: 5px; }
-.booking-channel-email { position: relative; width: 24px; height: 24px; background: var(--accent); color: var(--white); }
-.booking-channel-email::before, .booking-channel-email::after { position: absolute; content: ""; }
-.booking-channel-email::before { inset: 6px 4px; border: 1.5px solid currentColor; border-radius: 2px; }
-.booking-channel-email::after {
-  inset: 8px 5.5px auto; height: 6px; background: currentColor;
-  clip-path: polygon(0 0, 50% 70%, 100% 0, 100% 25%, 50% 98%, 0 25%);
-}
 .booking-inputs button[aria-disabled="true"] { opacity: .65; cursor: wait; }
 .booking-platform-options { display: grid; gap: .55rem; border-top: 1px solid var(--line); padding-top: .65rem; justify-items: start; }
 .booking-platform-options details { width: 100%; }

@@ -66,7 +66,14 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
   const stayIdentity = stay && JSON.stringify([stay.service, stay.first, stay.last, stay.visits]);
   const dogs = stay?.dogs ?? 1;
 
-  useEffect(() => { if (stayIdentity) heading.current?.focus(); }, [stayIdentity, receipt]);
+  useEffect(() => {
+    const target = heading.current;
+    if (!stayIdentity || !target) return;
+    if (window.matchMedia("(max-width: 540px)").matches) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "start" });
+    } else target.focus();
+  }, [stayIdentity, receipt]);
   useEffect(() => { if (message) error.current?.focus(); }, [message]);
   useEffect(() => {
     const index = focusDog.current;

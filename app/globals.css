@@ -283,7 +283,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-receipt { display: grid; gap: .55rem; overflow-wrap: anywhere; }
 .booking-receipt .text-link { justify-self: start; }
 @media (max-width: 420px) {
-  .booking-details-form .booking-dates, .booking-dog-fields { grid-template-columns: 1fr; }
+  .booking-dog-fields { grid-template-columns: 1fr; }
 }
 @media (max-width: 360px) {
   .booking-dates { grid-template-columns: 1fr; }
@@ -343,8 +343,33 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .hero .actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .7rem; }
   .hero .actions .button { width: 100%; }
   .care-list, .visit-questions dl, .guest-header, .review-grid, .footer-inner { grid-template-columns: minmax(0, 1fr); }
+  .availability-calendar, .booking-request, .booking-receipt { padding: .65rem; }
+  .booking-layout { gap: .85rem; }
+  .booking-request, .booking-date-form { line-height: 1.48; }
+  .booking-summary { align-items: center; gap: .45rem; padding: .6rem; }
+  .booking-summary p { margin-block-start: .15rem; font-size: .9rem; }
+  .booking-summary .text-link { font-size: .82rem; }
+  .booking-check { grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: .4rem; }
+  .booking-check-summary .booking-price p:has(strong + strong) { justify-content: space-between; }
+  .booking-check-summary .booking-price small, .booking-review .booking-price small { display: block; line-height: 1.4; }
+  .booking-check > .button, .booking-details-form > .button { width: 100%; }
+  .booking-details-form .booking-crate label { min-height: 44px; }
+  .booking-channels { margin-block: .7rem; }
+  .booking-channels legend { line-height: 1.35; }
+  .booking-details-form { gap: .65rem; margin-block-start: .7rem; }
+  .booking-review { padding: .65rem; }
+  .booking-platform-options summary, .booking-saved-details summary { min-height: 44px; align-content: center; }
+  .booking-saved-details { padding-bottom: .2rem; }
+  .booking-platform-options { gap: .2rem; padding-top: .3rem; }
+  .host-layout.content-section, .contact-layout.content-section, .guest-inner { padding-block: 1.9rem; }
   .guest-header { margin-bottom: .65rem; }
   .review-card + .review-card { border-top: 1px solid var(--line); }
+}
+@media (max-width: 374px) {
+  .site-nav { gap: .15rem; }
+  .site-nav > a { font-size: .76rem; }
+  .site-nav > .nav-booking { padding-inline: .4rem; }
+  .booking-details-form .booking-dates { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }

@@ -255,11 +255,27 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-dog-fields { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: .6rem; }
 .booking-dog-fields label { min-width: 0; }
 .booking-review { display: grid; gap: .35rem; }
-.booking-platform-options { border-top: 1px solid var(--line); padding-top: .8rem; }
+.booking-channels { margin: .9rem 0; min-inline-size: 0; border: 0; padding: 0; }
+.booking-channels legend { margin-bottom: .35rem; font-weight: 650; }
+.booking-channels > div { display: flex; flex-wrap: wrap; gap: .4rem; }
+.booking-channels label { display: flex; align-items: center; min-height: 44px; gap: .4rem; padding: .4rem .65rem; border: 1px solid var(--control-border); background: var(--paper); cursor: pointer; }
+.booking-channels label:has(:checked) { border-color: var(--accent); background: var(--soft); font-weight: 650; }
+.booking-channels label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.booking-platform-options { display: grid; gap: .55rem; border-top: 1px solid var(--line); padding-top: .65rem; justify-items: start; }
+.booking-platform-options details { width: 100%; }
 .booking-platform-options summary { font-weight: 650; cursor: pointer; }
-.booking-platform-options p, .booking-platform-options label { margin-top: .6rem; }
-.booking-platform-options .actions { margin-top: .6rem; }
-.booking-platform-options [role="status"]:empty { margin: 0; }
+.booking-platform-options label { margin-top: .5rem; }
+.booking-platform-options [role="status"]:empty { position: absolute; margin: 0; }
+.booking-saved-details { border-bottom: 1px solid var(--line); padding-bottom: .6rem; }
+.booking-saved-details summary { font-weight: 650; cursor: pointer; }
+.booking-saved-details > fieldset { display: grid; gap: .45rem; border: 0; padding: 0; }
+.booking-saved-details > p { margin-block: .4rem; }
+.booking-saved-details > [role="status"]:empty { margin: 0; }
+.booking-saved-details .booking-saved-dogs { display: grid; gap: .25rem; }
+.booking-saved-actions { display: flex; flex-wrap: wrap; gap: .35rem .75rem; }
+@media (max-width: 530px) {
+  .booking-channels > div { display: grid; }
+}
 .booking-details-form .booking-crate { display: flex; gap: 1rem; padding-block: .45rem; }
 .booking-details-form .booking-crate label { display: flex; align-items: center; min-height: 34px; }
 .booking-receipt { display: grid; gap: .55rem; overflow-wrap: anywhere; }

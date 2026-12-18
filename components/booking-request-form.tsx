@@ -1,19 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { requestBooking } from "@/app/request-actions";
 import { bookingDateText, maxCapacity, type BookingStay } from "@/lib/availability";
-import { handoffWindow, omahaTimeZone } from "@/lib/booking-details";
+import { blankDog, bookingHandoffs, bookingHandoffMessage, serviceLabel, storeHandoffDraft,
+  type BookingChannel, type DogDraft, type ExternalChannel, type HandoffDraft } from "@/lib/booking-handoff";
 import { nextdoorUrl, roverUrl } from "@/lib/site";
 import { BookingPriceSummary } from "./booking-price-summary";
+import { SavedBookingDetails } from "./saved-booking-details";
+import { emptyDog } from "@/lib/saved-booking-details";
 
-const handoffFormat = new Intl.DateTimeFormat("en-US", {
-  timeZone: omahaTimeZone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
-});
-const messageDateFormat = new Intl.DateTimeFormat("en-US", {
-  timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric",
-});
-const messageDate = (day: string) => messageDateFormat.format(new Date(day + "T00:00:00Z"));
 const dogNamesFormat = new Intl.ListFormat("en-US", { type: "conjunction" });
 const messages: Record<string, string> = {
   invalid: "Check your dog’s details, email, and handoff times. Pickup must be after drop-off.",
@@ -21,87 +17,125 @@ const messages: Record<string, string> = {
   unavailable: "We couldn’t save your request. Your details are still here. Please try again.",
 };
 
-function windowText(date: string, time: string) {
-  if (!time) return "";
-  try {
-    const window = handoffWindow(date + "T" + time);
-    return handoffFormat.formatRange(new Date(window.start), new Date(window.end));
-  } catch {
-    return "";
-  }
-}
-
-const blankDog = { dogName: "", dogWeight: "", crateTrained: "" };
 const blankDraft = { dropoffTime: "", pickupTime: "", email: "" };
 type Draft = typeof blankDraft;
-type DogDraft = typeof blankDog;
 
-export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDog, onRemoveDog, onPending, onReceipt }: {
+const channels = [
+  { id: "website", label: "Request on This Site" },
+  { id: "nextdoor", label: "Message on Nextdoor" },
+  { id: "rover", label: "Request on Rover" },
+] as const;
+const destinations = {
+  nextdoor: { name: "Nextdoor", url: nextdoorUrl, button: "Copy Message and Open Nextdoor",
+    directions: "Choose Message on our Nextdoor page, then paste into the private conversation." },
+  rover: { name: "Rover", url: roverUrl, button: "Copy Details and Open Rover",
+    directions: "Choose Contact on our Rover profile and select your existing Rover pet profiles." },
+} as const;
+
+export function BookingRequestForm({ stay, duration, price, restored, onEditDates, onDepart, onAddDog, onRemoveDog, onPending, onReceipt }: {
   stay: BookingStay | null;
   duration: number;
   price: number | null;
+  restored: HandoffDraft | null;
   onEditDates: (recheck?: boolean) => void;
+  onDepart: (stay: BookingStay) => void;
   onAddDog: () => void;
   onRemoveDog: () => void;
   onPending: (pending: boolean) => void;
   onReceipt: (received: boolean) => void;
 }) {
-  const [draft, setDraft] = useState(blankDraft);
-  const [dogDrafts, setDogDrafts] = useState<DogDraft[]>([]);
+  const [draft, setDraft] = useState<Draft>(() => ({ ...blankDraft, ...restored?.times }));
+  const [dogDrafts, setDogDrafts] = useState<DogDraft[]>(() => restored?.dogs ?? []);
+  const [channel, setChannel] = useState<BookingChannel>(restored?.channel ?? "website");
   const [message, setMessage] = useState("");
   const [receipt, setReceipt] = useState<"requested" | "already-requested" | null>(null);
   const [pending, startTransition] = useTransition();
-  const [copyResult, setCopyResult] = useState("");
+  const [copyResult, setCopyResult] = useState<"copied" | "manual" | null>(null);
+  const [copyingStay, setCopyingStay] = useState<BookingStay | null>(null);
+  const copyAttempt = useRef<symbol | null>(null);
+  const clipboardWriting = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const error = useRef<HTMLParagraphElement>(null);
   const messageDraft = useRef<HTMLTextAreaElement>(null);
+  const preview = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => { if (stay) heading.current?.focus(); }, [stay, receipt]);
   useEffect(() => { if (message) error.current?.focus(); }, [message]);
+  useLayoutEffect(() => () => { copyAttempt.current = null; }, [stay]);
+  useEffect(() => {
+    const clear = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      copyAttempt.current = null;
+      setCopyingStay(null);
+      setCopyResult(null);
+    };
+    window.addEventListener("pageshow", clear);
+    return () => window.removeEventListener("pageshow", clear);
+  }, []);
 
   if (!stay) return null;
   const dogs = stay.dogs ?? 1;
   const selectedDogs = Array.from({ length: dogs }, (_, index) => dogDrafts[index] ?? blankDog);
   const names = dogNamesFormat.format(selectedDogs.map(dog => dog.dogName.trim()).filter(Boolean));
-  const label = stay.service === "boarding" ? "Overnight Boarding" : stay.visits ? "Weekly Doggy Daycare" : "Doggy Daycare";
+  const label = serviceLabel(stay);
   const dates = bookingDateText(stay.first) + (stay.first === stay.last ? "" : " – " + bookingDateText(stay.last));
-  const dropoff = windowText(stay.first, draft.dropoffTime);
-  const pickupDay = stay.visits ? stay.first : stay.last;
-  const pickup = windowText(pickupDay, draft.pickupTime);
-  const handoffsValid = Boolean(dropoff && pickup && stay.first + draft.dropoffTime < pickupDay + draft.pickupTime);
-  const visitHandoffsValid = stay.visits?.every(date => windowText(date, draft.dropoffTime) && windowText(date, draft.pickupTime)) ?? true;
-  const dogsComplete = selectedDogs.every(dog => dog.dogName.trim() && Number(dog.dogWeight) > 0 && dog.crateTrained);
-  const platformMessage = handoffsValid && visitHandoffsValid && dogsComplete ? [
-    "Hi Alex and Sarah, I’d like to request " + label.toLowerCase() + ".",
-    (stay.visits ? "Visit dates: " + stay.visits.map(messageDate).join("; ") : "Dates: " +
-      messageDate(stay.first) + (stay.last === stay.first ? "" : " – " + messageDate(stay.last))),
-    "Drop-off window: " + dropoff + " Omaha time",
-    "Pickup window: " + pickup + " Omaha time",
-    ...(stay.visits ? ["The same handoff times apply to each visit."] : []),
-    ...selectedDogs.map(dog => dog.dogName.trim() + " · " + dog.dogWeight + " lb · " +
-      (dog.crateTrained === "yes" ? "crate-trained" : "crate-trained: no")),
-    "Can you confirm whether these dates and times work? Thank you!",
-  ].join("\n") : "";
+  const { dropoff, pickup, pickupDay, valid: handoffsValid } = bookingHandoffs(stay, draft);
+  const destination = channel === "website" ? null : destinations[channel];
+  const platformMessage = channel === "website" ? "" : bookingHandoffMessage(channel, stay, draft, selectedDogs);
+  const busy = copyingStay === stay;
 
-  async function copyPlatformMessage() {
-    const field = messageDraft.current;
-    if (!platformMessage || !field) return;
-    const isCurrent = () => field === messageDraft.current && field.value === platformMessage;
+  function resetCopy() {
+    copyAttempt.current = null;
+    setCopyingStay(null);
+    setCopyResult(null);
+  }
+
+  async function copyPlatformMessage(external: ExternalChannel, checked: BookingStay) {
+    if (copyAttempt.current) return;
+    if (clipboardWriting.current) {
+      setMessage("Wait for the previous copy to finish, then try again.");
+      return;
+    }
+    if (!platformMessage) {
+      setMessage(external === "rover" ? "Enter both times in order, or clear them to continue." :
+        "Check each dog’s details and the drop-off and pickup times.");
+      return;
+    }
+    const attempt = Symbol();
+    copyAttempt.current = attempt;
+    clipboardWriting.current = true;
+    setCopyingStay(checked);
+    setMessage("");
+    setCopyResult(null);
+    let departing = false;
     try {
       await navigator.clipboard.writeText(platformMessage);
-      if (isCurrent()) setCopyResult("Request copied. Open your preferred platform to paste and send it.");
+      if (copyAttempt.current !== attempt) return;
+      setCopyResult("copied");
+      if (storeHandoffDraft({ channel: external, stay: checked, times: draft, dogs: selectedDogs })) {
+        onDepart(checked);
+        window.location.assign(destinations[external].url);
+        departing = true;
+      } else if (preview.current) preview.current.open = true;
     } catch {
-      if (!isCurrent()) return;
-      field.focus();
-      field.select();
-      setCopyResult("Use your device’s Copy command to copy the selected message.");
+      if (copyAttempt.current !== attempt) return;
+      if (preview.current) preview.current.open = true;
+      messageDraft.current?.focus();
+      messageDraft.current?.select();
+      setCopyResult("manual");
+    } finally {
+      clipboardWriting.current = false;
+      if (copyAttempt.current === attempt && !departing) {
+        copyAttempt.current = null;
+        setCopyingStay(null);
+      }
     }
   }
 
   function update(field: keyof Draft, value: string) {
     setDraft(previous => ({ ...previous, [field]: value }));
     setMessage("");
-    setCopyResult("");
+    resetCopy();
   }
 
   function updateDog(index: number, field: keyof DogDraft, value: string) {
@@ -111,7 +145,14 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
       return next;
     });
     setMessage("");
-    setCopyResult("");
+    resetCopy();
+  }
+
+  function removeDog(index: number) {
+    setDogDrafts(previous => [...previous.slice(0, index), ...previous.slice(index + 1)]);
+    setMessage("");
+    resetCopy();
+    onRemoveDog();
   }
 
   if (receipt) return (
@@ -128,6 +169,7 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
         onReceipt(false);
         setDraft(blankDraft);
         setDogDrafts([]);
+        setChannel("website");
         onEditDates();
       }}>Request Another Booking</button>
     </section>
@@ -135,14 +177,29 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
 
   return (
     <section className="booking-request" aria-labelledby="booking-request-title">
-      <h3 ref={heading} tabIndex={-1} id="booking-request-title">Dog and Handoff Details</h3>
+      <h3 ref={heading} tabIndex={-1} id="booking-request-title">Request Your Stay</h3>
       <div className="booking-summary">
         <div><strong>{label}</strong><p>{dates}{dogs > 1 && ` · ${dogs} dogs`}</p></div>
-        <button className="text-link" type="button" disabled={pending} onClick={() => { setMessage(""); onEditDates(); }}>Edit Dates</button>
+        <button className="text-link" type="button" disabled={pending} onClick={() => { setMessage(""); resetCopy(); onEditDates(); }}>Edit Dates</button>
       </div>
+      <fieldset className="booking-channels" disabled={pending}>
+        <legend>How Would You Like to Request?</legend>
+        <div>{channels.map(option => <label key={option.id}>
+          <input type="radio" name="booking-channel" checked={channel === option.id} onChange={() => {
+            resetCopy();
+            setMessage("");
+            setChannel(option.id);
+          }} />
+          {option.label}
+        </label>)}</div>
+      </fieldset>
       <form className="admin-form booking-details-form" onSubmit={event => {
         event.preventDefault();
         if (pending) return;
+        if (channel !== "website") {
+          void copyPlatformMessage(channel, stay);
+          return;
+        }
         const data = new FormData(event.currentTarget);
         if (!handoffsValid) {
           setMessage(messages.invalid);
@@ -171,9 +228,22 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
           }
         });
       }}>
+        <SavedBookingDetails current={{ ...draft, dogs: channel === "rover" ? [] : selectedDogs }}
+          reuseDogs={channel !== "rover"} useEmail={channel === "website"} disabled={pending || busy} onUse={saved => {
+            let next = 0;
+            const filled = selectedDogs.map(dog => emptyDog(dog) && next < saved.dogs.length ? saved.dogs[next++] : dog);
+            if (channel !== "rover" && next > 0) setDogDrafts([...filled, ...dogDrafts.slice(dogs)]);
+            setDraft(previous => ({
+              dropoffTime: previous.dropoffTime || saved.dropoffTime,
+              pickupTime: previous.pickupTime || saved.pickupTime,
+              email: previous.email || (channel === "website" ? saved.email : ""),
+            }));
+            resetCopy();
+            setMessage("");
+          }} />
         <fieldset disabled={pending} className="booking-inputs">
           <legend className="sr-only">Dog and Handoff Details</legend>
-          {selectedDogs.map((dog, index) => {
+          {channel !== "rover" && selectedDogs.map((dog, index) => {
             const dogName = dog.dogName.trim();
             const dogLabel = dogName || `Dog ${index + 1}`;
             return (
@@ -194,59 +264,61 @@ export function BookingRequestForm({ stay, duration, price, onEditDates, onAddDo
                   </fieldset>
                   {dogs > 1 && <button type="button" className="text-link"
                     aria-label={dogName ? `Remove ${dogName} (Dog ${index + 1})` : undefined}
-                    onClick={() => {
-                      setDogDrafts(previous => [...previous.slice(0, index), ...previous.slice(index + 1)]);
-                      setMessage("");
-                      setCopyResult("");
-                    onRemoveDog();
-                    }}>Remove {dogLabel}</button>}
+                    onClick={() => removeDog(index)}>Remove {dogLabel}</button>}
                 </fieldset>
             );
           })}
-          {dogs < maxCapacity && <button type="button" className="text-link" onClick={() => { setMessage(""); setCopyResult(""); onAddDog(); }}>
+          {channel !== "rover" && dogs < maxCapacity && <button type="button" className="text-link" onClick={() => { setMessage(""); resetCopy(); onAddDog(); }}>
             Add Another Dog
           </button>}
           {dogs > 1 && <p className="calendar-note">Same drop-off and pickup times for all dogs.</p>}
+          {channel === "rover" && <p className="calendar-note">Add times if you’d like to include them in the draft.</p>}
           <div className="booking-dates">
             <label>Drop-Off Time <small>{stay.visits ? "Each visit" : bookingDateText(stay.first)} · Omaha time</small>
-              <input name="dropoffTime" type="time" required value={draft.dropoffTime} onChange={event => update("dropoffTime", event.target.value)} /></label>
+              <input name="dropoffTime" type="time" required={channel !== "rover"} value={draft.dropoffTime} onChange={event => update("dropoffTime", event.target.value)} /></label>
             <label>Pickup Time <small>{stay.visits ? "Each visit" : bookingDateText(pickupDay)} · Omaha time</small>
-              <input name="pickupTime" type="time" required value={draft.pickupTime} onChange={event => update("pickupTime", event.target.value)} /></label>
+              <input name="pickupTime" type="time" required={channel !== "rover"} value={draft.pickupTime} onChange={event => update("pickupTime", event.target.value)} /></label>
           </div>
-          <label>Your Email<input name="email" type="email" autoComplete="email" maxLength={254} required
-            value={draft.email} onChange={event => update("email", event.target.value)} /></label>
-          <div className="sr-only" aria-hidden="true"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
+          {channel === "website" && <>
+            <label>Your Email<input name="email" type="email" autoComplete="email" maxLength={254} required
+              value={draft.email} onChange={event => update("email", event.target.value)} /></label>
+            <div className="sr-only" aria-hidden="true"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
+          </>}
         </fieldset>
         <div className="booking-review">
           <h4>Review Your Request</h4>
-          <p>{names && <strong>{names} · </strong>}{label} · {dates}</p>
+          <p>{channel !== "rover" && names && <strong>{names} · </strong>}{label} · {dates}</p>
           {stay.visits && <details className="booking-visit-list" open>
             <summary>{stay.visits.length} Visit Dates</summary><p>{stay.visits.map(bookingDateText).join(" · ")}</p>
           </details>}
           {dropoff && <p>Drop-off window {dropoff}</p>}
           {pickup && <p>Pickup window {pickup}</p>}
           {(dropoff || pickup) && <p className="calendar-note">{stay.visits ? "These windows repeat on every visit. " : ""}All times are Omaha time.</p>}
-          <BookingPriceSummary count={duration} dogs={dogs} price={price} nights={stay.service === "boarding"} />
-          <p>We’ll email our decision. After approval, we’ll confirm the price and arrange payment.</p>
-          <a className="text-link" href="#booking-request-title">Edit Details</a>
+          {channel === "website" && <>
+            <BookingPriceSummary count={duration} dogs={dogs} price={price} nights={stay.service === "boarding"} />
+            <p>We’ll email our decision. After approval, we’ll confirm the price and arrange payment.</p>
+          </>}
+          {channel === "nextdoor" && <p>Send the message privately and wait for our reply to confirm your stay.</p>}
+          {channel === "rover" && <p>Rover shows its own rates and fees. {stay.visits && "Use the listed dates for this series."}</p>}
+          {channel !== "rover" && <a className="text-link" href="#booking-request-title">Edit Details</a>}
         </div>
         {message && <p ref={error} tabIndex={-1} role="alert">{message}</p>}
-        <button className="button" type="submit" disabled={pending}>{pending ? "Sending Request…" : "Send Booking Request"}</button>
-        <details className="booking-platform-options">
-          <summary>Send Through Nextdoor or Rover</summary>
-          <p>Copy your request and paste it into a private message. Select Message on Nextdoor or Contact on Rover.</p>
-          {platformMessage ? (
-            <>
-              <label>Message to Copy<textarea ref={messageDraft} readOnly value={platformMessage} rows={6} /></label>
-              <div className="actions">
-                <button className="button" type="button" onClick={copyPlatformMessage} disabled={pending}>Copy Request</button>
-                <a className="text-link" href={nextdoorUrl} target="_blank" rel="noopener noreferrer">Open Nextdoor</a>
-                <a className="text-link" href={roverUrl} target="_blank" rel="noopener noreferrer">Open Rover</a>
-              </div>
-              <p role="status">{copyResult}</p>
-            </>
-          ) : <p>Enter your dog and handoff details above to prepare your message. You can leave the email field blank.</p>}
-        </details>
+        {destination && <p>{destination.directions}</p>}
+        <button className="button" type="submit" disabled={pending || busy}>
+          {busy ? "Copying…" : pending ? "Sending Request…" : destination?.button ?? "Send Booking Request"}
+        </button>
+        {destination && <div className="booking-platform-options">
+          <p role="status">
+            {copyResult === "manual" && "Copy the selected text, then open the profile."}
+            {copyResult === "copied" && "Details copied. Use the link below to continue."}
+          </p>
+          {platformMessage && <details ref={preview}>
+            <summary>Preview Message</summary>
+            <label>Message to Copy<textarea ref={messageDraft} readOnly value={platformMessage} rows={6} /></label>
+          </details>}
+          <a className="text-link" href={destination.url} target="_blank" rel="noopener noreferrer"
+            onClick={resetCopy}>{copyResult ? "Open " + destination.name : "Open Profile Without Copying"} <span aria-hidden="true">↗</span></a>
+        </div>}
       </form>
     </section>
   );

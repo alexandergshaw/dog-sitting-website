@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { checkBookingStay, type StayCheck } from "@/app/request-actions";
 import { bookingDateText as dateText, datesInRange, isCalendarDay, lastPublicDay, maxCapacity, slotsForService, stayLength, weeklyDaycareLimit, type BookingStay, type CareService, type DailySlots } from "@/lib/availability";
 import { BookingPriceSummary } from "./booking-price-summary";
 import { BookingRequestForm } from "./booking-request-form";
+import { takeHandoffDraft, type HandoffDraft } from "@/lib/booking-handoff";
 
 const monthLabel = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -46,12 +47,15 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const [check, setCheck] = useState<StayCheck | null>(null);
   const [changed, setChanged] = useState(false);
   const [draftKey, setDraftKey] = useState(0);
+  const [restored, setRestored] = useState<HandoffDraft | null>(null);
   const [expiredSnapshot, setExpiredSnapshot] = useState<number>();
   const datesHeading = useRef<HTMLHeadingElement>(null);
   const checkResult = useRef<HTMLDivElement>(null);
   const editFocus = useRef(false);
   const requestSending = useRef(false);
   const requestReceived = useRef(false);
+  const checkInFlight = useRef(false);
+  const departingStay = useRef<BookingStay | null>(null);
   const expired = expiredSnapshot === publishedAt;
   const hasOpenDates = canRequest && !expired && Object.values(slots).some(day => (slotsForService(day, stay.service) ?? 0) > 0);
   const through = lastPublicDay(today);
@@ -81,9 +85,10 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   useEffect(() => {
     function chooseService(event: Event) {
       const service = (event as CustomEvent<CareService>).detail;
-      if (checking || requestSending.current || (service !== "daycare" && service !== "boarding")) return;
+      if (checkInFlight.current || requestSending.current || (service !== "daycare" && service !== "boarding")) return;
       if (requestReceived.current) {
         requestReceived.current = false;
+        setRestored(null);
         setDraftKey(key => key + 1);
       }
       if (step === "details") {
@@ -97,7 +102,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     }
     window.addEventListener("booking-service", chooseService);
     return () => window.removeEventListener("booking-service", chooseService);
-  }, [checking, step]);
+  }, [step]);
 
   useEffect(() => {
     if (step === "dates" && editFocus.current) {
@@ -124,7 +129,9 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     setPickEnd(Boolean(date));
   }
 
-  async function checkDates(selected: BookingStay) {
+  const checkDates = useCallback(async (selected: BookingStay) => {
+    if (checkInFlight.current) return;
+    checkInFlight.current = true;
     setChecking(true);
     setCheck(null);
     setChanged(false);
@@ -133,14 +140,53 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
       if (result.status === "available") {
         setCheckedStay(selected);
         setStep("details");
-      }
-      else setCheck(result);
+      } else setCheck(result);
     } catch {
       setCheck({ status: "unavailable" });
     } finally {
+      checkInFlight.current = false;
       setChecking(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    function restoreHandoff(returnedStay?: BookingStay | null) {
+      if (checkInFlight.current) return;
+      const draft = takeHandoffDraft(today);
+      if (!draft) {
+        if (returnedStay) {
+          setStep("dates");
+          void checkDates(returnedStay);
+        }
+        return;
+      }
+      const selected = draft.stay;
+      const selectedDays = [...new Set(selected.visits?.map(weekday))];
+      setRestored(draft);
+      setDraftKey(key => key + 1);
+      setStay({ service: selected.service, first: selected.first, last: selected.last, dogs: selected.dogs });
+      setWeekly(Boolean(selected.visits));
+      setDaysSelected(selectedDays);
+      setSkipped(selected.visits ? datesInRange(selected.first, selected.last, today)
+        .filter(date => selectedDays.includes(weekday(date)) && !selected.visits?.includes(date)) : []);
+      setStep("dates");
+      setCheckedStay(null);
+      void checkDates(selected);
+    }
+
+    const restoreTimer = window.setTimeout(() => restoreHandoff(), 0);
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      const returned = departingStay.current;
+      departingStay.current = null;
+      restoreHandoff(returned);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.clearTimeout(restoreTimer);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [checkDates, today]);
 
   function editDates(recheck = false) {
     editFocus.current = true;
@@ -306,16 +352,18 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
           </div>
         </form>
       </div>}
-      <BookingRequestForm key={draftKey} stay={step === "details" ? checkedStay : null}
+      <BookingRequestForm key={draftKey} stay={step === "details" ? checkedStay : null} restored={restored}
         duration={checkedStay ? stayLength(checkedStay, today) ?? 1 : 1}
         price={prices[step === "details" && checkedStay ? checkedStay.service : stay.service]} onEditDates={editDates}
+        onDepart={selected => { departingStay.current = selected; }}
         onAddDog={() => {
           changeDogCount(dogs + 1);
           editDates();
         }}
         onRemoveDog={() => {
           changeDogCount(dogs - 1);
-          setCheckedStay(previous => previous && { ...previous, dogs: dogs - 1 });
+          editDates();
+          if (checkedStay) void checkDates({ ...checkedStay, dogs: dogs - 1 });
         }}
         onPending={pending => { requestSending.current = pending; }}
         onReceipt={received => { requestReceived.current = received; }} />

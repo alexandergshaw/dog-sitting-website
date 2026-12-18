@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { checkBookingStay, type StayCheck } from "@/app/request-actions";
 import { bookingDateText as dateText, datesInRange, isCalendarDay, lastPublicDay, maxCapacity, slotsForService, stayLength, weeklyDaycareLimit, type BookingStay, type CareService, type DailySlots } from "@/lib/availability";
@@ -25,6 +25,14 @@ function throughDate(date: string, days: number) {
   return new Date(Date.parse(date + "T00:00:00Z") + days * 86_400_000).toISOString().slice(0, 10);
 }
 
+async function verifyStay(stay: BookingStay): Promise<StayCheck> {
+  try {
+    return await checkBookingStay(stay);
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
 export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, rates, prices }: {
   today: string;
   slots: Record<string, DailySlots>;
@@ -44,11 +52,14 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const [pickEnd, setPickEnd] = useState(false);
   const [step, setStep] = useState<"dates" | "details">("dates");
   const [checking, setChecking] = useState(false);
+  const [checkingDogCount, setCheckingDogCount] = useState(false);
+  const [dogCountStatus, setDogCountStatus] = useState("");
   const [check, setCheck] = useState<StayCheck | null>(null);
   const [changed, setChanged] = useState(false);
   const [draftKey, setDraftKey] = useState(0);
   const [restored, setRestored] = useState<HandoffDraft | null>(null);
   const [expiredSnapshot, setExpiredSnapshot] = useState<number>();
+  const [refreshing, refreshInTransition] = useTransition();
   const datesHeading = useRef<HTMLHeadingElement>(null);
   const checkResult = useRef<HTMLDivElement>(null);
   const editFocus = useRef(false);
@@ -57,7 +68,8 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const checkInFlight = useRef(false);
   const departingStay = useRef<BookingStay | null>(null);
   const expired = expiredSnapshot === publishedAt;
-  const hasOpenDates = canRequest && !expired && Object.values(slots).some(day => (slotsForService(day, stay.service) ?? 0) > 0);
+  const availabilityReady = canRequest && !expired;
+  const hasOpenDates = availabilityReady && Object.values(slots).some(day => (slotsForService(day, stay.service) ?? 0) > 0);
   const through = lastPublicDay(today);
   const weeklyMode = weekly && stay.service === "daycare";
   const dogs = stay.dogs ?? 1;
@@ -72,15 +84,18 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
 
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === "visible") router.refresh(); };
-    const refreshTimer = setInterval(refresh, 120_000);
-    const expiryTimer = setTimeout(() => setExpiredSnapshot(publishedAt), 180_000);
+    const refreshTimer = setInterval(refresh, availabilityReady ? 120_000 : 25_000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(refreshTimer);
-      clearTimeout(expiryTimer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [publishedAt, router]);
+  }, [availabilityReady, router]);
+
+  useEffect(() => {
+    const expiryTimer = setTimeout(() => setExpiredSnapshot(publishedAt), 180_000);
+    return () => clearTimeout(expiryTimer);
+  }, [publishedAt]);
 
   useEffect(() => {
     function chooseService(event: Event) {
@@ -97,6 +112,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
       }
       setStay(previous => ({ ...previous, service }));
       setCheck(null);
+      setDogCountStatus("");
       setChanged(false);
       setSkipped([]);
     }
@@ -136,13 +152,11 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     setCheck(null);
     setChanged(false);
     try {
-      const result = await checkBookingStay(selected);
+      const result = await verifyStay(selected);
       if (result.status === "available") {
         setCheckedStay(selected);
         setStep("details");
       } else setCheck(result);
-    } catch {
-      setCheck({ status: "unavailable" });
     } finally {
       checkInFlight.current = false;
       setChecking(false);
@@ -192,6 +206,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     editFocus.current = true;
     setPickEnd(false);
     setCheck(null);
+    setDogCountStatus("");
     setChanged(recheck);
     setStep("dates");
     if (recheck) router.refresh();
@@ -201,6 +216,38 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     setStay(previous => ({ ...previous, dogs: count }));
     setCheck(null);
     setChanged(false);
+  }
+
+  async function verifyDogCount(delta: 1 | -1, applyDraft: () => void) {
+    if (!checkedStay || checkInFlight.current || requestSending.current) return;
+    const count = (checkedStay.dogs ?? 1) + delta;
+    if (count < 1 || count > maxCapacity) return;
+    const next = { ...checkedStay, dogs: count };
+    checkInFlight.current = true;
+    setCheckingDogCount(true);
+    setDogCountStatus(`Checking availability for ${count} ${count === 1 ? "dog" : "dogs"}…`);
+    try {
+      const result = await verifyStay(next);
+      if (result.status === "available") {
+        applyDraft();
+        changeDogCount(count);
+        setCheckedStay(next);
+        setDogCountStatus(`Dates available for ${count} ${count === 1 ? "dog" : "dogs"}.`);
+        return;
+      }
+      if (result.status === "blocked") {
+        const conflict = result.conflicts[0];
+        const detail = conflict?.reason === "insufficient" ? `Only ${conflict.available} ${conflict.available === 1 ? "spot" : "spots"} on ${dateText(conflict.date)}.` :
+          conflict?.reason === "full" ? `${dateText(conflict.date)} is full.` :
+            conflict ? `${dateText(conflict.date)} is closed for online booking.` : "";
+        setDogCountStatus(`These dates can’t fit ${count} ${count === 1 ? "dog" : "dogs"}. ${detail}`.trimEnd());
+      } else {
+        setDogCountStatus("We couldn’t check the new dog count. Your current details are still here. Try again.");
+      }
+    } finally {
+      checkInFlight.current = false;
+      setCheckingDogCount(false);
+    }
   }
 
   function chooseFrequency(next: boolean) {
@@ -277,16 +324,19 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
               {cells.map((date, index) => {
                 if (!date) return <span aria-hidden="true" key={`blank-${index}`} />;
                 const past = date < today;
-                const count = past || expired || !canRequest ? undefined : slotsForService(slots[date], stay.service);
+                const count = past || !availabilityReady ? undefined : slotsForService(slots[date], stay.service);
                 const range = weeklyMode ? visits.includes(date) : stay.last && date >= stay.first && date <= stay.last;
                 const edge = weeklyMode ? visits.includes(date) : date === stay.first || date === stay.last;
-                const label = count === undefined ? "closed for online booking" : count === 0 ? "full" :
+                const label = !availabilityReady ? "availability unavailable" :
+                  count === undefined ? "closed for online booking" : count === 0 ? "full" :
                   `${count} ${count === 1 ? "slot" : "slots"} available` + (count < dogs ? `, too few for ${dogs} dogs` : "");
                 const content = <><time dateTime={date} aria-hidden="true">{Number(date.slice(-2))}</time>
-                  <small aria-hidden="true">{past ? "" : count === undefined ? "Closed" : count === 0 ? "Full" : count}</small></>;
+                  <small aria-hidden="true">{past ? "" : !availabilityReady ? "—" :
+                    count === undefined ? "Closed" : count === 0 ? "Full" : count}</small></>;
                 return past ? <span className="calendar-day calendar-past" key={date}>{content}</span> :
                   <button className="calendar-day calendar-open" key={date} type="button"
-                    disabled={!count} data-availability={count === undefined ? "closed" : count === 0 ? "full" : "open"}
+                    disabled={!count} data-availability={!availabilityReady ? "unknown" :
+                      count === undefined ? "closed" : count === 0 ? "full" : "open"}
                     data-in-range={range ? "true" : undefined} aria-pressed={edge}
                     aria-label={dateText(date) + ", " + label}
                     onClick={() => {
@@ -313,9 +363,11 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
             <p className="calendar-note">Choose a pickup date after drop-off for an overnight stay.</p>}
           <div role="status">
             {changed && <p>Availability changed. Check your dates again. Your details are still here.</p>}
-            {!hasOpenDates && !check && !changed && <p>{canRequest && !expired ?
-              "No dates are open for this service." : "Online booking is temporarily closed."}</p>}
+            {!availabilityReady && <p>{refreshing ? "Checking availability…" : "Availability couldn’t load. Try again in a moment."}</p>}
+            {availabilityReady && !hasOpenDates && !check && !changed && <p>No dates are open for this service.</p>}
           </div>
+          {!availabilityReady && <button className="text-link booking-alt" type="button" disabled={refreshing || checking}
+            onClick={() => refreshInTransition(() => router.refresh())}>Retry Availability</button>}
           {check && <div ref={checkResult} role="group" aria-label="Date Check Result" aria-describedby="date-check-message"
             tabIndex={-1} className="booking-check-result">
             <div id="date-check-message">
@@ -327,7 +379,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                 </li>)}
               </ul>}
               {check.status === "invalid" && <p>Choose a valid start and end date for this service.</p>}
-              {check.status === "unavailable" && <p>Online booking is temporarily closed. Try again later.</p>}
+              {check.status === "unavailable" && <p>We couldn’t verify these dates. Try checking them again.</p>}
             </div>
           </div>}
           {check?.status === "blocked" && check.next && <button className="text-link booking-alt" type="button"
@@ -356,15 +408,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
         duration={checkedStay ? stayLength(checkedStay, today) ?? 1 : 1}
         price={prices[step === "details" && checkedStay ? checkedStay.service : stay.service]} onEditDates={editDates}
         onDepart={selected => { departingStay.current = selected; }}
-        onAddDog={() => {
-          changeDogCount(dogs + 1);
-          editDates();
-        }}
-        onRemoveDog={() => {
-          changeDogCount(dogs - 1);
-          editDates();
-          if (checkedStay) void checkDates({ ...checkedStay, dogs: dogs - 1 });
-        }}
+        checkingDogCount={checkingDogCount} dogCountStatus={dogCountStatus} onDogCountChange={verifyDogCount}
         onPending={pending => { requestSending.current = pending; }}
         onReceipt={received => { requestReceived.current = received; }} />
     </>

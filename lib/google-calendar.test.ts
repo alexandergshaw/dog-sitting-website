@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { googleBookings, googleServiceEmail, removeGoogleBooking, writeGoogleBooking, writeGoogleHandoffs } from "./google-calendar";
+import { googleBookings, googleServiceEmail, recentGoogleBookings, removeGoogleBooking, writeGoogleBooking, writeGoogleHandoffs } from "./google-calendar";
 import type { GoogleEvent, GoogleSettings } from "./google-bookings";
 
 const mocks = vi.hoisted(() => ({
   oidcToken: vi.fn(async () => "vercel-identity"),
   identityPool: vi.fn(),
   jwt: vi.fn(),
+  cached: vi.fn(),
 }));
 
 vi.mock("@vercel/oidc", () => ({ getVercelOidcToken: mocks.oidcToken }));
@@ -18,7 +19,10 @@ vi.mock("google-auth-library", () => ({
     constructor(options: unknown) { mocks.jwt(options); }
   },
 }));
-vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
+vi.mock("next/cache", () => ({
+  unstable_cache: (fn: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
+    (mocks.cached.getMockImplementation() ?? fn)(...args),
+}));
 vi.mock("./admin-store", () => ({ readAdminDocument: vi.fn() }));
 
 const email = "website@dog-calendar.iam.gserviceaccount.com";
@@ -42,7 +46,63 @@ function configure(audienceValue?: string, emailValue?: string, legacy?: string)
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  mocks.cached.mockReset();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
+});
+
+describe("public Google Calendar recovery", () => {
+  const today = "2026-12-16";
+  const now = Date.parse("2026-12-16T12:00:00Z");
+  const recoveryEmail = "recovery@dog-calendar.iam.gserviceaccount.com";
+
+  it("serves a verified snapshot within its freshness limit without querying Google again", async () => {
+    const request = vi.fn();
+    vi.stubGlobal("fetch", request);
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    const byDate = { "2026-12-16": { boarding: 2, daycare: 0 } };
+    mocks.cached.mockResolvedValue({ verifiedAt: now - 180_000, byDate });
+    await expect(recentGoogleBookings(settings, today)).resolves.toBe(byDate);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each(["expired", "old cached failure"])("reads Google in the same request for an %s", async kind => {
+    configure(audience, recoveryEmail);
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    mocks.cached.mockResolvedValue(kind === "expired" ? {
+      verifiedAt: now - 180_001, byDate: { "2026-12-16": { boarding: 2, daycare: 0 } },
+    } : null);
+    const request = vi.fn(async () => Response.json({ accessRole: "writer", items: [] }));
+    vi.stubGlobal("fetch", request);
+    await expect(recentGoogleBookings(settings, today)).resolves.toEqual({});
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("discards an unverified snapshot on failure and can recover on the next request", async () => {
+    configure(audience, recoveryEmail);
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mocks.cached.mockResolvedValue({ verifiedAt: now - 180_001, byDate: { "2026-12-16": { boarding: 2, daycare: 0 } } });
+    const request = vi.fn()
+      .mockResolvedValueOnce(new Response("private upstream detail", { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ accessRole: "writer", items: [] }));
+    vi.stubGlobal("fetch", request);
+    await expect(recentGoogleBookings(settings, today)).resolves.toBeNull();
+    expect(warn).toHaveBeenCalledWith("[booking availability]", "Google HTTP 503");
+    await expect(recentGoogleBookings(settings, today)).resolves.toEqual({});
+  });
+
+  it("lets a cache miss throw before the framework could persist a failed result", async () => {
+    configure(audience, recoveryEmail);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const request = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ accessRole: "writer", items: [] }));
+    vi.stubGlobal("fetch", request);
+    await expect(recentGoogleBookings(settings, today)).resolves.toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
+    await expect(recentGoogleBookings(settings, today)).resolves.toEqual({});
+  });
 });
 
 describe("Google Calendar credentials", () => {

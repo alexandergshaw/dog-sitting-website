@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { requestBooking } from "@/app/request-actions";
 import { bookingDateText, maxCapacity, type BookingStay } from "@/lib/availability";
@@ -32,15 +33,17 @@ const destinations = {
     directions: "Choose Contact on our Rover profile and select your existing Rover pet profiles." },
 } as const;
 
-export function BookingRequestForm({ stay, duration, price, restored, onEditDates, onDepart, onAddDog, onRemoveDog, onPending, onReceipt }: {
+export function BookingRequestForm({ stay, duration, price, restored, onEditDates, onDepart, checkingDogCount, dogCountStatus,
+  onDogCountChange, onPending, onReceipt }: {
   stay: BookingStay | null;
   duration: number;
   price: number | null;
   restored: HandoffDraft | null;
   onEditDates: (recheck?: boolean) => void;
   onDepart: (stay: BookingStay) => void;
-  onAddDog: () => void;
-  onRemoveDog: () => void;
+  checkingDogCount: boolean;
+  dogCountStatus: string;
+  onDogCountChange: (delta: 1 | -1, applyDraft: () => void) => Promise<void>;
   onPending: (pending: boolean) => void;
   onReceipt: (received: boolean) => void;
 }) {
@@ -58,9 +61,18 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
   const error = useRef<HTMLParagraphElement>(null);
   const messageDraft = useRef<HTMLTextAreaElement>(null);
   const preview = useRef<HTMLDetailsElement>(null);
+  const focusDog = useRef<number | null>(null);
+  const dogNameInputs = useRef<Array<HTMLInputElement | null>>([]);
+  const stayIdentity = stay && JSON.stringify([stay.service, stay.first, stay.last, stay.visits]);
+  const dogs = stay?.dogs ?? 1;
 
-  useEffect(() => { if (stay) heading.current?.focus(); }, [stay, receipt]);
+  useEffect(() => { if (stayIdentity) heading.current?.focus(); }, [stayIdentity, receipt]);
   useEffect(() => { if (message) error.current?.focus(); }, [message]);
+  useEffect(() => {
+    const index = focusDog.current;
+    if (index !== null && index < dogs) dogNameInputs.current[index]?.focus();
+    focusDog.current = null;
+  }, [dogs]);
   useLayoutEffect(() => () => { copyAttempt.current = null; }, [stay]);
   useEffect(() => {
     const clear = (event: PageTransitionEvent) => {
@@ -74,7 +86,6 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
   }, []);
 
   if (!stay) return null;
-  const dogs = stay.dogs ?? 1;
   const selectedDogs = Array.from({ length: dogs }, (_, index) => dogDrafts[index] ?? blankDog);
   const names = dogNamesFormat.format(selectedDogs.map(dog => dog.dogName.trim()).filter(Boolean));
   const label = serviceLabel(stay);
@@ -148,11 +159,18 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
     resetCopy();
   }
 
-  function removeDog(index: number) {
-    setDogDrafts(previous => [...previous.slice(0, index), ...previous.slice(index + 1)]);
+  function changeDogs(index?: number) {
+    if (checkingDogCount) return;
     setMessage("");
     resetCopy();
-    onRemoveDog();
+    void onDogCountChange(index === undefined ? 1 : -1, () => {
+      if (index === undefined) {
+        focusDog.current = dogs;
+      } else {
+        focusDog.current = Math.min(index, dogs - 2);
+        setDogDrafts(previous => [...previous.slice(0, index), ...previous.slice(index + 1)]);
+      }
+    });
   }
 
   if (receipt) return (
@@ -180,9 +198,10 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
       <h3 ref={heading} tabIndex={-1} id="booking-request-title">Request Your Stay</h3>
       <div className="booking-summary">
         <div><strong>{label}</strong><p>{dates}{dogs > 1 && ` · ${dogs} dogs`}</p></div>
-        <button className="text-link" type="button" disabled={pending} onClick={() => { setMessage(""); resetCopy(); onEditDates(); }}>Edit Dates</button>
+        <button className="text-link" type="button" disabled={pending || checkingDogCount}
+          onClick={() => { setMessage(""); resetCopy(); onEditDates(); }}>Edit Dates</button>
       </div>
-      <fieldset className="booking-channels" disabled={pending}>
+      <fieldset className="booking-channels" disabled={pending || checkingDogCount}>
         <legend>How Would You Like to Request?</legend>
         <div>{channels.map(option => <label key={option.id}>
           <input type="radio" name="booking-channel" checked={channel === option.id} onChange={() => {
@@ -190,12 +209,14 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
             setMessage("");
             setChannel(option.id);
           }} />
+          {option.id !== "website" && <Image className="booking-channel-icon"
+            src={`/booking-channels/${option.id}.jpg`} width={24} height={24} alt="" unoptimized />}
           {option.label}
         </label>)}</div>
       </fieldset>
       <form className="admin-form booking-details-form" onSubmit={event => {
         event.preventDefault();
-        if (pending) return;
+        if (pending || checkingDogCount) return;
         if (channel !== "website") {
           void copyPlatformMessage(channel, stay);
           return;
@@ -250,7 +271,8 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
                 <fieldset key={index} className="booking-dog">
                   <legend className={dogs === 1 ? "sr-only" : undefined}>{dogLabel}</legend>
                   <div className="booking-dog-fields">
-                    <label>Dog Name<input name={index === 0 ? "dogName" : undefined} maxLength={80} required value={dog.dogName}
+                    <label>Dog Name<input ref={input => { dogNameInputs.current[index] = input; }}
+                      name={index === 0 ? "dogName" : undefined} maxLength={80} required value={dog.dogName}
                       onChange={event => updateDog(index, "dogName", event.target.value)} /></label>
                     <label>Dog Weight (lb)<input name={index === 0 ? "dogWeight" : undefined} type="number" inputMode="decimal" min={0.1} max={999.9} step={0.1} required
                       value={dog.dogWeight} onChange={event => updateDog(index, "dogWeight", event.target.value)} /></label>
@@ -262,15 +284,17 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
                         onChange={() => updateDog(index, "crateTrained", value)} />{value === "yes" ? "Yes" : "No"}
                     </label>)}
                   </fieldset>
-                  {dogs > 1 && <button type="button" className="text-link"
+                  {dogs > 1 && <button type="button" className="text-link" aria-disabled={checkingDogCount || undefined}
                     aria-label={dogName ? `Remove ${dogName} (Dog ${index + 1})` : undefined}
-                    onClick={() => removeDog(index)}>Remove {dogLabel}</button>}
+                    onClick={() => changeDogs(index)}>Remove {dogLabel}</button>}
                 </fieldset>
             );
           })}
-          {channel !== "rover" && dogs < maxCapacity && <button type="button" className="text-link" onClick={() => { setMessage(""); resetCopy(); onAddDog(); }}>
+          {channel !== "rover" && dogs < maxCapacity && <button type="button" className="text-link" aria-disabled={checkingDogCount || undefined}
+            onClick={() => changeDogs()}>
             Add Another Dog
           </button>}
+          {dogCountStatus && <p role="status">{dogCountStatus}</p>}
           {dogs > 1 && <p className="calendar-note">Same drop-off and pickup times for all dogs.</p>}
           {channel === "rover" && <p className="calendar-note">Add times if you’d like to include them in the draft.</p>}
           <div className="booking-dates">
@@ -304,7 +328,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
         </div>
         {message && <p ref={error} tabIndex={-1} role="alert">{message}</p>}
         {destination && <p>{destination.directions}</p>}
-        <button className="button" type="submit" disabled={pending || busy}>
+        <button className="button" type="submit" disabled={pending || busy || checkingDogCount}>
           {busy ? "Copying…" : pending ? "Sending Request…" : destination?.button ?? "Send Booking Request"}
         </button>
         {destination && <div className="booking-platform-options">

@@ -155,13 +155,23 @@ export async function googleBookings(settings: GoogleSettings, today: string) {
 }
 
 const cachedGoogleBookings = unstable_cache(
-  async (settings: GoogleSettings, today: string) => googleBookings(settings, today).catch(() => null),
+  googleBookings,
   ["omaha-dog-den-google-calendar-bookings"], { revalidate: 90, tags: [googleBookingsTag] },
 );
 
 export async function recentGoogleBookings(settings: GoogleSettings, today: string) {
-  const result = await cachedGoogleBookings(settings, today);
-  return result && Date.now() - result.verifiedAt <= 180_000 ? result.byDate : null;
+  try {
+    const cached = await cachedGoogleBookings(settings, today);
+    if (cached && Date.now() - cached.verifiedAt <= 180_000) return cached.byDate;
+    // After a quiet period, Next can return its old result while it revalidates.
+    // Check synchronously before telling visitors that availability is unavailable.
+    return (await googleBookings(settings, today)).byDate;
+  } catch (error) {
+    const reason = error instanceof GoogleCalendarError ? `Google HTTP ${error.status}` :
+      error instanceof Error && error.name === "TimeoutError" ? "deadline exceeded" : "calendar read failed";
+    console.warn("[booking availability]", reason);
+    return null;
+  }
 }
 
 export type CalendarBooking = {

@@ -1,0 +1,34 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { adminSignedIn } from "@/lib/admin-auth";
+import { storageConfigured } from "@/lib/admin-store";
+import { scheduleWeek } from "@/lib/admin-schedule";
+import { readAdminSchedule } from "@/lib/admin-schedule-data";
+import { isCalendarDay, omahaToday } from "@/lib/availability";
+import { updateScheduleDrive } from "@/lib/schedule-drives";
+
+export async function saveScheduleDrive(form: FormData) {
+  if (!await adminSignedIn()) redirect("/admin?section=schedule&status=signin");
+  if (!storageConfigured()) redirect("/admin?section=schedule&status=storage");
+  const id = form.get("id");
+  const date = form.get("date");
+  const intent = form.get("intent");
+  const today = omahaToday();
+  const week = scheduleWeek(typeof date === "string" ? date : undefined, today);
+  const params = new URLSearchParams({ section: "schedule", date: week.start });
+  if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) ||
+      typeof date !== "string" || !isCalendarDay(date) || !week.dates.includes(date) ||
+      (intent !== "assign" && intent !== "clear")) {
+    params.set("status", "invalid-drive");
+    redirect("/admin?" + params.toString());
+  }
+  const { days, incomplete } = await readAdminSchedule(date, today);
+  if (!days.find(day => day.date === date)?.handoffs.some(visit => visit.id === id)) {
+    params.set("status", incomplete ? "drive-error" : "invalid-drive");
+    redirect("/admin?" + params.toString() + "#schedule-" + date);
+  }
+  const saved = await updateScheduleDrive(id, date, intent === "assign", today).catch(() => false);
+  params.set("status", saved ? "drive-saved" : "drive-error");
+  redirect("/admin?" + params.toString() + "#schedule-" + date);
+}

@@ -376,3 +376,36 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+
+/* Admin care schedule */
+.admin-schedule { display: grid; gap: 1rem; }
+.schedule-heading, .schedule-heading nav { display: flex; flex-wrap: wrap; gap: .45rem 1rem; align-items: end; }
+.schedule-heading { justify-content: space-between; }
+.schedule-heading p { margin-top: .35rem; color: var(--muted); }
+.schedule-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .4rem; }
+.schedule-days a { display: grid; align-content: start; justify-items: start; gap: .18rem; min-height: 58px; padding: .55rem .65rem; border: 1px solid var(--line); background: var(--white); color: var(--ink); line-height: 1.35; }
+.schedule-days a[aria-current="date"] { background: var(--soft); border-color: var(--accent); }
+.schedule-days time { font-weight: 700; text-decoration: underline; }
+.schedule-days a > span { font-size: .83rem; }
+.schedule-agenda { display: grid; gap: .75rem; }
+.schedule-day { display: grid; gap: .75rem; padding: clamp(.7rem, 2vw, 1.15rem); border: 1px solid var(--line); background: var(--white); }
+.schedule-day:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.schedule-day h3 { display: flex; align-items: center; gap: .65rem; }
+.schedule-day h3 > span, .schedule-drive-tag { width: fit-content; padding: .15rem .45rem; border-radius: .18rem; background: var(--soft); color: var(--accent-dark); font: 650 .78rem/1.35 var(--font-site-sans), Arial, sans-serif; }
+.schedule-day-columns { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: .75rem 1.3rem; }
+.schedule-day h4 { font-weight: 700; }
+.schedule-day h5 { margin-top: .35rem; color: var(--muted); font-size: .9rem; font-weight: 650; }
+.schedule-stay { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .48rem; overflow-wrap: anywhere; }
+.schedule-dog { min-height: 34px; max-width: 100%; }
+.schedule-source { color: var(--muted); font-size: .82rem; }
+.schedule-handoffs { display: grid; gap: .4rem; margin-top: .25rem; }
+.schedule-handoff { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .2rem .65rem; padding: .45rem .6rem; border: 1px solid var(--line); }
+.schedule-handoff[data-drive="true"] { border-inline-start: 4px solid var(--accent); background: var(--soft); }
+.schedule-handoff .schedule-drive-tag { margin-inline-start: .45rem; background: var(--accent-dark); color: var(--white); }
+.schedule-handoff p { color: var(--muted); font-size: .88rem; }
+@media (max-width: 930px) {
+  .schedule-days { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.2rem), 1fr)); }
+}
+@media (max-width: 620px) {
+  .schedule-day-columns { grid-template-columns: minmax(0, 1fr); }
+}

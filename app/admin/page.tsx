@@ -9,6 +9,7 @@ import { defaultPhotos, photoIsPublic, photoPlacements } from "@/lib/site-photos
 import { deletePhoto, saveCalendar, saveCalendarDefault, savePhotos, signIn, signOut } from "./actions";
 import { CalendarFields } from "./calendar-fields";
 import { PhotoUpload } from "./photo-upload";
+import { ScheduleAdmin } from "./schedule-panel";
 import { AlertsAdmin, BookingsAdmin, GoogleCalendarAdmin } from "./booking-panels";
 import { AppearanceAdmin, BrandAdmin, RatesAdmin, ReviewsAdmin, TypographyAdmin } from "./site-panels";
 
@@ -65,6 +66,9 @@ const notices: Record<string, string> = {
   "calendar-changed": "The Google Calendar event changed during approval. Restore its original dates or cancel it in Google Calendar, then retry here.",
   "calendar-event-remains": "The booking still has an active Google Calendar event. Cancel it there first, or retry approval to confirm it here.",
   "calendar-access": "The event couldn’t be verified. Check write access to the website booking calendar, then retry this request.",
+  "drive-saved": "Drive assignment saved.",
+  "drive-error": "The drive assignment couldn’t be saved. Try again.",
+  "invalid-drive": "Choose a handoff on the schedule to mark a drive.",
 };
 
 const placementLabels = { hero: "Homepage Hero", george: "George", milo: "Milo" } as const;
@@ -185,7 +189,7 @@ export default async function AdminPage({ searchParams }: {
   searchParams: Promise<{ section?: string; date?: string; status?: string; request?: string }>;
 }) {
   const query = await searchParams;
-  const tabs = { calendar: "Availability", photos: "Photos", bookings: "Bookings", google: "Google Calendar",
+  const tabs = { schedule: "Schedule", calendar: "Availability", photos: "Photos", bookings: "Bookings", google: "Google Calendar",
     rates: "Rates", reviews: "Reviews", appearance: "Appearance", brand: "Site Icons", typography: "Text Styles",
     alerts: "Alerts" } as const;
   const active = typeof query.section === "string" && Object.hasOwn(tabs, query.section) ? query.section : "calendar";
@@ -217,6 +221,7 @@ export default async function AdminPage({ searchParams }: {
               <Link key={section} href={"/admin?section=" + section} aria-current={active === section ? "page" : undefined}>{label}</Link>
             ))}
           </nav>
+          {active === "schedule" && <ScheduleAdmin date={typeof query.date === "string" ? query.date : undefined} />}
           {active === "calendar" && <CalendarAdmin date={typeof query.date === "string" ? query.date : omahaToday()} />}
           {active === "photos" && <PhotosAdmin />}
           {active === "bookings" && <BookingsAdmin requestId={requestId} />}

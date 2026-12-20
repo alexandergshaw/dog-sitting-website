@@ -139,6 +139,10 @@ async function events(calendarId: string, start: string, end: string, mustWrite:
   return results;
 }
 
+export function readRoverSchedule(calendarId: string, from: string, through: string) {
+  return events(calendarId, from, through, false, AbortSignal.timeout(8000));
+}
+
 export async function googleBookings(settings: GoogleSettings, today: string) {
   const through = lastPublicDay(today);
   const signal = AbortSignal.timeout(16_000);

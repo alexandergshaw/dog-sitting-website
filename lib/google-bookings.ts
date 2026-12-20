@@ -65,15 +65,15 @@ export function bookingOccupancy(event: GoogleEvent, settings: GoogleSettings, c
   return { service, dogs: dogCount(explicit?.[1]) ?? listed ?? (settings.oneDogPerBooking ? 1 : undefined) };
 }
 
-export function occupiedDates(event: GoogleEvent, from: string, through: string, allowPoint = false): string[] {
+export function googleEventRange(event: GoogleEvent, allowPoint = false) {
   let start: string;
   let end: string;
   if (event.start?.date && event.end?.date && isCalendarDay(event.start.date) && isCalendarDay(event.end.date)) {
     start = event.start.date;
     end = shiftDay(event.end.date, -1);
   } else {
-    const first = timestamp(event.start);
-    const last = timestamp(event.end);
+    const first = googleEventTimestamp(event.start);
+    const last = googleEventTimestamp(event.end);
     // Some confirmed Rover stays sync as a single timestamp. Count its local day.
     const roverPoint = allowPoint && last === first;
     if (!(last > first || roverPoint)) throw new Error("Invalid Google Calendar event span");
@@ -81,6 +81,11 @@ export function occupiedDates(event: GoogleEvent, from: string, through: string,
     end = roverPoint ? start : omahaToday(new Date(last - 1));
   }
   if (end < start) throw new Error("Invalid Google Calendar event dates");
+  return { start, end };
+}
+
+export function occupiedDates(event: GoogleEvent, from: string, through: string, allowPoint = false): string[] {
+  const { start, end } = googleEventRange(event, allowPoint);
   const result: string[] = [];
   for (let date = start < from ? from : start; date <= end && date <= through; date = shiftDay(date, 1)) {
     result.push(date);
@@ -88,7 +93,7 @@ export function occupiedDates(event: GoogleEvent, from: string, through: string,
   return result;
 }
 
-function timestamp(value?: GoogleEventDate) {
+export function googleEventTimestamp(value?: GoogleEventDate) {
   const text = value?.dateTime;
   if (!text) return NaN;
   if (/(Z|[+-]\d{2}:\d{2})$/i.test(text)) return Temporal.Instant.from(text).epochMilliseconds;

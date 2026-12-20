@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { buildSchedule, scheduleWeek } from "./admin-schedule";
+import type { BookingRequest } from "./booking-requests";
+import type { GoogleEvent, GoogleSettings } from "./google-bookings";
+
+const dates = scheduleWeek("2026-12-20", "2026-12-20").dates;
+const settings: GoogleSettings = {
+  bookingCalendarId: "website@example.test", roverCalendarId: "rover@example.test",
+  boardingText: "boarding", daycareText: "daycare", confirmedText: "", oneDogPerBooking: false,
+};
+const boarding: BookingRequest = {
+  id: "board", service: "boarding", status: "approved", first: "2026-12-13", last: "2026-12-16", dogs: 2,
+  email: "owner@example.test", createdAt: 0,
+  details: { dogName: "Maple", weight: 14, crateTrained: true, dropoff: "2026-12-13T18:00", pickup: "2026-12-16T00:10",
+    additionalDogs: [{ dogName: "Fern", weight: 12, crateTrained: false }] },
+};
+const weekly: BookingRequest = {
+  ...boarding, id: "series", service: "daycare", first: "2026-12-14", last: "2026-12-18",
+  visits: ["2026-12-14", "2026-12-18"], dogs: 1,
+  details: { dogName: "Poppy", weight: 10, crateTrained: true, dropoff: "2026-12-14T09:00", pickup: "2026-12-14T17:00" },
+};
+
+describe("owner schedule", () => {
+  it("uses Monday-to-Sunday Omaha dates with bounded navigation", () => {
+    expect(dates[0]).toBe("2026-12-14");
+    expect(dates.at(-1)).toBe("2026-12-20");
+    expect(scheduleWeek("2026-02-30", "2026-12-20").dates).toEqual(dates);
+    expect(scheduleWeek("1900-01-01", "2026-12-20").dates).toEqual(dates);
+  });
+
+  it("preserves overlapping stays, checkout, handoff windows and selected visits only", () => {
+    const { days } = buildSchedule(dates, [boarding, weekly, { ...weekly, id: "pending", status: "pending" },
+      { ...weekly, id: "cancelled", status: "cancelled" }], []);
+    expect(days.map(day => day.stays.map(stay => stay.name))).toEqual([
+      ["Maple and Fern", "Poppy"], ["Maple and Fern"], ["Maple and Fern"], [], ["Poppy"], [], [],
+    ]);
+    expect(days[0].handoffs.map(handoff => handoff.kind)).toEqual(["dropoff", "pickup"]);
+    expect(days[0].handoffs[0].label).toMatch(/8:30.*9:30/u);
+    expect(days[2].handoffs[0].label).toMatch(/Dec 15.*Dec 16/u);
+    expect(days[4].handoffs[0].id).not.toBe(days[0].handoffs[0].id);
+    expect(days[0].handoffs[0].id).not.toBe(days[0].handoffs[1].id);
+    const retimed = { ...weekly, details: { ...weekly.details!, dropoff: "2026-12-14T10:00" } };
+    expect(buildSchedule(dates, [retimed], []).days[0].handoffs[0].id).toBe(days[0].handoffs[0].id);
+  });
+
+  it("imports confirmed Rover stays once and keeps calendar-only timing explicit", () => {
+    const rover: GoogleEvent = { id: "same", status: "confirmed", summary: "Hazel / Example Owner: boarding",
+      start: { date: "2026-12-14" }, end: { date: "2026-12-16" } };
+    const timed: GoogleEvent = { id: "timed", status: "confirmed", summary: "Daisy: doggy daycare",
+      start: { dateTime: "2026-12-17T08:30:00-06:00" }, end: { dateTime: "2026-12-17T16:00:00-06:00" } };
+    const { days, skippedRover } = buildSchedule(dates, [], [
+      rover, rover, timed,
+      { ...rover, id: "request", summary: "Unconfirmed: boarding request" },
+      { ...rover, id: "tentative", status: "tentative" }, { ...rover, id: "cancelled", status: "cancelled" },
+      { ...rover, id: "website", extendedProperties: { private: { dogDenBooking: "book" } } },
+      { ...rover, id: "broken", start: {} },
+    ], settings);
+    expect(skippedRover).toBe(1);
+    expect(days.map(day => day.stays.map(stay => stay.name))).toEqual([["Hazel"], ["Hazel"], [], ["Daisy"], [], [], []]);
+    expect(days[0].handoffs[0]).toMatchObject({ kind: "dropoff", stay: { source: "Rover" } });
+    expect(days[1].handoffs[0].label).toBeUndefined();
+    expect(days[3].handoffs[0].label).toBe("8:30 AM · Rover calendar");
+    expect(days[3].handoffs[1].label).toBe("4:00 PM · Rover calendar");
+  });
+});

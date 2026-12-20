@@ -4,7 +4,10 @@ import { bookingDogNames, confirmationWindow, handoffWindow, omahaTimeZone, omah
 import type { BookingRequest } from "./booking-requests";
 import { bookingOccupancy, googleEventRange, googleEventTimestamp, projectRoverHandoffs, roverUnpairedRange, shiftDay, type GoogleEvent, type GoogleSettings } from "./google-bookings";
 
-export type ScheduleStay = { id: string; name: string; dogs?: number; service: CareService; source: "Website" | "Rover" };
+export type ScheduleStay = {
+  id: string; name: string; dogs?: number; service: CareService; source: "Website" | "Rover";
+  dates?: { first: string; last: string };
+};
 type HandoffKind = "dropoff" | "pickup";
 export type ScheduleHandoff = { id: string; legacyDriveId?: string; stay: ScheduleStay; kind: HandoffKind; time?: number; label?: string };
 export type ScheduleDay = { date: string; stays: ScheduleStay[]; handoffs: ScheduleHandoff[] };
@@ -68,6 +71,7 @@ export function buildSchedule(
     const stay: ScheduleStay = {
       id: booking.id, name: booking.details ? bookingDogNames(booking.details) : "Dog name unavailable",
       dogs: booking.dogs, source: "Website", service: booking.service,
+      dates: { first: booking.first, last: booking.last },
     };
     const visits = booking.visits ? new Set(booking.visits) : undefined;
     for (const [date, day] of days) {
@@ -89,7 +93,8 @@ export function buildSchedule(
       handoff(stay, leg.date, leg.kind, { time: leg.start, label: time + " · Rover calendar" }, leg.id);
     }
     for (const { dropoff, pickup, dogs } of projection.stays) {
-      const stay: ScheduleStay = { id: dropoff.id, name: dropoff.name, dogs, service: "boarding", source: "Rover" };
+      const stay: ScheduleStay = { id: dropoff.id, name: dropoff.name, dogs, service: "boarding", source: "Rover",
+        dates: { first: dropoff.date, last: pickup.date } };
       for (const [date, day] of days) if (date >= dropoff.date && date <= pickup.date) day.stays.push(stay);
       roverLeg(stay, dropoff);
       roverLeg(stay, pickup);
@@ -124,7 +129,8 @@ export function buildSchedule(
         if (seen.has(event.id)) continue;
         seen.add(event.id);
         const name = separator < 0 ? "" : title.slice(0, separator).split(" / ")[0].trim();
-        const stay: ScheduleStay = { id: event.id, name: name || "Rover booking", dogs: care.dogs, service: care.service, source: "Rover" };
+        const stay: ScheduleStay = { id: event.id, name: name || "Rover booking", dogs: care.dogs, service: care.service, source: "Rover",
+          dates: { first: range.start, last: timed ? omahaToday(new Date(end)) : range.end } };
         for (const [date, day] of days) {
           if (date >= range.start && date <= range.end) day.stays.push(stay);
         }
@@ -144,4 +150,15 @@ export function buildSchedule(
       a.kind.localeCompare(b.kind) || a.stay.name.localeCompare(b.stay.name));
   }
   return { days: [...days.values()], skippedRover };
+}
+
+export function dayBoardingRoster(day: ScheduleDay) {
+  const boarding = day.stays.filter(stay => stay.service === "boarding");
+  return {
+    carryovers: boarding.filter(stay => stay.dates && stay.dates.first < day.date),
+    arrivals: boarding.filter(stay => stay.dates?.first === day.date),
+    daycare: day.stays.filter(stay => stay.service === "daycare"),
+    extraPickups: day.handoffs.filter(visit => visit.kind === "pickup" && visit.stay.service === "boarding" &&
+      visit.stay.dates && !boarding.some(stay => stay.source === visit.stay.source && stay.id === visit.stay.id)).map(visit => visit.stay),
+  };
 }

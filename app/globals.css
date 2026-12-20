@@ -208,6 +208,15 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-text-number { width: min(100%, 13rem); }
 .booking-text-number input { width: 100%; }
 .booking-text-controls > p:empty { display: none; }
+.capacity-by-day { display: grid; gap: .65rem; }
+.capacity-day-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .65rem; }
+.capacity-day { display: flex; flex-direction: column; gap: .4rem; padding: .7rem; border: 1px solid var(--line); background: var(--white); }
+.capacity-day h4 { margin-block-start: .2rem; font-size: .92rem; }
+.capacity-day li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .4rem; overflow-wrap: anywhere; }
+.capacity-day li span { color: var(--muted); font-size: .82rem; }
+.capacity-day li small { color: var(--accent-dark); flex-basis: 100%; }
+.capacity-day li .text-link { min-height: 44px; }
+.capacity-day-actions { display: flex; flex-wrap: wrap; gap: 0 .7rem; margin-block-start: auto; }
 .admin-dates ul { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .7rem; }
 .admin-photo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .85rem; list-style: none; padding: 0; }
 .admin-thumbnail { position: relative; overflow: hidden; aspect-ratio: 4 / 3; background: var(--paper); }

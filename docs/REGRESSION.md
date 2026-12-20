@@ -134,3 +134,12 @@ details. Decline queues an idempotent decision email without creating a calendar
 event. Live channels are interactive and no SMS or Nextdoor message is sent by the
 site. Tests cover channel-independent deduplication, rejecting a Rover form POST,
 and retrying identical decline emails without a calendar attachment.
+
+## Daily Capacity Carryovers
+
+Admin Availability shows seven days of named boarding carryovers, arrivals, and
+daycare alongside the open counts computed for the website. Checkout stays show
+Pickup Today, and same-week or earlier-week starts remain identified as carryovers
+on each day they occupy. Repeated daycare visits remain independent days. Each day
+links to its capacity editor and actual handoffs. The roster stays private and
+indicates incomplete source coverage.

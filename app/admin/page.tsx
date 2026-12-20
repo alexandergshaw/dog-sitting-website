@@ -8,6 +8,7 @@ import { readCalendar, readCalendarDefault, readPhotoLibrary } from "@/lib/site-
 import { defaultPhotos, photoIsPublic, photoPlacements } from "@/lib/site-photos";
 import { deletePhoto, saveCalendar, saveCalendarDefault, savePhotos, signIn, signOut } from "./actions";
 import { CalendarFields } from "./calendar-fields";
+import { CapacityByDay } from "./capacity-by-day";
 import { PhotoUpload } from "./photo-upload";
 import { ScheduleAdmin } from "./schedule-panel";
 import { BookingOperationsAdmin } from "./operations-panel";
@@ -96,6 +97,7 @@ async function CalendarAdmin({ date }: { date: string }) {
   const upcoming = Object.entries(result.data).filter(([day]) => day >= today).sort(([a], [b]) => a.localeCompare(b));
   return (
     <>
+      <CapacityByDay first={selected} today={today} />
       <form action={saveCalendarDefault} className="admin-form" aria-labelledby="calendar-default-title">
         <h2 id="calendar-default-title">Default Daily Capacity</h2>
         <input type="hidden" name="revision" value={defaults.revision} />
@@ -111,7 +113,7 @@ async function CalendarAdmin({ date }: { date: string }) {
         <label>Date to Edit<input name="date" type="date" min={today} defaultValue={selected} required /></label>
         <button className="button" type="submit">Load Date</button>
       </form>
-      <form action={saveCalendar} className="admin-form">
+      <form id="edit-day-capacity" action={saveCalendar} className="admin-form">
         <input type="hidden" name="revision" value={result.revision} />
         <input type="hidden" name="date" value={selected} />
         <h2>Availability for <time dateTime={selected}>{selected}</time></h2>

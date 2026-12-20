@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSchedule, scheduleWeek } from "./admin-schedule";
+import { buildSchedule, dayBoardingRoster, scheduleWeek } from "./admin-schedule";
 import type { BookingRequest } from "./booking-requests";
 import { indexGoogleBookings, type GoogleEvent, type GoogleSettings } from "./google-bookings";
 import { scheduleDriveAssigned } from "./schedule-drives";
@@ -42,6 +42,21 @@ describe("owner schedule", () => {
     expect(days[0].handoffs[0].id).not.toBe(days[0].handoffs[1].id);
     const retimed = { ...weekly, details: { ...weekly.details!, dropoff: "2026-12-14T10:00" } };
     expect(buildSchedule(dates, [retimed], []).days[0].handoffs[0].id).toBe(days[0].handoffs[0].id);
+  });
+
+  it("keeps named boarding carryovers and checkout visible without carrying daycare between visits", () => {
+    const arrival: BookingRequest = { ...boarding, id: "arriving", first: "2026-12-15", last: "2026-12-17",
+      details: { ...boarding.details!, additionalDogs: undefined, dogName: "Clover" }, dogs: 1 };
+    const { days } = buildSchedule(dates, [boarding, weekly, arrival], []);
+    expect(dayBoardingRoster(days[0]).carryovers.map(stay => stay.name)).toEqual(["Maple and Fern"]);
+    expect(dayBoardingRoster(days[0]).daycare.map(stay => stay.name)).toEqual(["Poppy"]);
+    expect(dayBoardingRoster(days[1]).arrivals.map(stay => stay.name)).toEqual(["Clover"]);
+    expect(dayBoardingRoster(days[1]).daycare).toEqual([]);
+    expect(dayBoardingRoster(days[2]).carryovers.map(stay => [stay.name, stay.dates?.last])).toEqual([
+      ["Clover", "2026-12-17"], ["Maple and Fern", "2026-12-16"],
+    ]);
+    expect(dayBoardingRoster(days[4]).carryovers).toEqual([]);
+    expect(dayBoardingRoster(days[4]).daycare.map(stay => stay.name)).toEqual(["Poppy"]);
   });
 
   it("imports confirmed Rover stays once and keeps calendar-only timing explicit", () => {

@@ -2,9 +2,13 @@ import Link from "next/link";
 import type { ScheduleHandoff, ScheduleStay } from "@/lib/admin-schedule";
 import { readAdminSchedule } from "@/lib/admin-schedule-data";
 import { bookingDateText, omahaToday } from "@/lib/availability";
+import { omahaTimestamp } from "@/lib/booking-details";
 import { serviceLabel } from "@/lib/google-bookings";
 import { readScheduleDrives } from "@/lib/schedule-drives";
+import { loadScheduleObligations, scheduleDate } from "@/lib/schedule-obligations";
 import { saveScheduleDrive } from "./schedule-actions";
+import { BookingChangeControls } from "./booking-change-controls";
+import { AddObligation, Obligation, obligationTime } from "./schedule-obligation-controls";
 
 const dateRange = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
@@ -46,13 +50,32 @@ function Handoff({ visit, date, assigned, editable }: {
   );
 }
 
-export async function ScheduleAdmin({ date }: { date?: string }) {
+export async function ScheduleAdmin({ date, notice }: { date?: string; notice?: string }) {
   const today = omahaToday();
-  const [{ week, days, skippedRover, website, rover, incomplete }, drives] = await Promise.all([
+  const [{ week, days, skippedRover, website, requests, change, approval, rover, incomplete }, drives, obligations] = await Promise.all([
     readAdminSchedule(date, today),
     readScheduleDrives().catch(() => null),
+    loadScheduleObligations().catch(() => null),
   ]);
-  const myDrives = days.flatMap(day => day.handoffs.filter(visit => drives?.data[visit.id]).map(visit => ({ date: day.date, visit })));
+  const weekObligations = obligations?.items.filter(item => week.dates.includes(item.date)) ?? [];
+  const selectedDate = scheduleDate(date ?? "", today) ?? today;
+  const myDrives = days.flatMap(day => [
+    ...day.handoffs.filter(visit => drives?.data[visit.id]).map(visit => ({
+      id: visit.id, title: (visit.kind === "dropoff" ? "Drop-Off" : "Pickup") + " · " + visit.stay.name,
+      time: visit.time, label: visit.label,
+    })),
+    ...weekObligations.filter(item => item.date === day.date && item.kind === "Drive").map(item => ({
+      id: item.id, title: item.title, time: item.start ? omahaTimestamp(item.date + "T" + item.start) : undefined,
+      label: obligationTime(item),
+    })),
+  ].sort((a, b) => (a.time ?? Number.MAX_SAFE_INTEGER) - (b.time ?? Number.MAX_SAFE_INTEGER))
+    .map(item => ({ ...item, date: day.date })));
+  const managementDays = new Map<string, string>();
+  for (const day of [...days.filter(day => day.date >= today), ...days.filter(day => day.date < today)]) {
+    for (const stay of day.stays) {
+      if (stay.source === "Website" && !managementDays.has(stay.id)) managementDays.set(stay.id, day.date);
+    }
+  }
 
   return (
     <section className="admin-schedule" aria-labelledby="schedule-title">
@@ -75,55 +98,73 @@ export async function ScheduleAdmin({ date }: { date?: string }) {
         <p className="admin-help">Rover entries come from Google Calendar. Check their status in Rover if your feed includes requests.</p>}
       {skippedRover > 0 && <p role="status">Some Rover stays couldn’t be read. Check the original events in Google Calendar.</p>}
       {!drives && <p role="status">Drive assignments couldn’t be loaded. Try refreshing before marking a drive.</p>}
+      {obligations ? <AddObligation id={obligations.draft} date={selectedDate} /> :
+        <p role="status">Obligations couldn’t be loaded. Try refreshing this page.</p>}
 
-      {drives && <details className="schedule-drives" open={myDrives.length > 0}>
+      {(drives || myDrives.length > 0) && <details className="schedule-drives" open={myDrives.length > 0}>
         <summary>My Drives This Week ({myDrives.length})</summary>
-        {myDrives.length === 0 ? <p>No handoffs marked as drives.</p> :
-          <ul>{myDrives.map(({ date, visit }) => <li key={visit.id}>
-            <a className="text-link" href={"#schedule-" + date}>{bookingDateText(date)} · {visit.kind === "dropoff" ? "Drop-Off" : "Pickup"} · {visit.stay.name}</a>
-            {visit.label && <span>{visit.label}</span>}
+        {myDrives.length === 0 ? <p>No drives scheduled.</p> :
+          <ul>{myDrives.map(item => <li key={item.id}>
+            <a className="text-link" href={"#schedule-" + item.date}>{bookingDateText(item.date)} · {item.title}</a>
+            {item.label && <span>{item.label}</span>}
           </li>)}</ul>}
       </details>}
       <nav aria-label="Days This Week" className="schedule-days">
         {days.map(day => {
-          const count = day.handoffs.filter(event => drives?.data[event.id]).length;
+          const items = weekObligations.filter(item => item.date === day.date);
+          const count = day.handoffs.filter(event => drives?.data[event.id]).length + items.filter(item => item.kind === "Drive").length;
           return <a key={day.date} href={"#schedule-" + day.date} aria-current={day.date === today ? "date" : undefined}>
             <time dateTime={day.date}>{bookingDateText(day.date)}</time>
             <span>{day.stays.length} {day.stays.length === 1 ? "stay" : "stays"} · {day.handoffs.length} {day.handoffs.length === 1 ? "handoff" : "handoffs"}</span>
+            {items.length > 0 && <span>{items.length} {items.length === 1 ? "obligation" : "obligations"}</span>}
             {count > 0 && <span className="schedule-drive-tag">{count} {count === 1 ? "drive" : "drives"}</span>}
           </a>;
         })}
       </nav>
 
       <div className="schedule-agenda">
-        {days.map(day => (
-          <section key={day.date} id={"schedule-" + day.date} className="schedule-day" tabIndex={-1}
-            aria-labelledby={"schedule-title-" + day.date}>
-            <h3 id={"schedule-title-" + day.date}><time dateTime={day.date}>{bookingDateText(day.date)}</time>{day.date === today && <span>Today</span>}</h3>
-            {day.stays.length === 0 && day.handoffs.length === 0 ?
-              <p>{(incomplete || day.date < today) ? "No recorded care or handoffs in the available data." : "No scheduled care or handoffs."}</p> :
-              <div className="schedule-day-columns">
-                <div>
-                  <h4>Dogs in Care</h4>
-                  {(["daycare", "boarding"] as const).map(service => {
-                    const stays = day.stays.filter(stay => stay.service === service);
-                    if (!stays.length) return null;
-                    return <div key={service}>
-                      <h5>{serviceLabel[service]}</h5>
-                      <ul>{stays.map(stay => <li key={stay.source + stay.id} className="schedule-stay"><StayLabel stay={stay} /></li>)}</ul>
-                    </div>;
-                  })}
-                  {day.stays.length === 0 && <p>Handoffs only</p>}
-                </div>
-                <div>
-                  <h4>Drop-Offs and Pickups</h4>
-                  {day.handoffs.length > 0 ?
-                    <ul className="schedule-handoffs">{day.handoffs.map(visit => <Handoff key={visit.id} visit={visit} date={day.date}
-                      assigned={Boolean(drives?.data[visit.id])} editable={Boolean(drives)} />)}</ul> : <p>No handoffs</p>}
-                </div>
+        {days.map(day => {
+          const manages = requests.filter(request => managementDays.get(request.id) === day.date &&
+            (request.last >= today || change?.id === request.id));
+          const items = weekObligations.filter(item => item.date === day.date);
+          return (
+            <section key={day.date} id={"schedule-" + day.date} className="schedule-day" tabIndex={-1}
+              aria-labelledby={"schedule-title-" + day.date}>
+              <h3 id={"schedule-title-" + day.date}><time dateTime={day.date}>{bookingDateText(day.date)}</time>{day.date === today && <span>Today</span>}</h3>
+              {notice && date && day.date === selectedDate && <p role="status" className="admin-status">{notice}</p>}
+              {day.stays.length === 0 && day.handoffs.length === 0 ?
+                <p>{(incomplete || day.date < today) ? "No recorded care or handoffs in the available data." : "No scheduled care or handoffs."}</p> :
+                <div className="schedule-day-columns">
+                  <div>
+                    <h4>Dogs in Care</h4>
+                    {(["daycare", "boarding"] as const).map(service => {
+                      const stays = day.stays.filter(stay => stay.service === service);
+                      if (!stays.length) return null;
+                      return <div key={service}>
+                        <h5>{serviceLabel[service]}</h5>
+                        <ul>{stays.map(stay => <li key={stay.source + stay.id} className="schedule-stay"><StayLabel stay={stay} /></li>)}</ul>
+                      </div>;
+                    })}
+                    {day.stays.length === 0 && <p>Handoffs only</p>}
+                  </div>
+                  <div>
+                    <h4>Drop-Offs and Pickups</h4>
+                    {day.handoffs.length > 0 ?
+                      <ul className="schedule-handoffs">{day.handoffs.map(visit => <Handoff key={visit.id} visit={visit} date={day.date}
+                        assigned={Boolean(drives?.data[visit.id])} editable={Boolean(drives)} />)}</ul> : <p>No handoffs</p>}
+                  </div>
+                </div>}
+              {manages.length > 0 && <div className="schedule-booking-controls">
+                {manages.map(request => <BookingChangeControls key={request.id} request={request} date={day.date}
+                  change={change} approval={approval} />)}
               </div>}
-          </section>
-        ))}
+              {items.length > 0 && <div>
+                <h4>Obligations</h4>
+                <ul className="schedule-obligations">{items.map(item => <Obligation key={item.id + item.revision} obligation={item} />)}</ul>
+              </div>}
+            </section>
+          );
+        })}
       </div>
     </section>
   );

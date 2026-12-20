@@ -407,6 +407,12 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .schedule-handoff[data-drive="true"] { border-inline-start: 4px solid var(--accent); background: var(--soft); }
 .schedule-handoff .schedule-drive-tag { margin-inline-start: .45rem; background: var(--accent-dark); color: var(--white); }
 .schedule-handoff p { color: var(--muted); font-size: .88rem; }
+.schedule-obligations, .schedule-booking-controls { display: grid; gap: .4rem; }
+.schedule-obligation { padding: .45rem .6rem; border: 1px solid var(--line); overflow-wrap: anywhere; }
+.schedule-obligation summary, .schedule-booking-controls summary { min-height: 44px; align-content: center; cursor: pointer; font-weight: 650; }
+.schedule-booking-controls > :empty { display: none; }
+.schedule-obligation-form { margin: .35rem 0 .65rem; }
+.schedule-obligation-form :is(input, select) { min-width: 0; }
 @media (max-width: 930px) {
   .schedule-days { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.2rem), 1fr)); }
 }

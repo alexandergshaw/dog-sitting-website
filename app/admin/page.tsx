@@ -68,6 +68,11 @@ const notices: Record<string, string> = {
   "calendar-event-remains": "The booking still has an active Google Calendar event. Cancel it there first, or retry approval to confirm it here.",
   "calendar-access": "The event couldn’t be verified. Check write access to the website booking calendar, then retry this request.",
   "drive-saved": "Drive assignment saved.",
+  "obligation-saved": "Obligation saved.",
+  "obligation-removed": "Obligation removed.",
+  "obligation-invalid": "Enter a title, a date within the schedule, and valid Omaha times. An end time requires a start time.",
+  "obligation-conflict": "This obligation changed in another tab. Review the latest schedule and try again.",
+  "obligation-error": "The private schedule couldn’t be saved. Try again in a moment.",
   "drive-error": "The drive assignment couldn’t be saved. Try again.",
   "invalid-drive": "Choose a handoff on the schedule to mark a drive.",
   "owner-test-unavailable": "Connect the provider and save an owner destination before sending a test.",
@@ -208,7 +213,8 @@ export default async function AdminPage({ searchParams }: {
         <h1>Omaha Dog Den Admin</h1>
         {signedIn && <form action={signOut}><button className="admin-secondary" type="submit">Sign Out</button></form>}
       </div>
-      {notice && <p role="status" className="admin-status">{notice}</p>}
+      {notice && !(signedIn && active === "schedule" && typeof query.date === "string") &&
+        <p role="status" className="admin-status">{notice}</p>}
       {!signedIn ? (
         adminConfigured() ? (
           <form action={signIn} className="admin-form">
@@ -226,7 +232,7 @@ export default async function AdminPage({ searchParams }: {
               <Link key={section} href={"/admin?section=" + section} aria-current={active === section ? "page" : undefined}>{label}</Link>
             ))}
           </nav>
-          {active === "schedule" && <ScheduleAdmin date={typeof query.date === "string" ? query.date : undefined} />}
+          {active === "schedule" && <ScheduleAdmin date={typeof query.date === "string" ? query.date : undefined} notice={notice} />}
           {active === "operations" && <BookingOperationsAdmin />}
           {active === "calendar" && <CalendarAdmin date={typeof query.date === "string" ? query.date : omahaToday()} />}
           {active === "photos" && <PhotosAdmin />}

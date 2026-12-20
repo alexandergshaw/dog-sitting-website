@@ -19,6 +19,7 @@ import {
   googleSettingsPath, readGoogleSettings, removeGoogleBooking, writeGoogleBooking, writeGoogleHandoffs,
 } from "@/lib/google-calendar";
 import { readCalendarCapacity } from "@/lib/site-content";
+import { scheduleDate } from "@/lib/schedule-obligations";
 
 function value(form: FormData, name: string) {
   const input = form.get(name);
@@ -136,8 +137,13 @@ export async function changeApprovedBooking(form: FormData) {
   await verifyOwner();
   const id = value(form, "id");
   const intent = value(form, "intent");
+  const date = scheduleDate(value(form, "scheduleDate"), omahaToday());
+  function finish(status: string): never {
+    if (date) redirect("/admin?" + new URLSearchParams({ section: "schedule", date, status }) + "#schedule-" + date);
+    result("bookings", status);
+  }
   if (!/^[a-f0-9-]{36}$/.test(id) || !["reschedule", "cancel-booking", "retry-change"].includes(intent)) {
-    result("bookings", "missing");
+    finish("missing");
   }
 
   let status = "booking-change-error";
@@ -153,7 +159,7 @@ export async function changeApprovedBooking(form: FormData) {
   if (status === "booking-rescheduled" || status === "booking-cancelled") {
     await notifyGuestOfApproval(id).catch(() => undefined);
   }
-  result("bookings", status);
+  finish(status);
 }
 
 async function updateApprovedBooking(id: string, intent: string, form: FormData) {

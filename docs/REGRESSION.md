@@ -93,3 +93,10 @@ Node 24. The longer cases run complete subprocess workflows. Their outer
 timeouts and the affected supervisor fixture deadlines now allow those
 workflows to finish on slower runners. Production policy defaults, the
 individual subprocess limits, and test assertions remain in place.
+
+## Editable Admin Schedule
+
+The Schedule tab supports dated private obligations, including driving tasks, with
+optional Omaha start and end times. It also exposes the existing Google Calendar
+booking update and cancellation flow. Regression coverage includes invalid dates
+and times, private-storage races, stale edits, and duplicate creates.

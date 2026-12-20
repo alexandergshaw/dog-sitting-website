@@ -7,6 +7,17 @@ import { scheduleWeek } from "@/lib/admin-schedule";
 import { readAdminSchedule } from "@/lib/admin-schedule-data";
 import { isCalendarDay, omahaToday } from "@/lib/availability";
 import { updateScheduleDrive } from "@/lib/schedule-drives";
+import { scheduleDate, updateScheduleObligation } from "@/lib/schedule-obligations";
+
+export async function saveScheduleObligation(form: FormData) {
+  if (!await adminSignedIn()) redirect("/admin?section=schedule&status=signin");
+  if (!storageConfigured()) redirect("/admin?section=schedule&status=storage");
+  const today = omahaToday();
+  const fallback = scheduleDate(String(form.get("originalDate") ?? ""), today) ?? today;
+  const { date, status } = await updateScheduleObligation(form, today)
+    .catch(() => ({ date: fallback, status: "obligation-error" }));
+  redirect("/admin?" + new URLSearchParams({ section: "schedule", date, status }) + "#schedule-" + date);
+}
 
 export async function saveScheduleDrive(form: FormData) {
   if (!await adminSignedIn()) redirect("/admin?section=schedule&status=signin");

@@ -34,6 +34,7 @@ export async function saveScheduleDrive(form: FormData) {
     params.set("status", "invalid-drive");
     redirect("/admin?" + params.toString());
   }
+  params.set("date", date);
   const { days, incomplete } = await readAdminSchedule(date, today);
   if (!days.find(day => day.date === date)?.handoffs.some(visit => visit.id === id)) {
     params.set("status", incomplete ? "drive-error" : "invalid-drive");

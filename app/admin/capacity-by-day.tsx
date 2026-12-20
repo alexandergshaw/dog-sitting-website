@@ -60,7 +60,7 @@ export async function CapacityByDay({ first, today }: { first: string; today: st
         const { carryovers, arrivals, daycare, extraPickups } = dayBoardingRoster(day);
         return <article key={day.date} className="capacity-day" aria-labelledby={"capacity-title-" + day.date}>
           <h3 id={"capacity-title-" + day.date}><time dateTime={day.date}>{bookingDateText(day.date)}</time></h3>
-          <OpenSpots slots={availability?.slots[day.date]} date={day.date} today={today} />
+          <OpenSpots slots={availability?.canRequest ? availability.slots[day.date] : undefined} date={day.date} today={today} />
           <Roster title="Boarding From Yesterday" stays={carryovers} date={day.date} boarding />
           <Roster title="Boarding Arrivals" stays={arrivals} date={day.date} boarding />
           <Roster title="Boarding Pickups" stays={extraPickups} date={day.date} />

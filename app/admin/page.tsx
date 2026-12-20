@@ -10,6 +10,7 @@ import { deletePhoto, saveCalendar, saveCalendarDefault, savePhotos, signIn, sig
 import { CalendarFields } from "./calendar-fields";
 import { PhotoUpload } from "./photo-upload";
 import { ScheduleAdmin } from "./schedule-panel";
+import { BookingOperationsAdmin } from "./operations-panel";
 import { AlertsAdmin, BookingsAdmin, GoogleCalendarAdmin } from "./booking-panels";
 import { AppearanceAdmin, BrandAdmin, RatesAdmin, ReviewsAdmin, TypographyAdmin } from "./site-panels";
 
@@ -69,6 +70,10 @@ const notices: Record<string, string> = {
   "drive-saved": "Drive assignment saved.",
   "drive-error": "The drive assignment couldn’t be saved. Try again.",
   "invalid-drive": "Choose a handoff on the schedule to mark a drive.",
+  "owner-test-unavailable": "Connect the provider and save an owner destination before sending a test.",
+  "owner-test-recent": "A test was attempted recently. Check its status before sending another.",
+  "owner-test-accepted": "The provider accepted the owner test. Check the recipient’s inbox or phone to confirm.",
+  "owner-test-check": "The test could not be confirmed. Check the delivery status before sending another.",
 };
 
 const placementLabels = { hero: "Homepage Hero", george: "George", milo: "Milo" } as const;
@@ -189,7 +194,7 @@ export default async function AdminPage({ searchParams }: {
   searchParams: Promise<{ section?: string; date?: string; status?: string; request?: string }>;
 }) {
   const query = await searchParams;
-  const tabs = { schedule: "Schedule", calendar: "Availability", photos: "Photos", bookings: "Bookings", google: "Google Calendar",
+  const tabs = { schedule: "Schedule", operations: "Operations", calendar: "Availability", photos: "Photos", bookings: "Bookings", google: "Google Calendar",
     rates: "Rates", reviews: "Reviews", appearance: "Appearance", brand: "Site Icons", typography: "Text Styles",
     alerts: "Alerts" } as const;
   const active = typeof query.section === "string" && Object.hasOwn(tabs, query.section) ? query.section : "calendar";
@@ -222,6 +227,7 @@ export default async function AdminPage({ searchParams }: {
             ))}
           </nav>
           {active === "schedule" && <ScheduleAdmin date={typeof query.date === "string" ? query.date : undefined} />}
+          {active === "operations" && <BookingOperationsAdmin />}
           {active === "calendar" && <CalendarAdmin date={typeof query.date === "string" ? query.date : omahaToday()} />}
           {active === "photos" && <PhotosAdmin />}
           {active === "bookings" && <BookingsAdmin requestId={requestId} />}

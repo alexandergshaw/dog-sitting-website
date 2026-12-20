@@ -13,5 +13,5 @@ export async function readAdminSchedule(date: string | undefined, today: string)
   ]);
   const { days, skippedRover } = buildSchedule(week.dates, website?.data.requests ?? [], rover?.events ?? [], rover?.settings);
   const incomplete = !website || !rover || !rover.settings.roverCalendarId || skippedRover > 0;
-  return { week, days, skippedRover, website: Boolean(website), rover, incomplete };
+  return { week, days, skippedRover, website: Boolean(website), requests: website?.data.requests ?? [], rover, incomplete };
 }

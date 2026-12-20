@@ -6,7 +6,7 @@ import { bookingDogs, daycareVisitDetails, requestDetails, type BookingDetails }
 import type { CalendarBooking } from "./google-calendar";
 
 type AlertState = "reserved" | "sending" | "sent" | "retry" | "failed" | "unconfirmed";
-type AlertAttempt = { key: string; state: AlertState; attempt: string; at: number; startedAt?: number };
+type AlertAttempt = { key: string; state: AlertState; attempt: string; at: number; startedAt?: number; providerId?: string };
 export type AlertOutcome = Extract<AlertState, "sent" | "retry" | "failed" | "unconfirmed">;
 const alertLeaseMs = 25_000;
 const providerRetryMs = 23 * 60 * 60 * 1000;
@@ -366,11 +366,12 @@ export function beginOwnerAlertSend(id: string, dropoff: string, attempt: string
   });
 }
 
-export function finishOwnerAlert(id: string, attempt: string, state: AlertOutcome) {
+export function finishOwnerAlert(id: string, attempt: string, state: AlertOutcome, providerId?: string) {
   return editQueue((queue) => {
     const request = queue.requests.find(item => item.id === id);
     if (!request?.alerts?.some(item => item.attempt === attempt && item.state === "sending")) return { value: undefined };
-    const alerts = request.alerts.map(item => item.attempt === attempt ? { ...item, state, at: Date.now() } : item);
+    const alerts = request.alerts.map(item => item.attempt === attempt ?
+      { ...item, state, at: Date.now(), ...(providerId && { providerId }) } : item);
     const requests = queue.requests.map(item => item.id === id ? { ...item, alerts } : item);
     return { next: { ...queue, requests }, value: undefined };
   });

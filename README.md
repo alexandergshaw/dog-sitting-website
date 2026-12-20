@@ -100,6 +100,18 @@ Call `GET /api/owner-alerts` every minute from a scheduler with
 configuration and use at least 32 characters. Scheduler cadence controls
 reminder precision. Reminders are attempted only for approved future drop-offs.
 
+**Admin → Operations** shows booking exceptions, the latest reminder-job
+heartbeat, and owner delivery tests. A provider’s acceptance is recorded
+separately from delivery. Twilio delivery status is available with the existing
+Messaging Service credentials. Set the optional `DOG_DEN_RESEND_STATUS_KEY`
+to a server-only Resend key with email read access for email delivery status.
+
+Vercel invokes the daily briefing at 12:00 and 13:00 UTC. Only the invocation
+in the 7:00–7:59 AM Omaha window can send, with one attempt per Omaha date.
+Set the sensitive Vercel `CRON_SECRET` before deploying. The briefing goes
+to the saved owner email, skips quiet days, and can be paused in Admin → Alerts.
+These two daily checks are separate from the existing minute reminder scheduler.
+
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More

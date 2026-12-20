@@ -89,6 +89,11 @@ export async function AlertsAdmin() {
       <label>Minutes Before Drop-Off
         <input type="number" name="leadMinutes" min={1} max={43200} step={1} defaultValue={settings.leadMinutes} required />
       </label>
+      <label className="admin-inline-check">
+        <input name="briefing" type="checkbox" defaultChecked={settings.briefing !== false} /> Email a Daily Briefing During the 7 AM Omaha Hour
+      </label>
+      <p className="admin-help">The briefing goes to the saved owner email address. Quiet days are skipped.</p>
+      <Link className="text-link" href="/admin?section=operations#operations-delivery">View Scheduler and Test Delivery</Link>
       {!process.env.DOG_DEN_ALERT_JOB_SECRET && <p className="admin-help">Automatic reminders need a scheduled alert job.</p>}
       <button className="button" type="submit">Save Owner Alerts</button>
     </form>

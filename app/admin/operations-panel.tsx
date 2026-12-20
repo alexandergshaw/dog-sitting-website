@@ -6,11 +6,11 @@ import { readAlertSettings } from "@/lib/owner-alerts";
 import { ownerDeliveryReady, ownerDeliveryStatus, validOwnerDestination, type OwnerChannel } from "@/lib/owner-delivery";
 import { sendOwnerDeliveryTest } from "./operations-actions";
 
-async function recentRunStatus(channel: OwnerChannel, run?: OwnerRun) {
+async function recentRunStatus(channel: OwnerChannel, now: number, run?: OwnerRun) {
   if (!run) return "No attempt recorded";
   if (run.outcome === "skipped") return "Quiet day · skipped";
   if (run.outcome === "retry") return "Provider asked to retry · this attempt was not sent";
-  if (run.outcome === "sending" && Date.now() - run.at > 120_000) return "Delivery unconfirmed";
+  if (run.outcome === "sending" && now - run.at > 120_000) return "Delivery unconfirmed";
   return ownerDeliveryStatus(channel, { outcome: run.outcome, providerId: run.providerId });
 }
 
@@ -24,10 +24,10 @@ function reminderStatus(key: string, state: "reserved" | "sending" | "sent" | "r
 }
 
 export async function BookingOperationsAdmin() {
-  const now = Date.now();
   const [operations, result, settingsResult] = await Promise.all([
-    readBookingOperations(now), readOperations().catch(() => null), readAlertSettings().catch(() => null),
+    readBookingOperations(), readOperations().catch(() => null), readAlertSettings().catch(() => null),
   ]);
+  const { now } = operations;
   const state = result?.data;
   const settings = settingsResult?.data;
   const brief = ownerBriefingText(operations);
@@ -41,9 +41,9 @@ export async function BookingOperationsAdmin() {
       { outcome: row.alert.state, providerId: row.alert.providerId }),
   })));
   const [briefStatus, emailTest, textTest] = await Promise.all([
-    recentRunStatus("email", state?.briefing),
-    recentRunStatus("email", state?.tests?.email),
-    recentRunStatus("text", state?.tests?.text),
+    recentRunStatus("email", now, state?.briefing),
+    recentRunStatus("email", now, state?.tests?.email),
+    recentRunStatus("text", now, state?.tests?.text),
   ]);
   const stale = Boolean(state?.heartbeat && now - state.heartbeat.at > 5 * 60_000);
 

@@ -47,7 +47,7 @@ describe("booking operations", () => {
     expect(briefingIsDue(new Date("2027-07-04T13:00:00Z"))).toBe(false);
   });
   it("sends a single daily owner briefing when independent invocations overlap", async () => {
-    const send = vi.fn(async (_url: string, _options: RequestInit) => Response.json({ id: "accepted-fixture" }));
+    const send = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async () => Response.json({ id: "accepted-fixture" }));
     vi.stubGlobal("fetch", send);
     const results = await Promise.all([sendOwnerBriefing(now), sendOwnerBriefing(now), sendOwnerBriefing(now)]);
     expect(results.sort()).toEqual(["already-handled", "already-handled", "sent"]);

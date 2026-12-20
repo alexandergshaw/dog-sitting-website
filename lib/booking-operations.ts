@@ -75,7 +75,7 @@ export async function readBookingOperations(now = Date.now()) {
     website: !schedule.website, rover: !schedule.rover, roverUnread: schedule.skippedRover,
     drives: !drives, capacity: !capacity,
   }, capacity, today, now);
-  return { today, issues, schedule, drives: drives?.data ?? {} };
+  return { now, today, issues, schedule, drives: drives?.data ?? {} };
 }
 
 export function briefingIsDue(now: Date) {

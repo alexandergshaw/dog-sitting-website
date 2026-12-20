@@ -335,8 +335,9 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                   count === 0 ? "Full" : `${count} open`;
                 const extra = !availabilityReady ? ", availability unavailable" :
                   count && count < dogs ? `, too few for ${dogs} dogs` : "";
+                // Keep the visible day and status separate for label matching as well as layout.
                 const content = <><time dateTime={date}>{day}</time>
-                  {!past && <small>{slotText}</small>}</>;
+                  {!past && <>{" "}<small>{slotText}</small></>}</>;
                 return past ? <span className="calendar-day calendar-past" key={date}>{content}</span> :
                   <button className="calendar-day calendar-open" key={date} type="button"
                     disabled={!count} data-availability={!availabilityReady ? "unknown" :

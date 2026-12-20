@@ -6,6 +6,15 @@ import { loadScheduleObligations, updateScheduleObligation, type ScheduleObligat
 vi.mock("./admin-store", () => ({ readAdminDocument: vi.fn(), writeAdminDocument: vi.fn() }));
 
 const today = "2026-12-20";
+const invalidFields: Record<string, string>[] = [
+  { date: "2027-03-14", start: "02:15", end: "03:30" },
+  { date: "2027-02-29" },
+  { date: "2040-01-01" },
+  { end: "13:00" },
+  { start: "" },
+  { title: " " },
+  { kind: "Calendar Event" },
+];
 let items: ScheduleObligation[];
 let version: number;
 
@@ -71,15 +80,7 @@ describe("private schedule obligations", () => {
     expect(items.map(item => item.title)).toEqual(["Existing", "Meet Milo"]);
   });
 
-  it.each([
-    { date: "2027-03-14", start: "02:15", end: "03:30" },
-    { date: "2027-02-29" },
-    { date: "2040-01-01" },
-    { end: "13:00" },
-    { start: "" },
-    { title: " " },
-    { kind: "Calendar Event" },
-  ])("rejects invalid date, time or fields %j", async overrides => {
+  it.each(invalidFields)("rejects invalid date, time or fields %j", async overrides => {
     expect((await updateScheduleObligation(input(overrides), today)).status).toBe("obligation-invalid");
     expect(items).toEqual([]);
   });

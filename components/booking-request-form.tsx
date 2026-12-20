@@ -24,7 +24,7 @@ type Draft = typeof blankDraft;
 const channels = [
   { id: "website", label: "Request by Email", icon: "/booking-channels/gmail.png" },
   { id: "nextdoor", label: "Message on Nextdoor", icon: "/booking-channels/nextdoor.jpg" },
-  { id: "rover", label: "Request on Rover", icon: "/booking-channels/rover.jpg" },
+  { id: "rover", label: "Message on Rover", icon: "/booking-channels/rover.jpg" },
 ] as const;
 const destinations = {
   nextdoor: { name: "Nextdoor", url: nextdoorUrl, button: "Copy Message and Open Nextdoor",

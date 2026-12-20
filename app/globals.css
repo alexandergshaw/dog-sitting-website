@@ -382,6 +382,10 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .schedule-heading, .schedule-heading nav { display: flex; flex-wrap: wrap; gap: .45rem 1rem; align-items: end; }
 .schedule-heading { justify-content: space-between; }
 .schedule-heading p { margin-top: .35rem; color: var(--muted); }
+.schedule-drives { padding: .4rem .65rem; border: 1px solid var(--line); background: var(--white); }
+.schedule-drives summary { min-height: 44px; align-content: center; font-weight: 680; cursor: pointer; }
+.schedule-drives li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .55rem; }
+.schedule-drives li span { color: var(--muted); font-size: .86rem; }
 .schedule-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .4rem; }
 .schedule-days a { display: grid; align-content: start; justify-items: start; gap: .18rem; min-height: 58px; padding: .55rem .65rem; border: 1px solid var(--line); background: var(--white); color: var(--ink); line-height: 1.35; }
 .schedule-days a[aria-current="date"] { background: var(--soft); border-color: var(--accent); }

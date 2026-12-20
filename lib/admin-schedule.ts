@@ -83,9 +83,13 @@ export function buildSchedule(
     const seen = new Set<string>();
     for (const event of rover) {
       if (event.status !== "confirmed" || event.extendedProperties?.private?.dogDenBooking) continue;
+      const title = event.summary ?? "";
+      const separator = title.lastIndexOf(": ");
+      const label = separator < 0 ? title : title.slice(separator + 2);
+      if (/\b(?:pending|unconfirmed|declined|cancell?ed)\b/i.test(label)) continue;
       const care = bookingOccupancy(event, settings, true);
-      if (!care?.service) continue;
-      if (!event.id) { skippedRover++; continue; }
+      if (!care) continue;
+      if (!care.service || !event.id) { skippedRover++; continue; }
       if (seen.has(event.id)) continue;
       seen.add(event.id);
       try {
@@ -93,8 +97,6 @@ export function buildSchedule(
         const start = googleEventTimestamp(event.start);
         const end = googleEventTimestamp(event.end);
         const timed = end > start;
-        const title = event.summary ?? "";
-        const separator = title.lastIndexOf(": ");
         const name = separator < 0 ? "" : title.slice(0, separator).split(" / ")[0].trim();
         const stay: ScheduleStay = { id: event.id, name: name || "Rover booking", dogs: care.dogs, service: care.service, source: "Rover" };
         for (const [date, day] of days) {

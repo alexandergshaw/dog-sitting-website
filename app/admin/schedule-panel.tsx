@@ -52,6 +52,7 @@ export async function ScheduleAdmin({ date }: { date?: string }) {
     readAdminSchedule(date, today),
     readScheduleDrives().catch(() => null),
   ]);
+  const myDrives = days.flatMap(day => day.handoffs.filter(visit => drives?.data[visit.id]).map(visit => ({ date: day.date, visit })));
 
   return (
     <section className="admin-schedule" aria-labelledby="schedule-title">
@@ -70,9 +71,19 @@ export async function ScheduleAdmin({ date }: { date?: string }) {
       {!website && <p role="status">Website bookings couldn’t be loaded. Try refreshing this page.</p>}
       {!rover && <p role="status">Rover bookings couldn’t be loaded from Google Calendar. Try refreshing this page.</p>}
       {rover && !rover.settings.roverCalendarId && <p>Connect your Rover feed in <Link className="text-link" href="/admin?section=google">Google Calendar</Link> to include Rover bookings.</p>}
+      {rover?.settings.roverCalendarId && !rover.settings.confirmedText &&
+        <p className="admin-help">Rover entries come from Google Calendar. Check their status in Rover if your feed includes requests.</p>}
       {skippedRover > 0 && <p role="status">Some Rover stays couldn’t be read. Check the original events in Google Calendar.</p>}
       {!drives && <p role="status">Drive assignments couldn’t be loaded. Try refreshing before marking a drive.</p>}
 
+      {drives && <details className="schedule-drives" open={myDrives.length > 0}>
+        <summary>My Drives This Week ({myDrives.length})</summary>
+        {myDrives.length === 0 ? <p>No handoffs marked as drives.</p> :
+          <ul>{myDrives.map(({ date, visit }) => <li key={visit.id}>
+            <a className="text-link" href={"#schedule-" + date}>{bookingDateText(date)} · {visit.kind === "dropoff" ? "Drop-Off" : "Pickup"} · {visit.stay.name}</a>
+            {visit.label && <span>{visit.label}</span>}
+          </li>)}</ul>}
+      </details>}
       <nav aria-label="Days This Week" className="schedule-days">
         {days.map(day => {
           const count = day.handoffs.filter(event => drives?.data[event.id]).length;
@@ -90,7 +101,7 @@ export async function ScheduleAdmin({ date }: { date?: string }) {
             aria-labelledby={"schedule-title-" + day.date}>
             <h3 id={"schedule-title-" + day.date}><time dateTime={day.date}>{bookingDateText(day.date)}</time>{day.date === today && <span>Today</span>}</h3>
             {day.stays.length === 0 && day.handoffs.length === 0 ?
-              <p>{incomplete ? "No scheduled care or handoffs in the available data." : "No scheduled care or handoffs."}</p> :
+              <p>{(incomplete || day.date < today) ? "No recorded care or handoffs in the available data." : "No scheduled care or handoffs."}</p> :
               <div className="schedule-day-columns">
                 <div>
                   <h4>Dogs in Care</h4>

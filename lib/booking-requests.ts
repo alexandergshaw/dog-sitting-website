@@ -3,6 +3,7 @@ import { bookingDays, slotsForService, validDaycareVisits, validDogCount, type D
 import type { BookingAvailability } from "./booking-availability";
 import { readAdminDocument, writeAdminDocument } from "./admin-store";
 import { bookingDogs, daycareVisitDetails, requestDetails, type BookingDetails } from "./booking-details";
+import { bookingPhone } from "./booking-phone";
 import type { CalendarBooking } from "./google-calendar";
 
 type AlertState = "reserved" | "sending" | "sent" | "retry" | "failed" | "unconfirmed";
@@ -13,6 +14,7 @@ const providerRetryMs = 23 * 60 * 60 * 1000;
 
 export type BookingRequest = CalendarBooking & {
   email: string;
+  customerPhone?: string;
   createdAt: number;
   status: "pending" | "approved" | "declined" | "cancelled";
   ownerNotifiedAt?: number;
@@ -43,8 +45,9 @@ export function requestFromForm(form: FormData, today: string): BookingRequest |
   const service = form.get("service");
   const first = String(form.get("first") ?? "");
   const email = String(form.get("email") ?? "").trim().toLowerCase();
+  const customerPhone = bookingPhone(form.get("customerPhone"));
   if ((service !== "daycare" && service !== "boarding") ||
-    email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+    email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || customerPhone === null) return null;
 
   const selected = requestDetails(form, service, first, today);
   if (!selected) return null;
@@ -59,7 +62,8 @@ export function requestFromForm(form: FormData, today: string): BookingRequest |
     visits = parsed;
   }
   return { id: randomUUID(), service, first, last: visits?.at(-1) ?? selected.last, dogs: bookingDogs(selected.details).length,
-    email, status: "pending", createdAt: Date.now(), details: selected.details, ...(visits && { visits }) };
+    email, status: "pending", createdAt: Date.now(), details: selected.details, ...(visits && { visits }),
+    ...(customerPhone && { customerPhone }) };
 }
 
 export function hasCapacity(booking: CalendarBooking, today: string, slots: Record<string, DailySlots>) {
@@ -77,6 +81,18 @@ async function editQueue<T>(update: (queue: Queue) => { next: Queue; value: T } 
     if (!("next" in result) || await writeAdminDocument(queuePath, result.next, revision)) return result.value;
   }
   throw new Error("Booking queue changed");
+}
+
+export function updateBookingPhone(id: string, previous: string, phone: string) {
+  return editQueue<"phone-saved" | "phone-conflict" | "missing">((queue) => {
+    const booking = queue.requests.find(item => item.id === id);
+    if (!booking) return { value: "missing" };
+    const current = booking.customerPhone ?? "";
+    if (current === phone) return { value: "phone-saved" };
+    if (current !== previous) return { value: "phone-conflict" };
+    const requests = queue.requests.map(item => item.id === id ? { ...item, customerPhone: phone || undefined } : item);
+    return { next: { ...queue, requests }, value: "phone-saved" };
+  });
 }
 
 type QueuedRequest = { status: "requested"; request: BookingRequest } | { status: "queue-full" };

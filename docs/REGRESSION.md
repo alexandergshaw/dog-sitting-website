@@ -109,3 +109,14 @@ projection. Coverage includes split windows, point handoffs, mixed link schemes,
 duplicate copies, repeated stays, pending requests, missing endpoints, and older
 drive assignments. The schedule reads the connected Google feed and retains the
 original timed handoffs.
+
+## Business Text and Booking Google Voice Handoff
+
+Contact exposes the verified Omaha Dog Den number using a native SMS link with
+visible digits. A direct website request can include a private, optional mobile
+number for booking-related texts. The authenticated booking queue lets the owner
+add, correct, clear, and copy that number, and launch the business Google Voice
+account. Existing conversations can open by number. For first-time conversations,
+use Send New Message with the copied number. Booking texts are sent interactively
+in Google Voice. The focused queue tests cover valid and malformed input, legacy
+records, idempotent submission, and stale phone edits.

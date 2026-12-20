@@ -11,6 +11,7 @@ import { googleServiceEmail, readGoogleSettings } from "@/lib/google-calendar";
 import { decideBooking, saveGoogleCalendar, saveOwnerAlerts, sendGmailPreviewSample } from "./booking-actions";
 
 import { BookingChangeControls } from "./booking-change-controls";
+import { BookingTextControls } from "./booking-text-controls";
 
 function replyTo(email: string) {
   const separator = email.lastIndexOf("@");
@@ -152,6 +153,7 @@ export async function BookingsAdmin({ requestId }: { requestId?: string }) {
           <BookingDateSummary booking={request} />
           <p>{request.dogs} {request.dogs === 1 ? "dog" : "dogs"}</p>
           <p><a className="text-link" href={replyTo(request.email)}>{request.email}</a></p>
+          <BookingTextControls key={request.customerPhone} id={request.id} phone={request.customerPhone} anchor={Boolean(requestId)} />
           {request.details && <dl className="admin-booking-details">
             {bookingDogs(request.details).map((dog, index) => (
               <div key={index}><dt>{dog.dogName}</dt><dd>{dog.weight} lb · Crate-Trained {dog.crateTrained ? "Yes" : "No"}</dd></div>
@@ -199,6 +201,7 @@ export async function BookingsAdmin({ requestId }: { requestId?: string }) {
             <p>{serviceLabel[request.service]}</p>
             <BookingDateSummary booking={request} />
             <p><a className="text-link" href={replyTo(request.email)}>{request.email}</a></p>
+            <BookingTextControls key={request.customerPhone} id={request.id} phone={request.customerPhone} anchor={Boolean(requestId)} />
             {request.details && <p><a className="text-link" href={"/api/booking-calendar/" + request.id} download>
               Download Calendar File for Email
             </a></p>}
@@ -214,13 +217,21 @@ export async function BookingsAdmin({ requestId }: { requestId?: string }) {
           </article>
         ))}
       </section>}
+      {selected && decided.includes(selected) && <article className="admin-panel">
+        <h3>{selected.details ? bookingDogNames(selected.details) : serviceLabel[selected.service]}</h3>
+        <BookingDateSummary booking={selected} />
+        <p><a className="text-link" href={replyTo(selected.email)}>{selected.email}</a></p>
+        <BookingTextControls key={selected.customerPhone} id={selected.id} phone={selected.customerPhone} anchor />
+      </article>}
       {!requestId && decided.length > 0 && (
         <details>
           <summary>Recent Decisions ({decided.length})</summary>
           <ul>
             {decided.map((request) => (
               <li key={request.id}>
-                {request.first} · {serviceLabel[request.service]} · {request.email} · {request.status === "approved" ? "Approved" :
+                <Link className="text-link" href={"/admin?section=bookings&request=" + request.id}>
+                  {request.first} · {serviceLabel[request.service]} · {request.email}
+                </Link> · {request.status === "approved" ? "Approved" :
                   request.status === "cancelled" ? "Cancelled" : "Declined"}
               </li>
             ))}

@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notifyGuestOfApproval, notifyOwnerOfRequest, retryGuestConfirmations, retryPendingRequestEmails } from "./booking-notification";
 import {
   type BookingRequest, beginCalendarEdit, claimApproval, claimBookingChange, declineRequest, finishApproval,
-  finishBookingChange, finishCalendarEdit, hasCapacity, markOwnerNotified, queueRequest, requestFromForm, stillApproving, stillCalendarEditing,
+  finishBookingChange, finishCalendarEdit, hasCapacity, markOwnerNotified, queueRequest, readBookingRequests, requestFromForm,
+  stillApproving, stillCalendarEditing, updateBookingPhone,
 } from "./booking-requests";
+import { bookingVoiceLink } from "./booking-phone";
 
 vi.mock("./site-content", () => ({ siteAvailability: async () => ({ canRequest: false, slots: {} }) }));
 
@@ -40,6 +42,44 @@ afterEach(() => {
 });
 
 describe("private booking request queue", () => {
+  it("validates and stores an optional phone without replacing it on a public retry", async () => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({
+      service: "daycare", first: "2026-12-16", duration: "1", dogName: "Sage", dogWeight: "12",
+      crateTrained: "yes", dropoffTime: "09:00", pickupTime: "17:00", email: "visitor@example.com",
+    })) form.set(key, value);
+    expect(requestFromForm(form, day)?.customerPhone).toBeUndefined();
+    form.set("customerPhone", "+1 (402) 555-0147");
+    const request = requestFromForm(form, day)!;
+    expect(request.customerPhone).toBe("+14025550147");
+    await queueRequest(request, day, "first");
+    form.set("customerPhone", "402-555-0148");
+    expect(await queueRequest(requestFromForm(form, day)!, day, "retry"))
+      .toMatchObject({ request: { id: request.id, customerPhone: "+14025550147" } });
+    for (const invalid of ["555-0147", "+440000000000", "4025550147 ext. 2", "402 155 0147", "/?itemId=test"]) {
+      form.set("customerPhone", invalid);
+      expect(requestFromForm(form, day)).toBeNull();
+    }
+  });
+
+  it("allows the owner to add, replace or clear a number and rejects stale changes", async () => {
+    const request = booking(1);
+    await queueRequest(request, day, "test");
+    expect(await updateBookingPhone(request.id, "", "+14025550147")).toBe("phone-saved");
+    expect(await updateBookingPhone(request.id, "", "+14025550148")).toBe("phone-conflict");
+    expect(await updateBookingPhone(request.id, "+14025550147", "+14025550148")).toBe("phone-saved");
+    const { data } = await readBookingRequests();
+    expect(data.requests[0]).toEqual({ ...request, customerPhone: "+14025550148" });
+    const url = new URL(bookingVoiceLink(data.requests[0].customerPhone!));
+    expect(url.origin + url.pathname).toBe("https://voice.google.com/messages");
+    expect(url.searchParams.get("authuser")).toBe("alex@omahadogden.com");
+    expect(url.searchParams.get("itemId")).toBe("t.+14025550148");
+    expect(new URL(bookingVoiceLink()).searchParams.get("itemId")).toBe("draft");
+    expect(await updateBookingPhone(request.id, "+14025550148", "")).toBe("phone-saved");
+    expect((await readBookingRequests()).data.requests[0].customerPhone).toBeUndefined();
+    expect(await updateBookingPhone("other", "", "+14025550147")).toBe("missing");
+  });
+
   it("accepts only explicit, valid weekly daycare visits and checks capacity on selected dates", () => {
     const form = new FormData();
     for (const [key, value] of Object.entries({

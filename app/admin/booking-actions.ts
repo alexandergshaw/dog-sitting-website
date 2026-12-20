@@ -6,13 +6,14 @@ import { adminSignedIn } from "@/lib/admin-auth";
 import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
 import { omahaToday, publicSlots } from "@/lib/availability";
 import { daycareVisitDetails, omahaTimestamp, retimedDetails, type BookingDetails } from "@/lib/booking-details";
+import { bookingPhone } from "@/lib/booking-phone";
 import { sendGmailPilot } from "@/lib/gmail-booking-pilot";
 import { notifyGuestOfApproval } from "@/lib/booking-notification";
 import { alertSettingsFromForm, alertSettingsPath, readAlertSettings } from "@/lib/owner-alerts";
 import {
   beginCalendarEdit, claimApproval, declineRequest, finishApproval, finishCalendarEdit,
   hasCapacity, readBookingRequests, stillCalendarEditing,
-  claimBookingChange, finishBookingChange, renewBookingApproval, renewBookingChange,
+  claimBookingChange, finishBookingChange, renewBookingApproval, renewBookingChange, updateBookingPhone,
 } from "@/lib/booking-requests";
 import {
   googleBookingState, googleBookings, googleBookingsTag, googleServiceEmail,
@@ -33,6 +34,17 @@ function result(section: "bookings" | "google" | "alerts", status: string): neve
 async function verifyOwner() {
   if (!await adminSignedIn()) redirect("/admin?status=signin");
   if (!storageConfigured()) redirect("/admin?status=storage");
+}
+
+export async function saveBookingPhone(form: FormData) {
+  await verifyOwner();
+  const id = value(form, "id");
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) result("bookings", "missing");
+  const number = bookingPhone(form.get("customerPhone"));
+  const previous = form.get("previousPhone");
+  const status = number === null || typeof previous !== "string" || !form.has("customerPhone") ? "phone-invalid" :
+    await updateBookingPhone(id, previous, number).catch(() => "phone-error");
+  redirect("/admin?" + new URLSearchParams({ section: "bookings", request: id, status }) + "#customer-text");
 }
 
 export async function sendGmailPreviewSample(form: FormData) {

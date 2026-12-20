@@ -10,6 +10,7 @@ import { nextdoorUrl, roverUrl } from "@/lib/site";
 import { BookingPriceSummary } from "./booking-price-summary";
 import { SavedBookingDetails } from "./saved-booking-details";
 import { emptyDog } from "@/lib/saved-booking-details";
+import { bookingPhone, bookingPhoneError, bookingPhoneExample } from "@/lib/booking-phone";
 
 const dogNamesFormat = new Intl.ListFormat("en-US", { type: "conjunction" });
 const messages: Record<string, string> = {
@@ -49,6 +50,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
   onReceipt: (received: boolean) => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => ({ ...blankDraft, ...restored?.times }));
+  const [customerPhone, setCustomerPhone] = useState("");
   const [dogDrafts, setDogDrafts] = useState<DogDraft[]>(() => restored?.dogs ?? []);
   const [channel, setChannel] = useState<BookingChannel>(restored?.channel ?? "website");
   const [message, setMessage] = useState("");
@@ -194,6 +196,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
         setReceipt(null);
         onReceipt(false);
         setDraft(blankDraft);
+        setCustomerPhone("");
         setDogDrafts([]);
         setChannel("website");
         onEditDates();
@@ -236,6 +239,10 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
           return;
         }
         const data = new FormData(event.currentTarget);
+        if (bookingPhone(data.get("customerPhone")) === null) {
+          setMessage(bookingPhoneError);
+          return;
+        }
         if (!handoffsValid) {
           setMessage(messages.invalid);
           return;
@@ -320,6 +327,10 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
           {channel === "website" && <>
             <label>Your Email<input name="email" type="email" autoComplete="email" maxLength={254} required
               value={draft.email} onChange={event => update("email", event.target.value)} /></label>
+            <label>Mobile Number (Optional)<input name="customerPhone" type="tel" autoComplete="tel" maxLength={32}
+              placeholder={bookingPhoneExample} value={customerPhone} aria-describedby="booking-mobile-help"
+              onChange={event => { setCustomerPhone(event.target.value); setMessage(""); }} /></label>
+            <p id="booking-mobile-help" className="calendar-note">Add your number if we can text you about this booking.</p>
             <div className="sr-only" aria-hidden="true"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
           </>}
         </fieldset>

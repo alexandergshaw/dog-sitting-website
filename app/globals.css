@@ -147,6 +147,8 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .inner-page .intro { margin-bottom: 1.35rem; }
 .contact-checklist { margin-top: .9rem; }
 .contact-checklist a { overflow-wrap: anywhere; }
+.contact-text-link { display: flex; flex-wrap: wrap; column-gap: .35rem; }
+.contact-text-link span { font-weight: 500; }
 .contact-form { display: grid; gap: .4rem; }
 .contact-form label { font-weight: 640; }
 .contact-form textarea { width: 100%; min-height: 8rem; padding: .7rem .85rem; border: 1px solid var(--control-border); border-radius: .18rem; background: var(--white); }
@@ -200,6 +202,12 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .admin-status { border-left: 3px solid var(--accent); margin-bottom: 1rem; padding: .5rem .7rem; }
 .admin-help { font-size: .84rem; color: var(--muted); }
 .admin-secondary { min-height: 44px; padding-inline: .7rem; text-decoration: underline; cursor: pointer; }
+.booking-text-controls { display: grid; gap: .3rem; }
+.booking-text-actions { display: flex; flex-wrap: wrap; align-items: center; column-gap: .55rem; }
+.booking-text-actions .text-link { gap: .3rem; }
+.booking-text-number { width: min(100%, 13rem); }
+.booking-text-number input { width: 100%; }
+.booking-text-controls > p:empty { display: none; }
 .admin-dates ul { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .7rem; }
 .admin-photo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .85rem; list-style: none; padding: 0; }
 .admin-thumbnail { position: relative; overflow: hidden; aspect-ratio: 4 / 3; background: var(--paper); }

@@ -7,7 +7,7 @@ import { GuestsAndReviews } from "@/components/guests-and-reviews";
 import { HeroPhotos, HeroReviews } from "@/components/hero-carousels";
 import { MeetTheDogs } from "@/components/meet-the-dogs";
 import { getSiteContent, publicAppearance } from "@/lib/site-content";
-import { contactEmail, dogSizePolicy, roverUrl } from "@/lib/site";
+import { contactEmail, contactPhone, dogSizePolicy, roverUrl } from "@/lib/site";
 import { rateText } from "@/lib/site-editor";
 import type { SectionId } from "@/lib/site-appearance";
 
@@ -93,6 +93,9 @@ export default async function HomePage() {
               <h3>Email</h3>
               <a className="text-link" href={`mailto:${contactEmail}`}>{contactEmail}</a>
             </aside>
+            <a className="text-link contact-text-link" href={contactPhone.sms}>
+              Text Us <span>{contactPhone.display}</span>
+            </a>
             <a className="text-link" href="#availability">Check Availability</a>
           </div>
           <ContactForm />

@@ -52,7 +52,7 @@ const notices: Record<string, string> = {
   "booking-change-error": "The booking update could not be verified. Retry the same update after a minute.",
   "booking-rescheduled": "Drop-off and pickup windows updated in Google Calendar.",
   "booking-cancelled": "Booking cancelled and removed from Google Calendar.",
-  "invalid-confirmation-note": "Use up to 500 characters for the confirmation note.",
+  "invalid-confirmation-note": "Use up to 500 characters for your note to the customer.",
   "invalid-handoff": "Choose valid Omaha drop-off and pickup times. Pickup must be after drop-off.",
   "gmail-unavailable": "The Gmail calendar preview pilot isn’t configured.",
   "gmail-test-first": "Send the inbox preview first and verify that Gmail shows the live panel.",
@@ -200,7 +200,7 @@ async function PhotosAdmin() {
 }
 
 export default async function AdminPage({ searchParams }: {
-  searchParams: Promise<{ section?: string; date?: string; status?: string; request?: string }>;
+  searchParams: Promise<{ section?: string; date?: string; status?: string; request?: string; ref?: string }>;
 }) {
   const query = await searchParams;
   const tabs = { schedule: "Schedule", operations: "Operations", calendar: "Availability", photos: "Photos", bookings: "Bookings", google: "Google Calendar",
@@ -240,7 +240,8 @@ export default async function AdminPage({ searchParams }: {
           {active === "operations" && <BookingOperationsAdmin />}
           {active === "calendar" && <CalendarAdmin date={typeof query.date === "string" ? query.date : omahaToday()} />}
           {active === "photos" && <PhotosAdmin />}
-          {active === "bookings" && <BookingsAdmin requestId={requestId} />}
+          {active === "bookings" && <BookingsAdmin requestId={requestId}
+            reference={typeof query.ref === "string" ? query.ref.slice(0, 16) : undefined} />}
           {active === "google" && <GoogleCalendarAdmin />}
           {active === "rates" && <RatesAdmin />}
           {active === "reviews" && <ReviewsAdmin />}

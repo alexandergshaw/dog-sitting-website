@@ -123,14 +123,14 @@ export async function decideBooking(form: FormData) {
   if (intent !== "decline" && intent !== "approve" && intent !== "cancel") result("bookings", "missing");
 
   const note = value(form, "confirmationNote");
-  if (intent === "approve" && (note.length > 500 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(note))) {
+  if (intent !== "cancel" && (note.length > 500 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(note))) {
     result("bookings", "invalid-confirmation-note");
   }
 
   let status = "booking-error";
   try {
     if (intent === "decline") {
-      status = await declineRequest(id);
+      status = await declineRequest(id, note);
     } else {
       status = await approveBooking(id, intent === "cancel", note);
     }
@@ -141,7 +141,10 @@ export async function decideBooking(form: FormData) {
     updateTag(googleBookingsTag);
     revalidatePath("/");
   }
-  if (status === "approved" && intent === "approve") await notifyGuestOfApproval(id).catch(() => undefined);
+  if (status === "approved" || status === "declined" || status === "calendar-cancelled") {
+    await notifyGuestOfApproval(id).catch(() => undefined);
+    redirect("/admin?" + new URLSearchParams({ section: "bookings", request: id, status }));
+  }
   result("bookings", status);
 }
 

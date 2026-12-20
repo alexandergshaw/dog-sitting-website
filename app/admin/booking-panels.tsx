@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { CopyBookingMessage } from "@/components/copy-booking-message";
 import { availabilityCopy, bookingAvailability } from "@/lib/booking-availability";
 import { siteAvailability } from "@/lib/site-content";
 import { readBookingRequests, type BookingRequest } from "@/lib/booking-requests";
+import { bookingChannelLabel, bookingReference } from "@/lib/booking-channels";
 import { bookingDogNames, bookingDogs, confirmationWindow, describeLocalTime } from "@/lib/booking-details";
 import { serviceLabel } from "@/lib/google-bookings";
 import { bookingDateText, omahaToday, type BookingStay } from "@/lib/availability";
@@ -12,6 +14,44 @@ import { decideBooking, saveGoogleCalendar, saveOwnerAlerts, sendGmailPreviewSam
 
 import { BookingChangeControls } from "./booking-change-controls";
 import { BookingTextControls } from "./booking-text-controls";
+import { bookingVoiceInbox } from "./booking-voice-link";
+
+function BookingReferenceSearch({ reference }: { reference?: string }) {
+  return <form action="/admin" method="get" className="admin-form">
+    <input type="hidden" name="section" value="bookings" />
+    <label>Booking Reference<input name="ref" maxLength={16} placeholder="ODD-…" defaultValue={reference} required /></label>
+    <button className="admin-secondary" type="submit">Find Request</button>
+  </form>;
+}
+
+function BookingChannel({ request }: { request: BookingRequest }) {
+  return <p className="admin-help">
+    Reference <strong>{bookingReference(request.id)}</strong> · Requested by {bookingChannelLabel[request.channel ?? "website"]}
+  </p>;
+}
+
+function BookingDecisionFollowUp({ request }: { request: BookingRequest }) {
+  if (request.status === "pending") return null;
+  const email = request.confirmationEmail;
+  const approved = request.status === "approved";
+  const reply = request.status === "declined" ?
+    "We couldn’t accept your Omaha Dog Den request " + bookingReference(request.id) + "." :
+    "Your Omaha Dog Den booking " + bookingReference(request.id) + (approved ? " is confirmed." : " has been cancelled.");
+  const note = approved ? email?.sentAt ? " Your handoff and calendar details were emailed." : " We’ll email your handoff and calendar details." :
+    " If you’d like to request different dates, let us know.";
+  const channel = request.channel;
+  return <>
+    {email && <p className="admin-help">{email.sentAt ? "Decision email accepted by the email provider." : "Decision email delivery is unconfirmed."}</p>}
+    {(channel === "text" || channel === "nextdoor") && <details>
+      <summary>Reply {channel === "text" ? "by Text" : "on Nextdoor"}</summary>
+      <CopyBookingMessage message={reply + note} label="Decision Message to Copy" />
+      {channel === "text" && !request.customerPhone &&
+        <a className="text-link" href={bookingVoiceInbox()} target="_blank" rel="noopener noreferrer">Open Google Voice Inbox</a>}
+      {channel === "nextdoor" && <a className="text-link" href="https://nextdoor.com/inbox"
+        target="_blank" rel="noopener noreferrer">Open Nextdoor Inbox</a>}
+    </details>}
+  </>;
+}
 
 function replyTo(email: string) {
   const separator = email.lastIndexOf("@");
@@ -125,10 +165,12 @@ async function readBookingReviewAvailability(request: BookingRequest, today: str
   return current?.canRequest ? bookingAvailability(request, today, current.slots, Date.now()) : null;
 }
 
-export async function BookingsAdmin({ requestId }: { requestId?: string }) {
+export async function BookingsAdmin({ requestId: initialId, reference }: { requestId?: string; reference?: string }) {
   const result = await readBookingRequests().catch(() => null);
   if (!result) return <p role="status">The private store couldn’t be reached. Please try again.</p>;
   const { requests, approval, change } = result.data;
+  const matches = reference ? requests.filter(request => bookingReference(request.id) === reference.trim().toUpperCase()) : [];
+  const requestId = initialId ?? (matches.length === 1 ? matches[0].id : undefined);
   const today = omahaToday();
   const selected = requests.find(request => request.id === requestId);
   const pending = requests.filter(request => request.status === "pending" && (!requestId || request.id === requestId));
@@ -140,7 +182,9 @@ export async function BookingsAdmin({ requestId }: { requestId?: string }) {
   return (
     <section className="admin-bookings" aria-labelledby="booking-requests-title">
       <h2 id="booking-requests-title">Booking Requests</h2>
-      <p>Approving a request reserves its dates in Google Calendar and sends the guest a confirmation. Follow up by email with the final total and payment arrangements.</p>
+      <p>Approval reserves the stay in Google Calendar and emails the customer their handoffs. Declining emails the decision.</p>
+      {!requestId && <BookingReferenceSearch reference={reference} />}
+      {reference && !requestId && <p role="status">{matches.length > 1 ? "More than one request matches that reference." : "No request matches that reference."}</p>}
       {requestId && <p><Link className="text-link" href="/admin?section=bookings">View All Bookings</Link></p>}
       {requestId && !selected && <p>This request is no longer in the booking queue.</p>}
       {selected && selected.status !== "pending" && <p>This request is {selected.status}.</p>}
@@ -150,6 +194,7 @@ export async function BookingsAdmin({ requestId }: { requestId?: string }) {
       {pending.map((request) => (
         <article key={request.id} className="admin-panel">
           <h3>{request.details ? bookingDogNames(request.details) + " · " : ""}{serviceLabel[request.service]}</h3>
+          <BookingChannel request={request} />
           <BookingDateSummary booking={request} />
           <p>{request.dogs} {request.dogs === 1 ? "dog" : "dogs"}</p>
           <p><a className="text-link" href={replyTo(request.email)}>{request.email}</a></p>
@@ -180,16 +225,17 @@ export async function BookingsAdmin({ requestId }: { requestId?: string }) {
               <p>Drop-off · {confirmationWindow(request.details.dropoff)} Omaha time</p>
               <p>Pickup · {confirmationWindow(request.details.pickup)} Omaha time</p>
               <p>The email includes an Add to Calendar button and a reply address.</p>
-              {approval?.id === request.id ? (approval.note && <p>{approval.note}</p>) :
-                <label>Personal Note (Optional)<textarea name="confirmationNote" rows={3} maxLength={500} /></label>}
+              {approval?.id === request.id && approval.note && <p>{approval.note}</p>}
             </details>}
+            {approval?.id !== request.id &&
+              <label>Personal Note (Optional)<textarea name="confirmationNote" rows={3} maxLength={500} /></label>}
             <input type="hidden" name="id" value={request.id} />
             <button className="button" type="submit" name="intent" value="approve" disabled={Boolean(change || (approval && approval.id !== request.id))}>
               {approval?.id === request.id ? "Retry Approval" : "Approve Booking & Send Confirmation"}
             </button>
             {approval?.id === request.id
               ? <button className="admin-secondary" type="submit" name="intent" value="cancel">Resolve as Declined if No Calendar Event Remains</button>
-              : <button className="admin-secondary" type="submit" name="intent" value="decline">Decline Request</button>}
+              : <button className="admin-secondary" type="submit" name="intent" value="decline">Decline &amp; Email Customer</button>}
           </form>
         </article>
       ))}
@@ -198,10 +244,12 @@ export async function BookingsAdmin({ requestId }: { requestId?: string }) {
         {upcoming.map(request => (
           <article className="admin-panel" key={request.id}>
             <h3>{request.details ? bookingDogNames(request.details) : serviceLabel[request.service]}</h3>
+            <BookingChannel request={request} />
             <p>{serviceLabel[request.service]}</p>
             <BookingDateSummary booking={request} />
             <p><a className="text-link" href={replyTo(request.email)}>{request.email}</a></p>
             <BookingTextControls key={request.customerPhone} id={request.id} phone={request.customerPhone} anchor={Boolean(requestId)} />
+            <BookingDecisionFollowUp request={request} />
             {request.details && <p><a className="text-link" href={"/api/booking-calendar/" + request.id} download>
               Download Calendar File for Email
             </a></p>}
@@ -219,9 +267,11 @@ export async function BookingsAdmin({ requestId }: { requestId?: string }) {
       </section>}
       {selected && decided.includes(selected) && <article className="admin-panel">
         <h3>{selected.details ? bookingDogNames(selected.details) : serviceLabel[selected.service]}</h3>
+        <BookingChannel request={selected} />
         <BookingDateSummary booking={selected} />
         <p><a className="text-link" href={replyTo(selected.email)}>{selected.email}</a></p>
         <BookingTextControls key={selected.customerPhone} id={selected.id} phone={selected.customerPhone} anchor />
+        <BookingDecisionFollowUp request={selected} />
       </article>}
       {!requestId && decided.length > 0 && (
         <details>

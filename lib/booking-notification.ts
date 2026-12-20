@@ -3,6 +3,7 @@ import { bookingDateText, omahaToday } from "./availability";
 import { availabilityCopy, bookingAvailability, type BookingAvailability } from "./booking-availability";
 import { bookingCalendarFile, bookingCalendarUrl } from "./booking-calendar-file";
 import { bookingEmail } from "./booking-email-template";
+import { bookingChannelLabel, bookingReference } from "./booking-channels";
 import { siteAvailability } from "./site-content";
 import {
   type BookingRequest, canNotifyOwnerOfRequest, canSendGuestConfirmation, claimGuestConfirmation,
@@ -33,8 +34,11 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest, snapshot?:
   if (!request?.details) return;
 
   const { details } = request;
+  const reference = bookingReference(request.id);
+  const channel = bookingChannelLabel[request.channel ?? "website"];
   const text = [
     "A booking request is ready for your review.",
+    ...(request.channel ? ["Reference: " + reference + " · Requested by " + channel] : []),
     "",
     "Service: " + serviceLabel[request.service],
     ...(request.visits ? ["Weekly daycare dates: " + request.visits.map(bookingDateText).join("; "),
@@ -58,7 +62,8 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest, snapshot?:
     title: "Booking Request for " + bookingDogNames(details),
     preview: serviceLabel[request.service] + " · " + bookingDateSummary(request),
     blocks: [
-      { heading: "Requested Handoffs", lines: handoffLines(request, details) },
+      { heading: request.channel ? "Request " + reference : "Requested Handoffs",
+        lines: request.channel ? ["Requested by " + channel, ...handoffLines(request, details)] : handoffLines(request, details) },
       { heading: "Availability for " + request.dogs + (request.dogs === 1 ? " Dog" : " Dogs"),
         lines: [calendar.caption, ...calendar.rows.map(row => row.dates + " · " + row.spots + " · " + row.fit)] },
       { heading: "Dog Details", lines: bookingDogs(details).map(dog => dog.dogName + " · " + dog.weight + " lb · " +
@@ -120,7 +125,7 @@ export async function notifyGuestOfApproval(id: string) {
   if (!request || !details) return;
   const version = request.confirmationEmail?.version ?? 0;
 
-  const text = [
+  const approvedText = [
     "Your booking for " + bookingDogNames(details) + " is confirmed.",
     "",
     serviceLabel[request.service],
@@ -136,22 +141,28 @@ export async function notifyGuestOfApproval(id: string) {
   ].join("\n");
   const email = request.confirmationEmail;
   const cancelled = email?.change === "cancelled";
-  const calendarUrl = email?.branded && !cancelled ? bookingCalendarUrl(request.id) : null;
-  const calendar = email?.branded && !cancelled ? bookingCalendarFile({ ...request, details }) : null;
-  const subject = cancelled ? "Booking Cancelled" : email?.change === "updated" ? "Booking Updated" : "Booking Confirmed";
+  const declined = email?.change === "declined";
+  const hasCalendar = email?.branded && !cancelled && !declined;
+  const calendarUrl = hasCalendar ? bookingCalendarUrl(request.id) : null;
+  const calendar = hasCalendar ? bookingCalendarFile({ ...request, details }) : null;
+  const subject = declined ? "Booking Request Declined" : cancelled ? "Booking Cancelled" :
+    email?.change === "updated" ? "Booking Updated" : "Booking Confirmed";
   const formatted = email?.branded ? bookingEmail({
     title: subject + " for " + bookingDogNames(details),
     preview: serviceLabel[request.service] + " · " + bookingDateSummary(request),
     blocks: [
-      ...(cancelled ? [{ heading: "Calendar Update", lines: ["If you added the handoffs to your calendar, remove those events."] }] :
+      ...(request.channel || declined ? [{ heading: "Request " + bookingReference(request.id), lines: declined ?
+        ["We couldn’t accept this request for " + bookingDateSummary(request) + "."] : [] }] : []),
+      ...(declined ? [] : cancelled ? [{ heading: "Calendar Update", lines: ["If you added the handoffs to your calendar, remove those events."] }] :
         [{ heading: "Your Handoff Windows", lines: handoffLines(request, details) }]),
       ...(email.note ? [{ heading: "A Note From Alex and Sarah", lines: [email.note] }] : []),
     ],
-    action: calendarUrl ? { label: request.visits ? "Add All Visits to Calendar" : "Add to Calendar", url: calendarUrl } : undefined,
-    note: cancelled ? "Reply if you’d like to arrange different dates." : email.change === "updated" ?
+    action: calendarUrl ? { label: request.visits ? "Add All Visits to Calendar" : "Add to Calendar", url: calendarUrl } :
+      declined ? { label: "Check Other Dates", url: siteUrl + "/#availability" } : undefined,
+    note: cancelled || declined ? "Reply if you’d like to arrange different dates." : email.change === "updated" ?
       "If you already saved the previous handoff times, replace them with the updated times here." :
       "We’ll follow up by email with your final total and payment arrangements. Reply if you need to change your plans.",
-  }) : { text };
+  }) : { text: approvedText };
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {

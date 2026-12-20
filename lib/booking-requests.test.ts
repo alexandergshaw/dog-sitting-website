@@ -6,6 +6,7 @@ import {
   stillApproving, stillCalendarEditing, updateBookingPhone,
 } from "./booking-requests";
 import { bookingVoiceLink } from "../app/admin/booking-voice-link";
+import { bookingFollowUp, bookingReference } from "./booking-channels";
 
 vi.mock("./site-content", () => ({ siteAvailability: async () => ({ canRequest: false, slots: {} }) }));
 
@@ -42,6 +43,60 @@ afterEach(() => {
 });
 
 describe("private booking request queue", () => {
+  it("shares one reference across direct channels and keeps Rover outside the queue", async () => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({
+      service: "daycare", first: "2026-12-16", duration: "1", dogName: "Ash", dogWeight: "12",
+      crateTrained: "yes", dropoffTime: "09:00", pickupTime: "17:00", email: "visitor@example.com",
+      customerPhone: "402-555-0147", channel: "text",
+    })) form.set(key, value);
+    const first = requestFromForm(form, day)!;
+    await queueRequest(first, day, "text");
+    const reference = bookingReference(first.id);
+    expect(reference).toMatch(/^ODD-[0-9A-F]{12}$/);
+    expect(bookingFollowUp(reference)).toContain(reference);
+    expect(bookingFollowUp(reference)).not.toContain(first.email);
+    for (const channel of ["nextdoor", "website"]) {
+      form.set("channel", channel);
+      form.set("customerPhone", "402-555-0148");
+      const retry = await queueRequest(requestFromForm(form, day)!, day, channel);
+      expect(retry).toMatchObject({ status: "requested", request: { id: first.id, channel: "text", customerPhone: "+14025550147" } });
+    }
+    form.set("channel", "rover");
+    expect(requestFromForm(form, day)).toBeNull();
+    expect((await readBookingRequests()).data.requests).toHaveLength(1);
+  });
+
+  it("retries a decline email without a calendar attachment or duplicate notice", async () => {
+    vi.stubEnv("RESEND_API_KEY", "fixture");
+    vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
+    const send = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", send);
+    const request: BookingRequest = { ...booking(1), customerPhone: "+14025550147", channel: "nextdoor",
+      details: { dogName: "Ash", weight: 12, crateTrained: true, dropoff: day + "T09:00", pickup: day + "T17:00" } };
+    await queueRequest(request, day, "nextdoor");
+    expect(await declineRequest(request.id, "Try next week")).toBe("declined");
+    await notifyGuestOfApproval(request.id);
+    expect(await declineRequest(request.id, "Changing it would break idempotency")).toBe("missing");
+    await retryGuestConfirmations();
+    expect(send).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(5 * 60_000);
+    await retryGuestConfirmations();
+    await retryGuestConfirmations();
+    expect(send).toHaveBeenCalledTimes(2);
+    const [[url, first], [, second]] = send.mock.calls;
+    expect(url).toBe("https://api.resend.com/emails");
+    expect(first.body).toBe(second.body);
+    expect(first.headers["Idempotency-Key"]).toBe(second.headers["Idempotency-Key"]);
+    const body = JSON.parse(String(first.body));
+    expect(body.subject).toContain("Booking Request Declined");
+    expect(body.text).toContain("Try next week");
+    expect(body.text).not.toContain("Add to Calendar");
+    expect(body.attachments).toBeUndefined();
+    expect(JSON.stringify(body)).not.toContain(request.customerPhone);
+  });
+
   it("validates and stores an optional phone without replacing it on a public retry", async () => {
     const form = new FormData();
     for (const [key, value] of Object.entries({

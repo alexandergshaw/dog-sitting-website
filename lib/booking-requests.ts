@@ -4,6 +4,7 @@ import type { BookingAvailability } from "./booking-availability";
 import { readAdminDocument, writeAdminDocument } from "./admin-store";
 import { bookingDogs, daycareVisitDetails, requestDetails, type BookingDetails } from "./booking-details";
 import { bookingPhone } from "./booking-phone";
+import type { DirectBookingChannel } from "./booking-channels";
 import type { CalendarBooking } from "./google-calendar";
 
 type AlertState = "reserved" | "sending" | "sent" | "retry" | "failed" | "unconfirmed";
@@ -14,6 +15,7 @@ const providerRetryMs = 23 * 60 * 60 * 1000;
 
 export type BookingRequest = CalendarBooking & {
   email: string;
+  channel?: DirectBookingChannel;
   customerPhone?: string;
   createdAt: number;
   status: "pending" | "approved" | "declined" | "cancelled";
@@ -21,7 +23,7 @@ export type BookingRequest = CalendarBooking & {
   requestEmail?: { attempts: number; lastAttempt: number; nextAttempt: number; availability?: BookingAvailability };
   confirmationEmail?: {
     approvedAt: number; nextAttempt: number; details?: BookingDetails; sentAt?: number; sendingUntil?: number; version?: number;
-    branded?: boolean; note?: string; change?: "updated" | "cancelled";
+    branded?: boolean; note?: string; change?: "updated" | "cancelled" | "declined";
   };
   alerts?: AlertAttempt[];
 };
@@ -46,8 +48,10 @@ export function requestFromForm(form: FormData, today: string): BookingRequest |
   const first = String(form.get("first") ?? "");
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   const customerPhone = bookingPhone(form.get("customerPhone"));
+  const channel = form.get("channel");
   if ((service !== "daycare" && service !== "boarding") ||
-    email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || customerPhone === null) return null;
+    email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || customerPhone === null ||
+    (channel !== null && channel !== "website" && channel !== "text" && channel !== "nextdoor")) return null;
 
   const selected = requestDetails(form, service, first, today);
   if (!selected) return null;
@@ -63,7 +67,7 @@ export function requestFromForm(form: FormData, today: string): BookingRequest |
   }
   return { id: randomUUID(), service, first, last: visits?.at(-1) ?? selected.last, dogs: bookingDogs(selected.details).length,
     email, status: "pending", createdAt: Date.now(), details: selected.details, ...(visits && { visits }),
-    ...(customerPhone && { customerPhone }) };
+    ...(customerPhone && { customerPhone }), ...(channel && { channel }) };
 }
 
 export function hasCapacity(booking: CalendarBooking, today: string, slots: Record<string, DailySlots>) {
@@ -157,7 +161,8 @@ export function claimRequestEmail(id: string, availability?: BookingAvailability
 
 function hasUnsentGuestEmail(request: BookingRequest, now: number) {
   const email = request.confirmationEmail;
-  return (request.status === "approved" || request.status === "cancelled" && email?.change === "cancelled") &&
+  return (request.status === "approved" || request.status === "cancelled" && email?.change === "cancelled" ||
+    request.status === "declined" && email?.change === "declined") &&
     Boolean(request.details && email && !email.sentAt && now - email.approvedAt < providerRetryMs);
 }
 
@@ -217,8 +222,8 @@ export function finishApproval(attempt: string, status: BookingRequest["status"]
         ...queue,
         approval: undefined,
         requests: queue.requests.map((item) => item.id === id ? { ...item, status,
-          ...(status === "approved" && item.details && {
-            confirmationEmail: { approvedAt: Date.now(), nextAttempt: 0, branded: true, note: queue.approval?.note },
+          ...((status === "approved" || status === "declined") && item.details && {
+            confirmationEmail: decisionEmail(status, status === "approved" ? queue.approval?.note : undefined),
           }),
         } : item),
       },
@@ -262,12 +267,18 @@ export async function stillCalendarEditing(attempt: string) {
   return edit?.attempt === attempt && edit.expires >= Date.now() + 8_000;
 }
 
-export function declineRequest(id: string) {
+function decisionEmail(status: "approved" | "declined", note?: string): NonNullable<BookingRequest["confirmationEmail"]> {
+  return { approvedAt: Date.now(), nextAttempt: 0, branded: true, note,
+    ...(status === "declined" && { change: "declined" }) };
+}
+
+export function declineRequest(id: string, note?: string) {
   return editQueue<"declined" | "missing" | "approving">((queue) => {
     if (queue.approval?.id === id) return { value: "approving" };
     if (!queue.requests.some((item) => item.id === id && item.status === "pending")) return { value: "missing" };
     return {
-      next: { ...queue, requests: queue.requests.map((item) => item.id === id ? { ...item, status: "declined" } : item) },
+      next: { ...queue, requests: queue.requests.map((item) => item.id === id ? { ...item, status: "declined",
+        ...(item.details && { confirmationEmail: decisionEmail("declined", note) }) } : item) },
       value: "declined",
     };
   });

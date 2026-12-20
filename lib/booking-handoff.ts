@@ -1,8 +1,9 @@
 import { maxCapacity, stayLength, type BookingStay } from "./availability";
 import { handoffWindow, omahaTimeZone } from "./booking-details";
+import type { DirectBookingChannel } from "./booking-channels";
 
 export type ExternalChannel = "nextdoor" | "rover";
-export type BookingChannel = "website" | ExternalChannel;
+export type BookingChannel = DirectBookingChannel | "rover";
 export type DogDraft = { dogName: string; dogWeight: string; crateTrained: string };
 export type HandoffTimes = { dropoffTime: string; pickupTime: string };
 export type HandoffDraft = {

@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { nextOpenStay, omahaToday, stayLength, unavailableBookingDays, type BookingConflict, type BookingStay } from "@/lib/availability";
 import { findExistingRequest, hasCapacity, queueRequest, requestFromForm } from "@/lib/booking-requests";
 import { bookingAvailability } from "@/lib/booking-availability";
+import { bookingReference } from "@/lib/booking-channels";
 import { notifyOwnerOfRequest } from "@/lib/booking-notification";
 import { siteAvailability } from "@/lib/site-content";
 
@@ -29,31 +30,36 @@ export async function checkBookingStay(stay: BookingStay): Promise<StayCheck> {
   }
 }
 
-export async function requestBooking(_previous: string, form: FormData): Promise<string> {
-  if (form.get("website")) return "requested";
+type BookingSubmission = { status: "requested" | "already-requested"; reference?: string } |
+  { status: "invalid" | "unavailable" | "no-capacity" | "queue-full" };
+
+export async function requestBooking(_previous: string, form: FormData): Promise<BookingSubmission> {
+  if (form.get("website")) return { status: "requested" };
   const day = omahaToday();
   const booking = requestFromForm(form, day);
-  if (!booking) return "invalid";
+  if (!booking) return { status: "invalid" };
   const ingress = await headers();
   const source = process.env.VERCEL === "1" ? ingress.get("x-vercel-forwarded-for")?.split(",")[0].trim() : "127.0.0.1";
   const key = process.env.DOG_DEN_ADMIN_ACCESS_KEY;
-  if (!source || !isIP(source) || !key) return "unavailable";
+  if (!source || !isIP(source) || !key) return { status: "unavailable" };
   const fingerprint = createHmac("sha256", key).update("booking-request:" + day + ":" + source).digest("base64url");
   try {
     const existing = await findExistingRequest(booking);
     if (existing) {
       await notifyOwnerOfRequest(existing).catch(() => undefined);
-      return "already-requested";
+      return { status: "already-requested", reference: bookingReference(existing.id) };
     }
     const { slots, canRequest } = await siteAvailability(day, true);
-    if (omahaToday() !== day || !canRequest || !hasCapacity(booking, day, slots)) return "no-capacity";
+    if (omahaToday() !== day || !canRequest || !hasCapacity(booking, day, slots)) return { status: "no-capacity" };
     const result = await queueRequest(booking, day, fingerprint);
     if (result.status === "requested") {
       // The private admin queue remains the receipt if the email provider is unavailable.
       await notifyOwnerOfRequest(result.request, bookingAvailability(result.request, day, slots, Date.now())).catch(() => undefined);
     }
-    return result.status === "requested" && result.request.id !== booking.id ? "already-requested" : result.status;
+    if (result.status === "queue-full") return { status: "queue-full" };
+    return { status: result.request.id === booking.id ? "requested" : "already-requested",
+      reference: bookingReference(result.request.id) };
   } catch {
-    return "unavailable";
+    return { status: "unavailable" };
   }
 }

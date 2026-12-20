@@ -120,3 +120,17 @@ account. Existing conversations can open by number. For first-time conversations
 use Send New Message with the copied number. Booking texts are sent interactively
 in Google Voice. The focused queue tests cover valid and malformed input, legacy
 records, idempotent submission, and stale phone edits.
+
+## Unified Booking Channels and Decisions
+
+Email, Text Us, and Nextdoor share the same availability check and private request
+queue. The direct receipt shows a reference and a clear pending state. The optional
+text and Nextdoor follow-up uses the reference. Rover requests and decisions stay
+within Rover and continue to use the confirmed calendar feed.
+
+Admin can find a request by reference, review its preferred follow-up channel and
+make a decision. Approval continues to write Google Calendar and email calendar
+details. Decline queues an idempotent decision email without creating a calendar
+event. Live channels are interactive and no SMS or Nextdoor message is sent by the
+site. Tests cover channel-independent deduplication, rejecting a Rover form POST,
+and retrying identical decline emails without a calendar attachment.

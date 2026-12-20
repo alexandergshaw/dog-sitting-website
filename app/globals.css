@@ -266,7 +266,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-review { display: grid; gap: .35rem; }
 .booking-channels { margin: .9rem 0; min-inline-size: 0; border: 0; padding: 0; }
 .booking-channels legend { margin-bottom: .35rem; font-weight: 650; }
-.booking-channel-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.booking-channel-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .booking-channel { border: 1px solid var(--control-border); background: var(--paper); }
 .booking-channel label { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; min-height: 44px; gap: .4rem; padding: .35rem .6rem; cursor: pointer; }
 .booking-channel label span { overflow-wrap: anywhere; }
@@ -296,6 +296,11 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-details-form .booking-crate label { display: flex; align-items: center; min-height: 34px; }
 .booking-receipt { display: grid; gap: .55rem; overflow-wrap: anywhere; }
 .booking-receipt .text-link { justify-self: start; }
+.booking-receipt-follow-up, .copy-booking-message { display: grid; justify-items: start; gap: .45rem; }
+.booking-receipt-follow-up { border-block-start: 1px solid var(--line); padding-block-start: .65rem; }
+.copy-booking-message label { display: grid; gap: .2rem; width: min(100%, 36rem); }
+.copy-booking-message textarea { width: 100%; min-width: 0; }
+.copy-booking-message p:empty { margin: 0; }
 @media (max-width: 420px) {
   .booking-dog-fields { grid-template-columns: 1fr; }
 }

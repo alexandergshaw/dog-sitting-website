@@ -5,12 +5,14 @@ import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "rea
 import { requestBooking } from "@/app/request-actions";
 import { bookingDateText, maxCapacity, type BookingStay } from "@/lib/availability";
 import { blankDog, bookingHandoffs, bookingHandoffMessage, serviceLabel, storeHandoffDraft,
-  type BookingChannel, type DogDraft, type ExternalChannel, type HandoffDraft } from "@/lib/booking-handoff";
-import { nextdoorUrl, roverUrl } from "@/lib/site";
+  type BookingChannel, type DogDraft, type HandoffDraft } from "@/lib/booking-handoff";
+import { bookingFollowUp } from "@/lib/booking-channels";
+import { contactPhone, nextdoorUrl, roverUrl } from "@/lib/site";
 import { BookingPriceSummary } from "./booking-price-summary";
 import { SavedBookingDetails } from "./saved-booking-details";
 import { emptyDog } from "@/lib/saved-booking-details";
 import { bookingPhone, bookingPhoneError, bookingPhoneExample } from "@/lib/booking-phone";
+import { CopyBookingMessage } from "./copy-booking-message";
 
 const dogNamesFormat = new Intl.ListFormat("en-US", { type: "conjunction" });
 const messages: Record<string, string> = {
@@ -23,16 +25,18 @@ const blankDraft = { dropoffTime: "", pickupTime: "", email: "" };
 type Draft = typeof blankDraft;
 
 const channels = [
-  { id: "website", label: "Request by Email", description: "Send your request using this form.", icon: "/booking-channels/gmail.png" },
-  { id: "nextdoor", label: "Message on Nextdoor", description: "Send your details in a private message.", icon: "/booking-channels/nextdoor.jpg" },
-  { id: "rover", label: "Message on Rover", description: "Complete your booking request on Rover.", icon: "/booking-channels/rover.jpg" },
+  { id: "website", label: "Request by Email", description: "Request here and get the decision by email.", icon: "/booking-channels/gmail.png" },
+  { id: "text", label: "Text Us", description: "Request here, then text us from your phone.", icon: null },
+  { id: "nextdoor", label: "Message on Nextdoor", description: "Request here, then open a private message.", icon: "/booking-channels/nextdoor.jpg" },
+  { id: "rover", label: "Message on Rover", description: "Request and confirm your stay on Rover.", icon: "/booking-channels/rover.jpg" },
 ] as const;
-const destinations = {
-  nextdoor: { name: "Nextdoor", url: nextdoorUrl, button: "Copy Message and Open Nextdoor",
-    directions: "Choose Message on our Nextdoor page, then paste into the private conversation." },
-  rover: { name: "Rover", url: roverUrl, button: "Copy Details and Open Rover",
-    directions: "Choose Contact on our Rover profile and select your existing Rover pet profiles." },
+const roverDestination = { name: "Rover", url: roverUrl, button: "Copy Details and Open Rover",
+  directions: "Choose Contact on our Rover profile and select your existing Rover pet profiles. Rover handles the decision and payment." };
+const guestFollowUp = {
+  text: { href: contactPhone.sms, label: "Open Text Messages", help: "Paste the reference message in your texting app and send it to " + contactPhone.display + "." },
+  nextdoor: { href: nextdoorUrl, label: "Open Nextdoor", help: "Choose Message on our business page and paste the reference message in the private conversation." },
 } as const;
+type Receipt = { status: "requested" | "already-requested"; reference?: string };
 
 export function BookingRequestForm({ stay, duration, price, restored, onEditDates, onDepart, checkingDogCount, dogCountStatus,
   onDogCountChange, onClearDogCountStatus, onPending, onReceipt }: {
@@ -54,7 +58,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
   const [dogDrafts, setDogDrafts] = useState<DogDraft[]>(() => restored?.dogs ?? []);
   const [channel, setChannel] = useState<BookingChannel>(restored?.channel ?? "website");
   const [message, setMessage] = useState("");
-  const [receipt, setReceipt] = useState<"requested" | "already-requested" | null>(null);
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [pending, startTransition] = useTransition();
   const [copyResult, setCopyResult] = useState<"copied" | "manual" | null>(null);
   const [copyingStay, setCopyingStay] = useState<BookingStay | null>(null);
@@ -101,8 +105,9 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
   const label = serviceLabel(stay);
   const dates = bookingDateText(stay.first) + (stay.first === stay.last ? "" : " – " + bookingDateText(stay.last));
   const { dropoff, pickup, pickupDay, valid: handoffsValid } = bookingHandoffs(stay, draft);
-  const destination = channel === "website" ? null : destinations[channel];
-  const platformMessage = channel === "website" ? "" : bookingHandoffMessage(channel, stay, draft, selectedDogs);
+  const destination = channel === "rover" ? roverDestination : null;
+  const followUp = channel === "text" || channel === "nextdoor" ? guestFollowUp[channel] : null;
+  const platformMessage = channel === "rover" ? bookingHandoffMessage("rover", stay, draft, selectedDogs) : "";
   const busy = copyingStay === stay;
 
   function resetCopy() {
@@ -111,15 +116,14 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
     setCopyResult(null);
   }
 
-  async function copyPlatformMessage(external: ExternalChannel, checked: BookingStay) {
+  async function copyPlatformMessage(checked: BookingStay) {
     if (copyAttempt.current) return;
     if (clipboardWriting.current) {
       setMessage("Wait for the previous copy to finish, then try again.");
       return;
     }
     if (!platformMessage) {
-      setMessage(external === "rover" ? "Enter both times in order, or clear them to continue." :
-        "Check each dog’s details and the drop-off and pickup times.");
+      setMessage("Enter both times in order, or clear them to continue.");
       return;
     }
     const attempt = Symbol();
@@ -133,9 +137,9 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
       await navigator.clipboard.writeText(platformMessage);
       if (copyAttempt.current !== attempt) return;
       setCopyResult("copied");
-      if (storeHandoffDraft({ channel: external, stay: checked, times: draft, dogs: selectedDogs })) {
+      if (storeHandoffDraft({ channel: "rover", stay: checked, times: draft, dogs: selectedDogs })) {
         onDepart(checked);
-        window.location.assign(destinations[external].url);
+        window.location.assign(roverDestination.url);
         departing = true;
       } else if (preview.current) preview.current.open = true;
     } catch {
@@ -186,12 +190,21 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
   if (receipt) return (
     <section className="booking-receipt" aria-labelledby="booking-receipt-title">
       <h3 ref={heading} tabIndex={-1} id="booking-receipt-title">
-        {receipt === "already-requested" ? "Request Already on File" : "Request Received"}
+        {receipt.status === "already-requested" ? "Request Already on File" : "Request Received"}
       </h3>
       <p>{label} · {dates}{dogs > 1 && ` · ${dogs} dogs`}</p>
       {stay.visits && <p>{stay.visits.length} visits · {stay.visits.map(bookingDateText).join(" · ")}</p>}
-      {receipt === "requested" && <p>The request for {names} is pending. We’ll reply to <strong>{draft.email}</strong> and arrange payment after approval.</p>}
-      {receipt === "already-requested" && <p>We already have this request. Email us to make changes.</p>}
+      {receipt.reference && <p>Reference <strong>{receipt.reference}</strong></p>}
+      {receipt.status === "already-requested" ? <p>Check your email for a decision, or contact us with your reference.</p> :
+        <p>The request for {names} is pending. We’ll email the decision to <strong>{draft.email}</strong>.
+          If approved, the email will include your handoff windows and a calendar link.</p>}
+      {receipt.reference && followUp && <div className="booking-receipt-follow-up">
+        <h4>Follow Up {channel === "text" ? "by Text" : "on Nextdoor"}</h4>
+        <p>{followUp.help}</p>
+        <CopyBookingMessage key={receipt.reference} message={bookingFollowUp(receipt.reference)} />
+        {channel === "text" ? <a className="button" href={followUp.href}>{followUp.label}</a> :
+          <a className="button" href={followUp.href} target="_blank" rel="noopener noreferrer">{followUp.label}</a>}
+      </div>}
       <button className="text-link" type="button" onClick={() => {
         setReceipt(null);
         onReceipt(false);
@@ -224,7 +237,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
                   if (option.id === "rover") onClearDogCountStatus();
                   setChannel(option.id);
                 }} />
-              <Image className="booking-channel-icon" src={option.icon} width={24} height={24} alt="" unoptimized />
+              {option.icon && <Image className="booking-channel-icon" src={option.icon} width={24} height={24} alt="" unoptimized />}
               <span>{option.label}</span>
             </label>
             <p id={`booking-channel-${option.id}-help`}>{option.description}</p>
@@ -234,8 +247,8 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
       <form className="admin-form booking-details-form" onSubmit={event => {
         event.preventDefault();
         if (pending || checkingDogCount) return;
-        if (channel !== "website") {
-          void copyPlatformMessage(channel, stay);
+        if (channel === "rover") {
+          void copyPlatformMessage(stay);
           return;
         }
         const data = new FormData(event.currentTarget);
@@ -248,6 +261,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
           return;
         }
         data.set("service", stay.service);
+        data.set("channel", channel);
         data.set("first", stay.first);
         data.set("duration", String(stay.visits ? 1 : duration));
         if (stay.visits) data.set("visits", JSON.stringify(stay.visits));
@@ -257,12 +271,12 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
         startTransition(async () => {
           try {
             const result = await requestBooking("", data);
-            if (result === "requested" || result === "already-requested") {
+            if (result.status === "requested" || result.status === "already-requested") {
               setReceipt(result);
               onReceipt(true);
             }
-            else if (result === "no-capacity") onEditDates(true);
-            else setMessage(messages[result] ?? messages.unavailable);
+            else if (result.status === "no-capacity") onEditDates(true);
+            else setMessage(messages[result.status] ?? messages.unavailable);
           } catch {
             setMessage(messages.unavailable);
           } finally {
@@ -324,7 +338,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
             <label>Pickup Time <small>{stay.visits ? "Each visit" : bookingDateText(pickupDay)} · Omaha time</small>
               <input name="pickupTime" type="time" required={channel !== "rover"} value={draft.pickupTime} onChange={event => update("pickupTime", event.target.value)} /></label>
           </div>
-          {channel === "website" && <>
+          {channel !== "rover" && <>
             <label>Your Email<input name="email" type="email" autoComplete="email" maxLength={254} required
               value={draft.email} onChange={event => update("email", event.target.value)} /></label>
             <label>Mobile Number (Optional)<input name="customerPhone" type="tel" autoComplete="tel" maxLength={32}
@@ -344,9 +358,10 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
           {pickup && <p>Pickup window {pickup}</p>}
           {(dropoff || pickup) && <p className="calendar-note">{stay.visits ? "These windows repeat on every visit. " : ""}All times are Omaha time.</p>}
           {channel !== "rover" && <BookingPriceSummary count={duration} dogs={dogs} price={price} nights={stay.service === "boarding"} />}
-          {channel === "website" && <p>We’ll email our decision. After approval, we’ll confirm the price and arrange payment.</p>}
-          {channel === "nextdoor" && <p>Send your message privately. We’ll confirm the stay and final price in our reply.</p>}
-          {channel === "rover" && <p>Rover shows its own rates and fees. {stay.visits && "Use the listed dates for this series."}</p>}
+          {channel !== "rover" && <p>We’ll email our decision. Once approved, we’ll send your calendar details and arrange payment.
+            {followUp && " You can send an optional message after saving your request."}</p>}
+          {channel === "rover" && <p>Rover sends the decision, handles payment, and shows its own rates and fees.
+            {stay.visits && " Use the listed dates for this series."}</p>}
           {channel !== "rover" && <a className="text-link" href="#booking-request-title">Edit Details</a>}
         </div>
         {message && <p ref={error} tabIndex={-1} role="alert">{message}</p>}

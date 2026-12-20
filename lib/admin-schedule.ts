@@ -2,11 +2,11 @@ import { createHash } from "node:crypto";
 import { isCalendarDay, omahaToday, type CareService } from "./availability";
 import { bookingDogNames, confirmationWindow, handoffWindow, omahaTimeZone, omahaTimestamp } from "./booking-details";
 import type { BookingRequest } from "./booking-requests";
-import { bookingOccupancy, googleEventRange, googleEventTimestamp, shiftDay, type GoogleEvent, type GoogleSettings } from "./google-bookings";
+import { bookingOccupancy, googleEventRange, googleEventTimestamp, projectRoverHandoffs, roverUnpairedRange, shiftDay, type GoogleEvent, type GoogleSettings } from "./google-bookings";
 
 export type ScheduleStay = { id: string; name: string; dogs?: number; service: CareService; source: "Website" | "Rover" };
 type HandoffKind = "dropoff" | "pickup";
-export type ScheduleHandoff = { id: string; stay: ScheduleStay; kind: HandoffKind; time?: number; label?: string };
+export type ScheduleHandoff = { id: string; legacyDriveId?: string; stay: ScheduleStay; kind: HandoffKind; time?: number; label?: string };
 export type ScheduleDay = { date: string; stays: ScheduleStay[]; handoffs: ScheduleHandoff[] };
 
 function monday(date: string) {
@@ -53,11 +53,13 @@ export function buildSchedule(
   const days = new Map<string, ScheduleDay>(dates.map(date => [date, { date, stays: [], handoffs: [] }]));
   let skippedRover = 0;
 
-  function handoff(stay: ScheduleStay, date: string, kind: HandoffKind, when: { time?: number; label?: string }) {
+  function handoff(stay: ScheduleStay, date: string, kind: HandoffKind, when: { time?: number; label?: string }, roverEventId?: string) {
     const day = days.get(date);
     if (!day) return;
-    const id = createHash("sha256").update(JSON.stringify([stay.source, stay.id, date, kind])).digest("hex");
-    day.handoffs.push({ id, stay, kind, ...when });
+    const handoffId = (role: HandoffKind) => createHash("sha256")
+      .update(JSON.stringify([stay.source, roverEventId ?? stay.id, date, role])).digest("hex");
+    const legacyDriveId = roverEventId ? handoffId(kind === "dropoff" ? "pickup" : "dropoff") : undefined;
+    day.handoffs.push({ id: handoffId(kind), legacyDriveId, stay, kind, ...when });
   }
 
   for (const booking of requests) {
@@ -80,8 +82,31 @@ export function buildSchedule(
   }
 
   if (settings) {
+    const projection = projectRoverHandoffs(rover, settings);
+    type Leg = typeof projection.unpaired[number];
+    function roverLeg(stay: ScheduleStay, leg: Leg) {
+      const time = leg.end > leg.start ? clock.formatRange(leg.start, leg.end) : clock.format(leg.start);
+      handoff(stay, leg.date, leg.kind, { time: leg.start, label: time + " · Rover calendar" }, leg.id);
+    }
+    for (const { dropoff, pickup, dogs } of projection.stays) {
+      const stay: ScheduleStay = { id: dropoff.id, name: dropoff.name, dogs, service: "boarding", source: "Rover" };
+      for (const [date, day] of days) if (date >= dropoff.date && date <= pickup.date) day.stays.push(stay);
+      roverLeg(stay, dropoff);
+      roverLeg(stay, pickup);
+    }
+    for (const leg of projection.unpaired) {
+      const { start, end } = roverUnpairedRange(leg);
+      if (start > dates.at(-1)! || end < dates[0]) continue;
+      roverLeg({ id: leg.id, name: leg.name, dogs: leg.dogs, service: "boarding", source: "Rover" }, leg);
+      skippedRover++;
+    }
+    skippedRover += projection.invalid.filter(leg => {
+      if (!isCalendarDay(leg.date)) return true;
+      const { start, end } = roverUnpairedRange(leg);
+      return start <= dates.at(-1)! && end >= dates[0];
+    }).length;
     const seen = new Set<string>();
-    for (const event of rover) {
+    for (const event of projection.ordinary) {
       if (event.status !== "confirmed" || event.extendedProperties?.private?.dogDenBooking) continue;
       const title = event.summary ?? "";
       const separator = title.lastIndexOf(": ");
@@ -89,14 +114,15 @@ export function buildSchedule(
       if (/\b(?:pending|unconfirmed|declined|cancell?ed)\b/i.test(label)) continue;
       const care = bookingOccupancy(event, settings, true);
       if (!care) continue;
-      if (!care.service || !event.id) { skippedRover++; continue; }
-      if (seen.has(event.id)) continue;
-      seen.add(event.id);
       try {
         const range = googleEventRange(event, true);
         const start = googleEventTimestamp(event.start);
         const end = googleEventTimestamp(event.end);
         const timed = end > start;
+        if (range.start > dates.at(-1)! || (range.end < dates[0] && (!timed || omahaToday(new Date(end)) < dates[0]))) continue;
+        if (!care.service || !event.id) { skippedRover++; continue; }
+        if (seen.has(event.id)) continue;
+        seen.add(event.id);
         const name = separator < 0 ? "" : title.slice(0, separator).split(" / ")[0].trim();
         const stay: ScheduleStay = { id: event.id, name: name || "Rover booking", dogs: care.dogs, service: care.service, source: "Rover" };
         for (const [date, day] of days) {

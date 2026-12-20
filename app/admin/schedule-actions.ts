@@ -36,11 +36,12 @@ export async function saveScheduleDrive(form: FormData) {
   }
   params.set("date", date);
   const { days, incomplete } = await readAdminSchedule(date, today);
-  if (!days.find(day => day.date === date)?.handoffs.some(visit => visit.id === id)) {
+  const handoff = days.find(day => day.date === date)?.handoffs.find(visit => visit.id === id);
+  if (!handoff) {
     params.set("status", incomplete ? "drive-error" : "invalid-drive");
     redirect("/admin?" + params.toString() + "#schedule-" + date);
   }
-  const saved = await updateScheduleDrive(id, date, intent === "assign", today).catch(() => false);
+  const saved = await updateScheduleDrive(id, date, intent === "assign", today, handoff.legacyDriveId).catch(() => false);
   params.set("status", saved ? "drive-saved" : "drive-error");
   redirect("/admin?" + params.toString() + "#schedule-" + date);
 }

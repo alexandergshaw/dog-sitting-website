@@ -6,7 +6,7 @@ import { readOperations, claimBriefing, finishBriefing } from "./booking-operati
 import type { BookingRequest } from "./booking-requests";
 import { readAlertSettings } from "./owner-alerts";
 import { ownerDeliveryReady, sendOwnerMessage, validOwnerDestination } from "./owner-delivery";
-import { readScheduleDrives } from "./schedule-drives";
+import { readScheduleDrives, scheduleDriveAssigned } from "./schedule-drives";
 import { siteUrl } from "./site";
 import { readCalendarCapacity } from "./site-content";
 
@@ -116,7 +116,7 @@ export function ownerBriefingText(operations: Awaited<ReturnType<typeof readBook
     ...(!stays.length ? ["No care listed for today."] : []),
     "",
     "HANDOFFS · OMAHA TIME",
-    ...handoffs.map(visit => [operations.drives[visit.id] && "My Drive", visit.kind === "dropoff" ? "Drop-off" : "Pickup",
+    ...handoffs.map(visit => [scheduleDriveAssigned(operations.drives, visit) && "My Drive", visit.kind === "dropoff" ? "Drop-off" : "Pickup",
       visit.label ?? "Time not recorded", visit.stay.name].filter(Boolean).join(" · ")),
     ...(!handoffs.length ? ["No handoffs listed for today."] : []),
     "",

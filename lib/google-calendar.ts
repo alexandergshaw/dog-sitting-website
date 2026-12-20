@@ -5,11 +5,10 @@ import { unstable_cache } from "next/cache";
 import { type CareService, lastPublicDay } from "./availability";
 import { daycareVisitDetails, handoffWindow, omahaTimeZone, type BookingDetails } from "./booking-details";
 import { readAdminDocument } from "./admin-store";
-import { type GoogleEvent, type GoogleSettings, indexGoogleBookings, serviceLabel, shiftDay } from "./google-bookings";
+import { type GoogleEvent, type GoogleSettings, indexGoogleBookings, roverHandoffLookaroundDays, serviceLabel, shiftDay } from "./google-bookings";
 
 const api = "https://www.googleapis.com/calendar/v3/calendars/";
 const scope = "https://www.googleapis.com/auth/calendar.events";
-const fields = "accessRole,nextPageToken,items(id,status,summary,start,end,extendedProperties/private)";
 export const googleSettingsPath = "calendar/google-settings-v1.json";
 export const googleBookingsTag = "omaha-google-bookings";
 const emptySettings: GoogleSettings = {
@@ -109,19 +108,20 @@ async function authorized<T>(url: string, data?: GoogleEvent, deadline?: AbortSi
   return response.json() as Promise<T>;
 }
 
-async function events(calendarId: string, start: string, end: string, mustWrite: boolean, signal: AbortSignal) {
+async function events(calendarId: string, start: string, end: string, mustWrite: boolean, signal: AbortSignal, rover = false) {
   const results: GoogleEvent[] = [];
   const pages = new Set<string>();
   let pageToken: string | undefined;
   do {
     const query = new URLSearchParams({
-      timeMin: shiftDay(start, -1) + "T00:00:00Z",
-      timeMax: shiftDay(end, 2) + "T00:00:00Z",
+      timeMin: shiftDay(start, rover ? -roverHandoffLookaroundDays : -1) + "T00:00:00Z",
+      timeMax: shiftDay(end, rover ? roverHandoffLookaroundDays : 2) + "T00:00:00Z",
       timeZone: "America/Chicago",
       singleEvents: "true",
       showDeleted: "false",
       maxResults: "250",
-      fields,
+      fields: "accessRole,nextPageToken,items(id,status,summary,start,end,extendedProperties/private" +
+        (rover ? ",description)" : ")"),
     });
     if (pageToken) query.set("pageToken", pageToken);
     const data = await authorized<{ accessRole?: string; nextPageToken?: string; items?: GoogleEvent[] }>(
@@ -140,7 +140,7 @@ async function events(calendarId: string, start: string, end: string, mustWrite:
 }
 
 export function readRoverSchedule(calendarId: string, from: string, through: string) {
-  return events(calendarId, from, through, false, AbortSignal.timeout(8000));
+  return events(calendarId, from, through, false, AbortSignal.timeout(8000), true);
 }
 
 export async function googleBookings(settings: GoogleSettings, today: string) {
@@ -148,8 +148,8 @@ export async function googleBookings(settings: GoogleSettings, today: string) {
   const signal = AbortSignal.timeout(16_000);
   const separateRover = settings.roverCalendarId && settings.roverCalendarId !== settings.bookingCalendarId;
   const [website, rover] = await Promise.all([
-    events(settings.bookingCalendarId, today, through, true, signal),
-    separateRover ? events(settings.roverCalendarId, today, through, false, signal) : [],
+    events(settings.bookingCalendarId, today, through, true, signal, settings.roverCalendarId === settings.bookingCalendarId),
+    separateRover ? events(settings.roverCalendarId, today, through, false, signal, true) : [],
   ]);
   const byDate = indexGoogleBookings([
     { events: website, canBeRover: settings.roverCalendarId === settings.bookingCalendarId },
@@ -160,7 +160,7 @@ export async function googleBookings(settings: GoogleSettings, today: string) {
 
 const cachedGoogleBookings = unstable_cache(
   googleBookings,
-  ["omaha-dog-den-google-calendar-bookings"], { revalidate: 90, tags: [googleBookingsTag] },
+  ["omaha-dog-den-google-calendar-bookings-v2"], { revalidate: 90, tags: [googleBookingsTag] },
 );
 
 export async function recentGoogleBookings(settings: GoogleSettings, today: string) {

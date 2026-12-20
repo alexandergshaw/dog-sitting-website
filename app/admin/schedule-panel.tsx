@@ -4,7 +4,7 @@ import { readAdminSchedule } from "@/lib/admin-schedule-data";
 import { bookingDateText, omahaToday } from "@/lib/availability";
 import { omahaTimestamp } from "@/lib/booking-details";
 import { serviceLabel } from "@/lib/google-bookings";
-import { readScheduleDrives } from "@/lib/schedule-drives";
+import { readScheduleDrives, scheduleDriveAssigned } from "@/lib/schedule-drives";
 import { loadScheduleObligations, scheduleDate } from "@/lib/schedule-obligations";
 import { saveScheduleDrive } from "./schedule-actions";
 import { BookingChangeControls } from "./booking-change-controls";
@@ -59,8 +59,9 @@ export async function ScheduleAdmin({ date, notice }: { date?: string; notice?: 
   ]);
   const weekObligations = obligations?.items.filter(item => week.dates.includes(item.date)) ?? [];
   const selectedDate = scheduleDate(date ?? "", today) ?? today;
+  const assigned = (visit: ScheduleHandoff) => scheduleDriveAssigned(drives?.data, visit);
   const myDrives = days.flatMap(day => [
-    ...day.handoffs.filter(visit => drives?.data[visit.id]).map(visit => ({
+    ...day.handoffs.filter(assigned).map(visit => ({
       id: visit.id, title: (visit.kind === "dropoff" ? "Drop-Off" : "Pickup") + " · " + visit.stay.name,
       time: visit.time, label: visit.label,
     })),
@@ -112,7 +113,7 @@ export async function ScheduleAdmin({ date, notice }: { date?: string; notice?: 
       <nav aria-label="Days This Week" className="schedule-days">
         {days.map(day => {
           const items = weekObligations.filter(item => item.date === day.date);
-          const count = day.handoffs.filter(event => drives?.data[event.id]).length + items.filter(item => item.kind === "Drive").length;
+          const count = day.handoffs.filter(assigned).length + items.filter(item => item.kind === "Drive").length;
           return <a key={day.date} href={"#schedule-" + day.date} aria-current={day.date === today ? "date" : undefined}>
             <time dateTime={day.date}>{bookingDateText(day.date)}</time>
             <span>{day.stays.length} {day.stays.length === 1 ? "stay" : "stays"} · {day.handoffs.length} {day.handoffs.length === 1 ? "handoff" : "handoffs"}</span>
@@ -151,7 +152,7 @@ export async function ScheduleAdmin({ date, notice }: { date?: string; notice?: 
                     <h4>Drop-Offs and Pickups</h4>
                     {day.handoffs.length > 0 ?
                       <ul className="schedule-handoffs">{day.handoffs.map(visit => <Handoff key={visit.id} visit={visit} date={day.date}
-                        assigned={Boolean(drives?.data[visit.id])} editable={Boolean(drives)} />)}</ul> : <p>No handoffs</p>}
+                        assigned={assigned(visit)} editable={Boolean(drives)} />)}</ul> : <p>No handoffs</p>}
                   </div>
                 </div>}
               {manages.length > 0 && <div className="schedule-booking-controls">

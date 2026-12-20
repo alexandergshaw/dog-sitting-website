@@ -100,3 +100,12 @@ The Schedule tab supports dated private obligations, including driving tasks, wi
 optional Omaha start and end times. It also exposes the existing Google Calendar
 booking update and cancellation flow. Regression coverage includes invalid dates
 and times, private-storage races, stale edits, and duplicate creates.
+
+## Rover boarding displayed as separate handoffs
+
+Rover's Google Calendar can represent a single booking through separate drop-off
+and pickup events. The care schedule and occupancy now share the same stay
+projection. Coverage includes split windows, point handoffs, mixed link schemes,
+duplicate copies, repeated stays, pending requests, missing endpoints, and older
+drive assignments. The schedule reads the connected Google feed and retains the
+original timed handoffs.

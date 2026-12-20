@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildSchedule, scheduleWeek } from "./admin-schedule";
 import type { BookingRequest } from "./booking-requests";
-import type { GoogleEvent, GoogleSettings } from "./google-bookings";
+import { indexGoogleBookings, type GoogleEvent, type GoogleSettings } from "./google-bookings";
+import { scheduleDriveAssigned } from "./schedule-drives";
 
 const dates = scheduleWeek("2026-12-20", "2026-12-20").dates;
 const settings: GoogleSettings = {
@@ -61,5 +62,43 @@ describe("owner schedule", () => {
     expect(days[1].handoffs[0].label).toBeUndefined();
     expect(days[3].handoffs[0].label).toBe("8:30 AM · Rover calendar");
     expect(days[3].handoffs[1].label).toBe("4:00 PM · Rover calendar");
+  });
+
+  it("uses Rover handoff legs for one boarding timeline and preserves old drive markers", () => {
+    const drop: GoogleEvent = { id: "opening", status: "confirmed", summary: "Oak and Fern / Example Owner: [Drop-off] Boarding",
+      description: "Open conversation on Rover: http://r.rover.com/stay-A",
+      start: { dateTime: "2026-12-13T19:00:00-06:00" }, end: { dateTime: "2026-12-13T21:00:00-06:00" } };
+    const pickup: GoogleEvent = { ...drop, id: "closing", summary: drop.summary!.replace("Drop-off", "Pick-up"),
+      description: "Open conversation on Rover: https://r.rover.com/stay-A",
+      start: { dateTime: "2026-12-20T17:30:00-06:00" }, end: { dateTime: "2026-12-20T17:30:00-06:00" } };
+    const morning: GoogleEvent = { ...drop, id: "later-opening",
+      start: { dateTime: "2026-12-22T08:00:00-06:00" }, end: { dateTime: "2026-12-22T08:00:00-06:00" } };
+    const evening: GoogleEvent = { ...pickup, id: "later-closing",
+      start: { dateTime: "2026-12-23T16:00:00-06:00" }, end: { dateTime: "2026-12-23T16:00:00-06:00" } };
+    const input = [pickup, drop, morning, evening, { ...drop, id: "duplicate" },
+      { ...drop, id: "request", summary: drop.summary + " request" }];
+    const { days, skippedRover } = buildSchedule(dates, [], input, settings);
+    expect(skippedRover).toBe(0);
+    expect(days.map(day => day.stays.map(stay => stay.name))).toEqual(dates.map(() => ["Oak and Fern"]));
+    expect(days.flatMap(day => day.handoffs)).toMatchObject([{ kind: "pickup", label: "5:30 PM · Rover calendar" }]);
+    const leg = days.at(-1)!.handoffs[0];
+    expect(scheduleDriveAssigned({ [leg.legacyDriveId!]: "2026-12-20" }, leg)).toBe(true);
+    const slots = indexGoogleBookings([{ events: input, canBeRover: true }], settings, "2026-12-14", "2026-12-24");
+    expect(slots["2026-12-16"]).toEqual([{ service: "boarding", dogs: 2 }]);
+    expect(slots["2026-12-20"]).toEqual([{ service: "boarding", dogs: 2 }]);
+    expect(slots["2026-12-21"]).toBeUndefined();
+    expect(slots["2026-12-22"]).toEqual([{ service: "boarding", dogs: 2 }]);
+  });
+
+  it("shows a lone real handoff once and leaves possible occupied days uncertain", () => {
+    const drop: GoogleEvent = { id: "unmatched", status: "confirmed", summary: "Oak: [Drop-off] Boarding",
+      start: { dateTime: "2026-12-18T12:00:00-06:00" }, end: { dateTime: "2026-12-18T12:00:00-06:00" } };
+    const { days, skippedRover } = buildSchedule(dates, [], [drop], settings);
+    expect(skippedRover).toBe(1);
+    expect(days.flatMap(day => day.stays)).toEqual([]);
+    expect(days.flatMap(day => day.handoffs)).toMatchObject([{ kind: "dropoff", label: "12:00 PM · Rover calendar" }]);
+    const slots = indexGoogleBookings([{ events: [drop], canBeRover: true }], settings, "2026-12-17", "2026-12-20");
+    expect(slots["2026-12-17"]).toBeUndefined();
+    expect(slots["2026-12-19"]).toEqual([{ service: "boarding" }]);
   });
 });

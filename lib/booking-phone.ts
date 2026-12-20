@@ -16,8 +16,3 @@ export function bookingPhone(value: FormDataEntryValue | null) {
 export function formatBookingPhone(phone: string) {
   return phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3");
 }
-
-export function bookingVoiceLink(phone?: string) {
-  const params = new URLSearchParams({ authuser: "alex@omahadogden.com", itemId: phone ? "t." + phone : "draft" });
-  return "https://voice.google.com/messages?" + params;
-}

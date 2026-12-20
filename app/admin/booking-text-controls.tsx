@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { bookingPhoneExample, bookingVoiceLink, formatBookingPhone } from "@/lib/booking-phone";
+import { bookingPhoneExample, formatBookingPhone } from "@/lib/booking-phone";
 import { saveBookingPhone } from "./booking-actions";
+import { bookingVoiceLink } from "./booking-voice-link";
 
 export function BookingTextControls({ id, phone = "", anchor = false }: { id: string; phone?: string; anchor?: boolean }) {
   const selection = useRef<HTMLInputElement>(null);

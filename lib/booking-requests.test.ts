@@ -5,7 +5,7 @@ import {
   finishBookingChange, finishCalendarEdit, hasCapacity, markOwnerNotified, queueRequest, readBookingRequests, requestFromForm,
   stillApproving, stillCalendarEditing, updateBookingPhone,
 } from "./booking-requests";
-import { bookingVoiceLink } from "./booking-phone";
+import { bookingVoiceLink } from "../app/admin/booking-voice-link";
 
 vi.mock("./site-content", () => ({ siteAvailability: async () => ({ canRequest: false, slots: {} }) }));
 

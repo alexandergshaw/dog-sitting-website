@@ -34,7 +34,7 @@ const destinations = {
 } as const;
 
 export function BookingRequestForm({ stay, duration, price, restored, onEditDates, onDepart, checkingDogCount, dogCountStatus,
-  onDogCountChange, onPending, onReceipt }: {
+  onDogCountChange, onClearDogCountStatus, onPending, onReceipt }: {
   stay: BookingStay | null;
   duration: number;
   price: number | null;
@@ -44,6 +44,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
   checkingDogCount: boolean;
   dogCountStatus: string;
   onDogCountChange: (delta: 1 | -1, applyDraft: () => void) => Promise<void>;
+  onClearDogCountStatus: () => void;
   onPending: (pending: boolean) => void;
   onReceipt: (received: boolean) => void;
 }) {
@@ -214,6 +215,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
           <input type="radio" name="booking-channel" checked={channel === option.id} onChange={() => {
             resetCopy();
             setMessage("");
+            if (option.id === "rover") onClearDogCountStatus();
             setChannel(option.id);
           }} />
           <Image className="booking-channel-icon" src={option.icon} width={24} height={24} alt="" unoptimized />
@@ -300,7 +302,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
             onClick={() => changeDogs()}>
             Add Another Dog
           </button>}
-          {dogCountStatus && <p role="status">{dogCountStatus}</p>}
+          {channel !== "rover" && dogCountStatus && <p role="status">{dogCountStatus}</p>}
           {dogs > 1 && <p className="calendar-note">Same drop-off and pickup times for all dogs.</p>}
           {channel === "rover" && <p className="calendar-note">Add times if you’d like to include them in the draft.</p>}
           <div className="booking-dates">
@@ -324,11 +326,9 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
           {dropoff && <p>Drop-off window {dropoff}</p>}
           {pickup && <p>Pickup window {pickup}</p>}
           {(dropoff || pickup) && <p className="calendar-note">{stay.visits ? "These windows repeat on every visit. " : ""}All times are Omaha time.</p>}
-          {channel === "website" && <>
-            <BookingPriceSummary count={duration} dogs={dogs} price={price} nights={stay.service === "boarding"} />
-            <p>We’ll email our decision. After approval, we’ll confirm the price and arrange payment.</p>
-          </>}
-          {channel === "nextdoor" && <p>Send the message privately and wait for our reply to confirm your stay.</p>}
+          {channel !== "rover" && <BookingPriceSummary count={duration} dogs={dogs} price={price} nights={stay.service === "boarding"} />}
+          {channel === "website" && <p>We’ll email our decision. After approval, we’ll confirm the price and arrange payment.</p>}
+          {channel === "nextdoor" && <p>Send your message privately. We’ll confirm the stay and final price in our reply.</p>}
           {channel === "rover" && <p>Rover shows its own rates and fees. {stay.visits && "Use the listed dates for this series."}</p>}
           {channel !== "rover" && <a className="text-link" href="#booking-request-title">Edit Details</a>}
         </div>

@@ -319,7 +319,10 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
               <h4 aria-live="polite">{monthLabel.format(first)}</h4>
               <button type="button" onClick={() => setOffset(offset + 1)} disabled={offset === 2} aria-label="Next Month">›</button>
             </div>
-            <div className="calendar-grid" role="group" aria-label="Day-by-Day Availability">
+            <p id="calendar-availability-help" className="calendar-note calendar-key">
+              Each date shows open spots for the selected service.
+            </p>
+            <div className="calendar-grid" role="group" aria-label="Day-by-Day Availability" aria-describedby="calendar-availability-help">
               {weekdays.map(day => <span className="calendar-weekday" key={day}>{day}</span>)}
               {cells.map((date, index) => {
                 if (!date) return <span aria-hidden="true" key={`blank-${index}`} />;
@@ -327,18 +330,19 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                 const count = past || !availabilityReady ? undefined : slotsForService(slots[date], stay.service);
                 const range = weeklyMode ? visits.includes(date) : stay.last && date >= stay.first && date <= stay.last;
                 const edge = weeklyMode ? visits.includes(date) : date === stay.first || date === stay.last;
-                const label = !availabilityReady ? "availability unavailable" :
-                  count === undefined ? "closed for online booking" : count === 0 ? "full" :
-                  `${count} ${count === 1 ? "slot" : "slots"} available` + (count < dogs ? `, too few for ${dogs} dogs` : "");
-                const content = <><time dateTime={date} aria-hidden="true">{Number(date.slice(-2))}</time>
-                  <small aria-hidden="true">{past ? "" : !availabilityReady ? "—" :
-                    count === undefined ? "Closed" : count === 0 ? "Full" : count}</small></>;
+                const day = Number(date.slice(-2));
+                const slotText = !availabilityReady ? "—" : count === undefined ? "Closed" :
+                  count === 0 ? "Full" : `${count} open`;
+                const extra = !availabilityReady ? ", availability unavailable" :
+                  count && count < dogs ? `, too few for ${dogs} dogs` : "";
+                const content = <><time dateTime={date}>{day}</time>
+                  {!past && <small>{slotText}</small>}</>;
                 return past ? <span className="calendar-day calendar-past" key={date}>{content}</span> :
                   <button className="calendar-day calendar-open" key={date} type="button"
                     disabled={!count} data-availability={!availabilityReady ? "unknown" :
                       count === undefined ? "closed" : count === 0 ? "full" : "open"}
                     data-in-range={range ? "true" : undefined} aria-pressed={edge}
-                    aria-label={dateText(date) + ", " + label}
+                    aria-label={`${day} ${slotText}, ${dateText(date)}, ${date.slice(0, 4)}${extra}`}
                     onClick={() => {
                       if (pickEnd && date >= stay.first) {
                         updateStay({ ...stay, last: date });
@@ -347,7 +351,6 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                     }}>{content}</button>;
               })}
             </div>
-            {hasOpenDates && <p className="calendar-note">Numbers show open spots.</p>}
           </fieldset>
           {weeklyMode && visits.length > 0 && <details className="booking-visit-list" open>
             <summary>{visits.length} Selected {visits.length === 1 ? "Visit" : "Visits"}</summary>
@@ -409,6 +412,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
         price={prices[step === "details" && checkedStay ? checkedStay.service : stay.service]} onEditDates={editDates}
         onDepart={selected => { departingStay.current = selected; }}
         checkingDogCount={checkingDogCount} dogCountStatus={dogCountStatus} onDogCountChange={verifyDogCount}
+        onClearDogCountStatus={() => setDogCountStatus("")}
         onPending={pending => { requestSending.current = pending; }}
         onReceipt={received => { requestReceived.current = received; }} />
     </>

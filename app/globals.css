@@ -163,7 +163,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .18rem; text-align: center; }
 .calendar-weekday { color: var(--muted); font-size: .72rem; font-weight: 650; }
 .calendar-day { display: grid; align-content: center; min-height: 46px; background: var(--paper); line-height: 1.2; font-size: .84rem; }
-.calendar-day small { color: var(--accent-dark); }
+.calendar-day small { color: var(--accent-dark); overflow-wrap: anywhere; }
 .calendar-open { cursor: pointer; border: 1px solid var(--control-border); }
 .calendar-open:enabled:hover, .calendar-day[data-in-range="true"] { background: var(--soft); border-color: var(--accent); }
 .calendar-open:enabled[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--white); font-weight: 700; }
@@ -175,6 +175,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .calendar-open:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .calendar-past { color: #667184; background: transparent; }
 .calendar-note { margin: .7rem 0 .15rem; color: var(--muted); font-size: .78rem; }
+.calendar-key { margin: 0 0 .45rem; }
 .booking-dates input, .booking-dog-fields input, .admin-form input:not([type="checkbox"], [type="radio"]), .admin-form select, .admin-form textarea {
   width: 100%; min-width: 0; border: 1px solid var(--control-border); border-radius: 4px;
   padding: .55rem .7rem; background: var(--paper); color: inherit; font: inherit;

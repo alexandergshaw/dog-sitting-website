@@ -368,7 +368,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .review-card + .review-card { border-top: 1px solid var(--line); }
 }
 @media (max-width: 374px) {
-  .site-nav { column-gap: .4rem; }
+  .site-nav { column-gap: .15rem; }
   .site-nav > a { font-size: .76rem; }
   .site-nav > .nav-booking { padding-inline: .4rem; }
   .booking-details-form .booking-dates { grid-template-columns: minmax(0, 1fr); }

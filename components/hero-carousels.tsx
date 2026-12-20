@@ -72,9 +72,9 @@ export function HeroPhotos({ photos, hasGallery }: { photos: Photo[]; hasGallery
       <figure className="hero-photo-slide" role={multiple ? "group" : undefined} aria-roledescription={multiple ? "slide" : undefined}
         aria-label={multiple ? position : undefined}>
         <div className={multiple ? "hero-photo-frame hero-swipe" : "hero-photo-frame"} {...swipe}>
-          <SitePhoto photo={photo} fill preload={index === 0} sizes="(max-width: 760px) 92vw, (max-width: 1250px) 48vw, 610px" />
+          <SitePhoto photo={photo} fill preload={index === 0} sizes="(max-width: 760px) 92vw, (max-width: 1300px) 56vw, 710px" />
         </div>
-        {photos.some(item => item.caption) && <figcaption aria-hidden={!photo.caption || undefined}>{photo.caption}</figcaption>}
+        <figcaption aria-hidden={!photo.caption || undefined}>{photo.caption || photo.alt}</figcaption>
       </figure>
       {(multiple || hasGallery) && <div className="hero-carousel-bar">
         {multiple && <CarouselControls kind="Photo" index={index} total={photos.length} onMove={move}
@@ -110,7 +110,7 @@ export function HeroReviews({ reviews }: { reviews: CustomerReview[] }) {
           <blockquote className={multiple ? "hero-swipe" : undefined} {...swipe}>“{text}”</blockquote>
           <footer><strong>{review.author}</strong>
             {review.service && <span>{review.service}</span>}
-            {review.source && <a href={review.source}>{review.source === roverUrl ? "on Rover" : "Review Source"}</a>}
+            {review.source && <a className="review-source" href={review.source}>{review.source === roverUrl ? "on Rover" : "Review Source"}</a>}
           </footer>
         </article>
       </div>

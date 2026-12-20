@@ -22,9 +22,9 @@ const blankDraft = { dropoffTime: "", pickupTime: "", email: "" };
 type Draft = typeof blankDraft;
 
 const channels = [
-  { id: "website", label: "Request by Email", icon: "/booking-channels/gmail.png" },
-  { id: "nextdoor", label: "Message on Nextdoor", icon: "/booking-channels/nextdoor.jpg" },
-  { id: "rover", label: "Message on Rover", icon: "/booking-channels/rover.jpg" },
+  { id: "website", label: "Request by Email", description: "Send your request using this form.", icon: "/booking-channels/gmail.png" },
+  { id: "nextdoor", label: "Message on Nextdoor", description: "Send your details in a private message.", icon: "/booking-channels/nextdoor.jpg" },
+  { id: "rover", label: "Message on Rover", description: "Complete your booking request on Rover.", icon: "/booking-channels/rover.jpg" },
 ] as const;
 const destinations = {
   nextdoor: { name: "Nextdoor", url: nextdoorUrl, button: "Copy Message and Open Nextdoor",
@@ -211,16 +211,22 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
       </div>
       <fieldset className="booking-channels" disabled={pending || checkingDogCount}>
         <legend>How Would You Like to Request?</legend>
-        <div>{channels.map(option => <label key={option.id}>
-          <input type="radio" name="booking-channel" checked={channel === option.id} onChange={() => {
-            resetCopy();
-            setMessage("");
-            if (option.id === "rover") onClearDogCountStatus();
-            setChannel(option.id);
-          }} />
-          <Image className="booking-channel-icon" src={option.icon} width={24} height={24} alt="" unoptimized />
-          {option.label}
-        </label>)}</div>
+        <div className="booking-channel-list">{channels.map(option => (
+          <div className="booking-channel" key={option.id}>
+            <label>
+              <input type="radio" name="booking-channel" checked={channel === option.id}
+                aria-describedby={`booking-channel-${option.id}-help`} onChange={() => {
+                  resetCopy();
+                  setMessage("");
+                  if (option.id === "rover") onClearDogCountStatus();
+                  setChannel(option.id);
+                }} />
+              <Image className="booking-channel-icon" src={option.icon} width={24} height={24} alt="" unoptimized />
+              <span>{option.label}</span>
+            </label>
+            <p id={`booking-channel-${option.id}-help`}>{option.description}</p>
+          </div>
+        ))}</div>
       </fieldset>
       <form className="admin-form booking-details-form" onSubmit={event => {
         event.preventDefault();

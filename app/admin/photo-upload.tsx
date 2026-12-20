@@ -58,7 +58,7 @@ export function PhotoUpload({ revision }: { revision: string }) {
         <input name="alt" type="text" maxLength={160} required aria-describedby="photo-alt-help" />
       </label>
       <p id="photo-alt-help" className="admin-help">Describe what someone would see, such as George resting on the deck.</p>
-      <label>Hero Caption (Optional)<input name="caption" type="text" maxLength={160} /></label>
+      <label>Photo Caption (Optional)<input name="caption" type="text" maxLength={160} /></label>
       <button className="button" type="submit" disabled={preparing}>Upload Photo</button>
       {message && <p role="status">{message}</p>}
     </form>

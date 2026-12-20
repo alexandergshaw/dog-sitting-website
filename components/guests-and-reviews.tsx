@@ -20,7 +20,7 @@ export function GuestsAndReviews({ photos, reviews }: { photos: Photo[]; reviews
                 <blockquote>“{review.quote}”</blockquote>
                 <footer>
                   <strong>{review.author}</strong>{review.service && <span>{review.service}</span>}
-                  {review.source && <a href={review.source}>{review.source === roverUrl ? "Rover Review" : "Review Source"}</a>}
+                  {review.source && <a className="review-source" href={review.source}>{review.source === roverUrl ? "Rover Review" : "Review Source"}</a>}
                 </footer>
               </article>
             ))}
@@ -34,11 +34,12 @@ export function GuestsAndReviews({ photos, reviews }: { photos: Photo[]; reviews
           <ul className="guest-photos" aria-label="Guest Dog Photos">
             {photos.map((photo) => (
               <li key={photo.id}>
-                <SitePhoto
-                  photo={photo}
-                  fill
-                  sizes="(max-width: 760px) 45vw, (max-width: 1250px) 23vw, 275px"
-                />
+                <figure>
+                  <div className="guest-photo-frame">
+                    <SitePhoto photo={photo} fill sizes="(max-width: 760px) 45vw, (max-width: 1300px) 23vw, 295px" />
+                  </div>
+                  {photo.caption && <figcaption>{photo.caption}</figcaption>}
+                </figure>
               </li>
             ))}
           </ul>

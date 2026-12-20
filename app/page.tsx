@@ -7,7 +7,7 @@ import { GuestsAndReviews } from "@/components/guests-and-reviews";
 import { HeroPhotos, HeroReviews } from "@/components/hero-carousels";
 import { MeetTheDogs } from "@/components/meet-the-dogs";
 import { getSiteContent, publicAppearance } from "@/lib/site-content";
-import { contactEmail, roverUrl } from "@/lib/site";
+import { contactEmail, dogSizePolicy, roverUrl } from "@/lib/site";
 import { rateText } from "@/lib/site-editor";
 import type { SectionId } from "@/lib/site-appearance";
 
@@ -42,10 +42,11 @@ export default async function HomePage() {
     ),
     availability: (
       <section id="availability" tabIndex={-1} className="availability-band" aria-labelledby="availability-title">
-        <div className="site-wrap content-section booking-layout">
+        <div className="site-wrap content-section public-columns booking-layout">
           <div>
             <h2 id="availability-title">Check Availability</h2>
             <p>Check your dates before adding your dog’s details.</p>
+            <p className="booking-eligibility">{dogSizePolicy}</p>
           </div>
           <div>
             <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} canRequest={canRequest}
@@ -55,7 +56,7 @@ export default async function HomePage() {
       </section>
     ),
     services: (
-      <section id="services" tabIndex={-1} className="site-wrap services-section" aria-labelledby="care-title">
+      <section id="services" tabIndex={-1} className="site-wrap content-section public-columns services-section" aria-labelledby="care-title">
         <h2 id="care-title">Services and <span id="rates-title">Rates</span></h2>
         <section id="rates" tabIndex={-1} aria-labelledby="rates-title">
           <CareOptions rates={rateLabels} />
@@ -64,7 +65,7 @@ export default async function HomePage() {
     ),
     about: (
       <section id="about" tabIndex={-1} className="host-band" aria-labelledby="meet-title">
-        <div className="site-wrap section-split content-section host-layout">
+        <div className="site-wrap public-columns content-section host-layout">
           <div>
             <h2 id="meet-title">Meet Alex and Sarah</h2>
             <p>Alex works from home, so we can plan breaks and meals around your dog’s routine. At a meet-and-greet, you can see the space and meet George and Milo.</p>
@@ -75,6 +76,7 @@ export default async function HomePage() {
         <section className="site-wrap visit-questions" aria-labelledby="visit-questions-title">
           <h3 id="visit-questions-title">Before You Book</h3>
           <dl>
+            <div><dt>What Size Dogs Do You Accept?</dt><dd>{dogSizePolicy}</dd></div>
             <div><dt>Can I Meet You First?</dt><dd>Send us a message to arrange a visit at our home.</dd></div>
             <div><dt>When Do I Pay?</dt><dd>After approval, we’ll email the final price and arrange payment.</dd></div>
           </dl>
@@ -84,18 +86,16 @@ export default async function HomePage() {
     guests: <GuestsAndReviews photos={photos.gallery} reviews={reviews} />,
     contact: (
       <section id="contact" tabIndex={-1} className="contact-band" aria-labelledby="contact-title">
-        <div className="site-wrap contact-layout content-section">
+        <div className="site-wrap public-columns contact-layout content-section">
           <div>
             <h2 id="contact-title">Contact Alex and Sarah</h2>
-            <ContactForm />
-          </div>
-          <div>
             <aside className="contact-checklist">
               <h3>Email</h3>
               <a className="text-link" href={`mailto:${contactEmail}`}>{contactEmail}</a>
             </aside>
             <a className="text-link" href="#availability">Check Availability</a>
           </div>
+          <ContactForm />
         </div>
       </section>
     ),

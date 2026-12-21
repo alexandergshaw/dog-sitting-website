@@ -11,6 +11,8 @@ export type BookingStay = { service: CareService; first: string; last: string; v
 export type BookingConflict = { date: string; reason: "full" | "unknown" } |
   { date: string; reason: "insufficient"; available: number };
 export const weeklyDaycareLimit = 56;
+export type BookingDateRange = Pick<BookingStay, "first" | "last">;
+export const finalCalendarDate = "9999-12-31";
 export type BookedDogs = { service?: CareService; dogs?: number };
 
 export const maxCapacity = 100;
@@ -37,8 +39,7 @@ export function datesInRange(start: string, end: string, today: string): string[
   const first = Date.parse(start + "T00:00:00Z");
   const last = Date.parse(end + "T00:00:00Z");
   const days = (last - first) / 86_400_000 + 1;
-  const limit = Date.parse(today + "T00:00:00Z") + 730 * 86_400_000;
-  if (days > 366 || last > limit) return [];
+  if (days > 366) return [];
   return Array.from({ length: days }, (_, index) =>
     new Date(first + index * 86_400_000).toISOString().slice(0, 10));
 }
@@ -69,9 +70,24 @@ export function readDayPlan(form: FormData, capacityOnly = false): DayPlan | nul
   return isDayPlan(plan) ? plan : null;
 }
 
-export function lastPublicDay(today: string): string {
+export function initialAvailabilityRange(today: string): BookingDateRange {
   const [year, month] = today.split("-").map(Number);
-  return new Date(Date.UTC(year, month + 2, 0)).toISOString().slice(0, 10);
+  const end = new Date(Date.UTC(year, month + 2, 0));
+  const last = end.getUTCFullYear() > 9999 ? finalCalendarDate : end.toISOString().slice(0, 10);
+  return { first: today, last };
+}
+
+export function monthAvailabilityRange(month: string, today: string): BookingDateRange | null {
+  const start = month + "-01";
+  if (!isCalendarDay(start)) return null;
+  const [year, number] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
+  return last < today ? null : { first: start < today ? today : start, last };
+}
+
+export function advanceBookingDate(date: string, days: number) {
+  const shifted = new Date(Date.parse(date + "T00:00:00Z") + days * 86_400_000);
+  return shifted.getUTCFullYear() > 9999 ? finalCalendarDate : shifted.toISOString().slice(0, 10);
 }
 
 export function slotsForService(entry: DailySlots | undefined, service: CareService) {
@@ -86,13 +102,18 @@ export function bookingDateText(date: string) {
   return bookingDateFormat.format(new Date(date + "T00:00:00Z"));
 }
 
+export function bookingDateWithYear(date: string) {
+  return bookingDateText(date) + ", " + date.slice(0, 4);
+}
+
 export function stayLength(stay: BookingStay, today: string): number | null {
+  // Google needs a representable exclusive end date for all-day booking events.
+  if (stay.last >= finalCalendarDate) return null;
   if (stay.dogs !== undefined && !validDogCount(stay.dogs)) return null;
   if (stay.visits !== undefined) {
     return stay.service === "daycare" && validDaycareVisits(stay.visits, today) &&
       stay.visits[0] === stay.first && stay.visits.at(-1) === stay.last ? stay.visits.length : null;
   }
-  if (stay.last > lastPublicDay(today)) return null;
   const days = datesInRange(stay.first, stay.last, today).length;
   if (!days) return null;
   const length = days - (stay.service === "boarding" ? 1 : 0);
@@ -105,7 +126,8 @@ export function validDaycareVisits(value: unknown, today: string): value is stri
       (index === 0 || day > value[index - 1]))) return false;
   const first = value[0] as string;
   const last = value.at(-1) as string;
-  return last <= lastPublicDay(today) && datesInRange(first, last, today).length <= weeklyDaycareLimit && first >= today;
+  const days = datesInRange(first, last, today).length;
+  return last < finalCalendarDate && days >= 2 && days <= weeklyDaycareLimit;
 }
 
 export function bookingDays(stay: BookingStay, today: string) {
@@ -131,7 +153,8 @@ export function nextOpenStay(stay: BookingStay, today: string, slots: Record<str
   const span = Date.parse(stay.last) - Date.parse(stay.first);
   for (const first of Object.keys(slots).sort()) {
     if (first <= stay.first) continue;
-    const last = new Date(Date.parse(first) + span).toISOString().slice(0, 10);
+    const last = advanceBookingDate(first, span / 86_400_000);
+    if (Date.parse(last) - Date.parse(first) !== span) break;
     const option = { ...stay, first, last };
     if (stayLength(option, today) && !stayOpening(option, today, slots)) return option;
   }
@@ -143,8 +166,8 @@ export function publicSlots(
   today: string,
   bookedByDate: Record<string, BookedDogs[]> = {},
   dailyDefault: DayPlan | null = null,
+  range = initialAvailabilityRange(today),
 ): Record<string, DailySlots> {
-  const through = lastPublicDay(today);
   const open = ({ capacity, booked }: Capacity) => Math.max(0, capacity - booked);
   function remaining(limit: Capacity, visits: BookedDogs[], service?: CareService) {
     const available = open(limit);
@@ -158,10 +181,11 @@ export function publicSlots(
     return Math.max(0, total);
   }
   const result: Record<string, DailySlots> = {};
-  const dates = dailyDefault ? datesInRange(today, through, today) : Object.keys(plans);
+  const first = range.first < today ? today : range.first;
+  const dates = datesInRange(first, range.last, today);
   for (const date of dates) {
     const plan = plans[date] ?? dailyDefault;
-    if (date < today || date > through || !isCalendarDay(date) || !isDayPlan(plan)) continue;
+    if (!isDayPlan(plan)) continue;
     const visits = bookedByDate[date] ?? [];
     if (plan.mode === "shared") {
       const shared = remaining(plan.shared, visits);

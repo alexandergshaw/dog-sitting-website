@@ -106,6 +106,22 @@ describe("public Google Calendar recovery", () => {
 });
 
 describe("Google Calendar credentials", () => {
+  it("queries bounded Google dates around a far-future stay and counts confirmed Rover occupancy", async () => {
+    configure(audience, "future-calendar@example.iam.gserviceaccount.com");
+    const request = vi.fn(async (input: string) => Response.json({ accessRole: "writer", items:
+      input.includes("rover%40") ? [{ id: "future-dog", status: "confirmed", summary: "Poppy: 1 dog boarding",
+        start: { date: "2040-02-28" }, end: { date: "2040-03-02" } }] : [] }));
+    vi.stubGlobal("fetch", request);
+    const calendars = { ...settings, roverCalendarId: "rover@example.com", oneDogPerBooking: true };
+    const result = await googleBookings(calendars, "2040-02-29", "2040-03-01");
+    expect(result.byDate["2040-02-29"]).toEqual([{ service: "boarding", dogs: 1 }]);
+    const ranges = request.mock.calls.map(([url]) => new URL(url).searchParams);
+    expect(ranges).toHaveLength(2);
+    expect(ranges.every(params => params.get("timeMin")! >= "2039-10" && params.get("timeMax")! <= "2040-07")).toBe(true);
+    await expect(googleBookings(calendars, "2026-12-16", "2040-03-01")).rejects.toThrow("Invalid Calendar availability range");
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
   it("uses the Vercel OIDC supplier and a Calendar-scoped service account token", async () => {
     configure(audience, email);
     const request = vi.fn(async () => Response.json({ accessRole: "writer", items: [] }));

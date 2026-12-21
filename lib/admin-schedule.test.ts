@@ -27,6 +27,7 @@ describe("owner schedule", () => {
     expect(dates.at(-1)).toBe("2026-12-20");
     expect(scheduleWeek("2026-02-30", "2026-12-20").dates).toEqual(dates);
     expect(scheduleWeek("1900-01-01", "2026-12-20").dates).toEqual(dates);
+    expect(scheduleWeek("2040-02-29", "2026-12-20").dates).toContain("2040-02-29");
   });
 
   it("preserves overlapping stays, checkout, handoff windows and selected visits only", () => {

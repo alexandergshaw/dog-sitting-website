@@ -25,7 +25,7 @@ const notices: Record<string, string> = {
   "invalid-key": "That access key didn’t match. Copy it from your Vercel project settings.",
   signin: "Sign in to make changes.",
   storage: "The private store couldn’t be reached. Please try again.",
-  "invalid-date": "Choose a date starting today, no more than two years ahead. A range can cover up to 366 days.",
+  "invalid-date": "Choose a date starting today. A capacity override can cover up to 366 days.",
   "invalid-count": "Enter whole numbers from 0 to 100 for total and booked slots.",
   conflict: "Someone saved a change after this page opened. Review the latest values and try again.",
   "invalid-photo": "Choose photos from the current library.",
@@ -98,17 +98,6 @@ async function CapacitySettings({ date, notice }: { date: string; notice?: strin
   return (
     <>
       {notice && <p role="status" className="admin-status">{notice}</p>}
-      <form action={saveCalendarDefault} className="admin-form" aria-labelledby="calendar-default-title">
-        <h2 id="calendar-default-title">Default Daily Capacity</h2>
-        <input type="hidden" name="date" value={selected} />
-        <input type="hidden" name="revision" value={defaults.revision} />
-        <p>Applies every day unless you set a date-specific limit. Calendar bookings use these spots automatically.</p>
-        <CalendarFields key={defaults.revision} plan={defaults.data ?? undefined} capacityOnly />
-        <div className="actions">
-          <button className="button" type="submit" name="intent" value="save">Save Daily Capacity</button>
-          {defaults.data && <button className="admin-secondary" type="submit" name="intent" value="clear" formNoValidate>Remove Daily Default</button>}
-        </div>
-      </form>
       <form id="edit-day-capacity" action={saveCalendar} className="admin-form">
         <input type="hidden" name="revision" value={result.revision} />
         <input type="hidden" name="date" value={selected} />
@@ -124,6 +113,17 @@ async function CapacitySettings({ date, notice }: { date: string; notice?: strin
           {plan && <button className="admin-secondary" type="submit" name="intent" value="clear" formNoValidate>
             {defaults.data ? "Use Daily Default" : "Clear Availability"}
           </button>}
+        </div>
+      </form>
+      <form action={saveCalendarDefault} className="admin-form" aria-labelledby="calendar-default-title">
+        <h2 id="calendar-default-title">Default Daily Capacity</h2>
+        <input type="hidden" name="date" value={selected} />
+        <input type="hidden" name="revision" value={defaults.revision} />
+        <p>Applies every day unless you set a date-specific limit. Calendar bookings use these spots automatically.</p>
+        <CalendarFields key={defaults.revision} plan={defaults.data ?? undefined} capacityOnly />
+        <div className="actions">
+          <button className="button" type="submit" name="intent" value="save">Save Daily Capacity</button>
+          {defaults.data && <button className="admin-secondary" type="submit" name="intent" value="clear" formNoValidate>Remove Daily Default</button>}
         </div>
       </form>
       {upcoming.length > 0 && (

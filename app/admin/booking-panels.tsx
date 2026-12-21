@@ -6,7 +6,7 @@ import { readBookingRequests, type BookingRequest } from "@/lib/booking-requests
 import { bookingChannelLabel, bookingReference } from "@/lib/booking-channels";
 import { bookingDogNames, bookingDogs, confirmationWindow, describeLocalTime } from "@/lib/booking-details";
 import { serviceLabel } from "@/lib/google-bookings";
-import { bookingDateText, omahaToday, type BookingStay } from "@/lib/availability";
+import { bookingDateWithYear, omahaToday, type BookingStay } from "@/lib/availability";
 import { configuredChannels, readAlertSettings } from "@/lib/owner-alerts";
 import { gmailPilotConfigured, readGmailPilotRuns } from "@/lib/gmail-booking-pilot";
 import { googleServiceEmail, readGoogleSettings } from "@/lib/google-calendar";
@@ -62,7 +62,7 @@ function BookingDateSummary({ booking }: { booking: BookingStay }) {
   if (booking.visits) return (
     <details className="booking-visit-list" open>
       <summary>{booking.visits.length} Weekly Daycare Visits</summary>
-      <p>{booking.visits.map(bookingDateText).join(" · ")}</p>
+      <p>{booking.visits.map(bookingDateWithYear).join(" · ")}</p>
     </details>
   );
   return <p>{booking.first}{booking.last !== booking.first && " through " + booking.last}</p>;
@@ -162,7 +162,7 @@ export async function AlertsAdmin() {
 }
 
 async function readBookingReviewAvailability(request: BookingRequest, today: string) {
-  const current = await siteAvailability(today, true).catch(() => null);
+  const current = await siteAvailability(today, true, request).catch(() => null);
   return current?.canRequest ? bookingAvailability(request, today, current.slots, Date.now()) : null;
 }
 
@@ -176,7 +176,7 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
   const selected = requests.find(request => request.id === requestId);
   const pending = requests.filter(request => request.status === "pending" && (!requestId || request.id === requestId));
   const snapshot = selected?.status === "pending" ? await readBookingReviewAvailability(selected, today) : null;
-  const calendar = selected && availabilityCopy(snapshot, selected.dogs);
+  const calendar = selected && availabilityCopy(snapshot, selected.dogs, selected.includeDateYear);
   const upcoming = requests.filter(request => request.status === "approved" && (!requestId || request.id === requestId) && (request.last >= today || change?.id === request.id));
   const decided = requests.filter(request => request.status === "declined" || request.status === "cancelled" ||
     request.status === "approved" && !upcoming.includes(request));

@@ -1,4 +1,4 @@
-import { bookingDateText, bookingDays, slotsForService, type BookingStay, type DailySlots } from "./availability";
+import { bookingDateText, bookingDateWithYear, bookingDays, slotsForService, type BookingStay, type DailySlots } from "./availability";
 import { omahaTimeZone } from "./booking-details";
 
 export type BookingAvailability = { checkedAt: number; groups: { first: string; last: string; remaining: number | null }[] } | null;
@@ -19,15 +19,16 @@ const checkedFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: omahaTimeZone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
 });
 
-export function availabilityCopy(snapshot: BookingAvailability, dogs: number) {
+export function availabilityCopy(snapshot: BookingAvailability, dogs: number, includeYear = false) {
   if (!snapshot) return {
     caption: "Availability couldn’t be checked. Open the request to check current availability.",
     rows: [],
   };
+  const dateText = includeYear ? bookingDateWithYear : bookingDateText;
   return {
     caption: "Checked " + checkedFormat.format(snapshot.checkedAt) + " Omaha time",
     rows: snapshot.groups.map(({ first, last, remaining }) => ({
-      dates: bookingDateText(first) + (first === last ? "" : " – " + bookingDateText(last)),
+      dates: dateText(first) + (first === last ? "" : " – " + dateText(last)),
       spots: remaining === null ? "Closed or unverified" : remaining + (remaining === 1 ? " spot open" : " spots open"),
       fit: remaining === null ? "Needs review" : remaining >= dogs ? "Fits" : "Short by " + (dogs - remaining),
     })),

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { isCalendarDay, omahaToday, type CareService } from "./availability";
+import { finalCalendarDate, isCalendarDay, omahaToday, type CareService } from "./availability";
 import { bookingDogNames, confirmationWindow, handoffWindow, omahaTimeZone, omahaTimestamp } from "./booking-details";
 import type { BookingRequest } from "./booking-requests";
 import { bookingOccupancy, googleEventRange, googleEventTimestamp, projectRoverHandoffs, roverUnpairedRange, shiftDay, type GoogleEvent, type GoogleSettings } from "./google-bookings";
@@ -19,12 +19,13 @@ function monday(date: string) {
 export function scheduleWeek(date: string | undefined, today: string) {
   const current = monday(today);
   const earliest = monday(shiftDay(today, -90));
-  const latest = monday(shiftDay(today, 730));
-  const candidate = date && isCalendarDay(date) && date >= earliest && date <= shiftDay(latest, 6) ? monday(date) : current;
+  const latest = monday(finalCalendarDate);
+  const candidate = date && isCalendarDay(date) && date >= earliest && date <= finalCalendarDate ? monday(date) : current;
+  const dates = Array.from({ length: 7 }, (_, offset) => shiftDay(candidate, offset)).filter(isCalendarDay);
   return {
-    dates: Array.from({ length: 7 }, (_, offset) => shiftDay(candidate, offset)),
+    dates,
     start: candidate,
-    end: shiftDay(candidate, 6),
+    end: dates.at(-1)!,
     previous: candidate > earliest ? shiftDay(candidate, -7) : undefined,
     next: candidate < latest ? shiftDay(candidate, 7) : undefined,
   };

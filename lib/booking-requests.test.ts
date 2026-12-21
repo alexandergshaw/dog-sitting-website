@@ -43,6 +43,18 @@ afterEach(() => {
 });
 
 describe("private booking request queue", () => {
+  it("stores a far-future boarding request with a full-year date presentation marker", async () => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({
+      service: "boarding", first: "2040-02-29", duration: "2", dogName: "Ash", dogWeight: "12",
+      crateTrained: "yes", dropoffTime: "09:00", pickupTime: "17:00", email: "visitor@example.com",
+    })) form.set(key, value);
+    const request = requestFromForm(form, day)!;
+    expect(request).toMatchObject({ first: "2040-02-29", last: "2040-03-02", includeDateYear: true, status: "pending" });
+    await queueRequest(request, day, "far-future-test");
+    expect((await readBookingRequests()).data.requests[0]).toEqual(request);
+  });
+
   it("shares one reference across direct channels and keeps Rover outside the queue", async () => {
     const form = new FormData();
     for (const [key, value] of Object.entries({

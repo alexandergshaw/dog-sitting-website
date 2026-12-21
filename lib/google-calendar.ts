@@ -2,7 +2,7 @@ import { getVercelOidcToken } from "@vercel/oidc";
 import { Temporal } from "@js-temporal/polyfill";
 import { type AuthClient, IdentityPoolClient, JWT } from "google-auth-library";
 import { unstable_cache } from "next/cache";
-import { type CareService, lastPublicDay } from "./availability";
+import { advanceBookingDate, datesInRange, finalCalendarDate, type CareService, initialAvailabilityRange } from "./availability";
 import { daycareVisitDetails, handoffWindow, omahaTimeZone, type BookingDetails } from "./booking-details";
 import { readAdminDocument } from "./admin-store";
 import { type GoogleEvent, type GoogleSettings, indexGoogleBookings, roverHandoffLookaroundDays, serviceLabel, shiftDay } from "./google-bookings";
@@ -112,10 +112,12 @@ async function events(calendarId: string, start: string, end: string, mustWrite:
   const results: GoogleEvent[] = [];
   const pages = new Set<string>();
   let pageToken: string | undefined;
+  const upperDay = advanceBookingDate(end, rover ? roverHandoffLookaroundDays : 2);
+  const timeMax = upperDay + (upperDay === finalCalendarDate ? "T23:59:59Z" : "T00:00:00Z");
   do {
     const query = new URLSearchParams({
       timeMin: shiftDay(start, rover ? -roverHandoffLookaroundDays : -1) + "T00:00:00Z",
-      timeMax: shiftDay(end, rover ? roverHandoffLookaroundDays : 2) + "T00:00:00Z",
+      timeMax,
       timeZone: "America/Chicago",
       singleEvents: "true",
       showDeleted: "false",
@@ -143,8 +145,8 @@ export function readRoverSchedule(calendarId: string, from: string, through: str
   return events(calendarId, from, through, false, AbortSignal.timeout(8000), true);
 }
 
-export async function googleBookings(settings: GoogleSettings, today: string) {
-  const through = lastPublicDay(today);
+export async function googleBookings(settings: GoogleSettings, today: string, through = initialAvailabilityRange(today).last) {
+  if (!datesInRange(today, through, today).length) throw new Error("Invalid Calendar availability range");
   const signal = AbortSignal.timeout(16_000);
   const separateRover = settings.roverCalendarId && settings.roverCalendarId !== settings.bookingCalendarId;
   const [website, rover] = await Promise.all([
@@ -160,16 +162,16 @@ export async function googleBookings(settings: GoogleSettings, today: string) {
 
 const cachedGoogleBookings = unstable_cache(
   googleBookings,
-  ["omaha-dog-den-google-calendar-bookings-v2"], { revalidate: 90, tags: [googleBookingsTag] },
+  ["omaha-dog-den-google-calendar-bookings-v3"], { revalidate: 90, tags: [googleBookingsTag] },
 );
 
-export async function recentGoogleBookings(settings: GoogleSettings, today: string) {
+export async function recentGoogleBookings(settings: GoogleSettings, today: string, through = initialAvailabilityRange(today).last) {
   try {
-    const cached = await cachedGoogleBookings(settings, today);
+    const cached = await cachedGoogleBookings(settings, today, through);
     if (cached && Date.now() - cached.verifiedAt <= 180_000) return cached.byDate;
     // After a quiet period, Next can return its old result while it revalidates.
     // Check synchronously before telling visitors that availability is unavailable.
-    return (await googleBookings(settings, today)).byDate;
+    return (await googleBookings(settings, today, through)).byDate;
   } catch (error) {
     const reason = error instanceof GoogleCalendarError ? `Google HTTP ${error.status}` :
       error instanceof Error && error.name === "TimeoutError" ? "deadline exceeded" : "calendar read failed";

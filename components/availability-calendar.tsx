@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { checkBookingStay, type StayCheck } from "@/app/request-actions";
-import { bookingDateText as dateText, datesInRange, isCalendarDay, lastPublicDay, maxCapacity, slotsForService, stayLength, weeklyDaycareLimit, type BookingStay, type CareService, type DailySlots } from "@/lib/availability";
+import { checkBookingStay, loadBookingMonth, type StayCheck } from "@/app/request-actions";
+import { advanceBookingDate, bookingDateText as dateText, bookingDateWithYear, datesInRange, finalCalendarDate, initialAvailabilityRange, isCalendarDay, maxCapacity, slotsForService, stayLength, weeklyDaycareLimit, type BookingStay, type CareService, type DailySlots } from "@/lib/availability";
 import { BookingPriceSummary } from "./booking-price-summary";
 import { BookingRequestForm } from "./booking-request-form";
 import { takeHandoffDraft, type HandoffDraft } from "@/lib/booking-handoff";
@@ -13,16 +13,14 @@ const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const labels = { daycare: "Doggy Daycare", boarding: "Overnight Boarding" } as const;
 
-function stayText({ first, last }: BookingStay) {
-  return first === last ? dateText(first) : dateText(first) + " – " + dateText(last);
+function stayText({ first, last }: BookingStay, today: string) {
+  const showYear = last.slice(0, 4) !== today.slice(0, 4);
+  const format = showYear ? bookingDateWithYear : dateText;
+  return first === last ? format(first) : format(first) + " – " + format(last);
 }
 
 function weekday(date: string) {
   return new Date(date + "T00:00:00Z").getUTCDay();
-}
-
-function throughDate(date: string, days: number) {
-  return new Date(Date.parse(date + "T00:00:00Z") + days * 86_400_000).toISOString().slice(0, 10);
 }
 
 async function verifyStay(stay: BookingStay): Promise<StayCheck> {
@@ -44,6 +42,8 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const router = useRouter();
   const [year, month] = today.split("-").map(Number);
   const [offset, setOffset] = useState(0);
+  const [monthAttempt, setMonthAttempt] = useState(0);
+  const [loadedMonth, setLoadedMonth] = useState<{ key: string; canRequest: boolean; slots: Record<string, DailySlots> }>();
   const [stay, setStay] = useState<BookingStay>({ service: "boarding", first: "", last: "" });
   const [checkedStay, setCheckedStay] = useState<BookingStay | null>(null);
   const [weekly, setWeekly] = useState(false);
@@ -68,19 +68,35 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const checkInFlight = useRef(false);
   const departingStay = useRef<BookingStay | null>(null);
   const expired = expiredSnapshot === publishedAt;
-  const availabilityReady = canRequest && !expired;
-  const hasOpenDates = availabilityReady && Object.values(slots).some(day => (slotsForService(day, stay.service) ?? 0) > 0);
-  const through = lastPublicDay(today);
+  const first = new Date(Date.UTC(year, month - 1 + offset, 1));
+  const visibleMonth = first.toISOString().slice(0, 7);
+  const initialMonth = visibleMonth <= initialAvailabilityRange(today).last.slice(0, 7);
+  const monthKey = [visibleMonth, publishedAt, monthAttempt].join("/");
+  const currentMonth = loadedMonth?.key === monthKey ? loadedMonth : undefined;
+  const monthSlots = initialMonth ? slots : currentMonth?.slots;
+  const availabilityReady = Boolean((initialMonth ? canRequest : currentMonth?.canRequest) && !expired);
+  const monthLoading = !initialMonth && !currentMonth;
+  const hasOpenDates = availabilityReady && Object.entries(monthSlots ?? {}).some(([date, day]) =>
+    date.startsWith(visibleMonth) && (slotsForService(day, stay.service) ?? 0) > 0);
   const weeklyMode = weekly && stay.service === "daycare";
   const dogs = stay.dogs ?? 1;
-  const weeklyThrough = stay.first && isCalendarDay(stay.first) ?
-    [through, throughDate(stay.first, weeklyDaycareLimit - 1)].sort()[0] : through;
-  const visits = weeklyMode && stay.last <= weeklyThrough ?
+  const weeklyThrough = isCalendarDay(stay.first) ? advanceBookingDate(stay.first, weeklyDaycareLimit - 1) : undefined;
+  const visits = weeklyMode && weeklyThrough && stay.last <= weeklyThrough ?
     datesInRange(stay.first, stay.last, today).filter(date => daysSelected.includes(weekday(date)) && !skipped.includes(date)) : [];
   const selection: BookingStay = weeklyMode ? {
     service: "daycare", first: visits[0] ?? "", last: visits.at(-1) ?? "", visits, dogs,
   } : stay;
   const length = stayLength(selection, today);
+
+  useEffect(() => {
+    if (initialMonth) return;
+    let active = true;
+    const unavailable = { canRequest: false, slots: {} };
+    void loadBookingMonth(visibleMonth).catch(() => unavailable).then(result => {
+      if (active) setLoadedMonth({ ...result, key: monthKey });
+    });
+    return () => { active = false; };
+  }, [initialMonth, monthKey, visibleMonth]);
 
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === "visible") router.refresh(); };
@@ -138,8 +154,15 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     setSkipped([]);
   }
 
+  function showDateMonth(date: string) {
+    if (!isCalendarDay(date) || date < today) return;
+    const [nextYear, nextMonth] = date.split("-").map(Number);
+    setOffset((nextYear - year) * 12 + nextMonth - month);
+  }
+
   function startDate(date: string) {
-    const defaultEnd = weeklyMode && isCalendarDay(date) ? [throughDate(date, 27), through].sort()[0] : date;
+    const defaultEnd = weeklyMode && isCalendarDay(date) ? advanceBookingDate(date, 27) : date;
+    showDateMonth(date);
     updateStay({ ...stay, first: date, last: stay.service === "daycare" ? defaultEnd : "" });
     if (weeklyMode && isCalendarDay(date) && !daysSelected.length) setDaysSelected([weekday(date)]);
     setPickEnd(Boolean(date));
@@ -254,11 +277,10 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     if (next === weeklyMode) return;
     setWeekly(next);
     const first = stay.first;
-    updateStay({ ...stay, last: next && isCalendarDay(first) ? [throughDate(first, 27), through].sort()[0] : first });
+    updateStay({ ...stay, last: next && isCalendarDay(first) ? advanceBookingDate(first, 27) : first });
     if (next && isCalendarDay(first) && !daysSelected.length) setDaysSelected([weekday(first)]);
   }
 
-  const first = new Date(Date.UTC(year, month - 1 + offset, 1));
   const days = new Date(Date.UTC(year, month + offset, 0)).getUTCDate();
   const cells = Array.from({ length: first.getUTCDay() + days }, (_, index) => {
     const day = index - first.getUTCDay() + 1;
@@ -268,7 +290,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     <>
       {step === "dates" && <div className="availability-calendar">
         <h3 ref={datesHeading} tabIndex={-1}>Choose Care and Dates</h3>
-        <form className="booking-date-form" onSubmit={event => { event.preventDefault(); if (length && hasOpenDates) void checkDates(selection); }}>
+        <form className="booking-date-form" onSubmit={event => { event.preventDefault(); if (length) void checkDates(selection); }}>
           <fieldset disabled={checking} className="booking-date-fields">
             <legend className="sr-only">Service and Dates</legend>
             <div className="booking-service-options" role="group" aria-label="Care Service">
@@ -291,12 +313,12 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
             </div>
             <div className="booking-dates">
               <label>{weeklyMode ? "Starts On" : stay.service === "boarding" ? "Drop-Off Date" : "First Day"}
-                <input type="date" min={today} max={through} required value={stay.first}
+                <input type="date" min={today} required value={stay.first}
                   onChange={event => startDate(event.target.value)} />
               </label>
               <label>{weeklyMode ? "Repeats Through" : stay.service === "boarding" ? "Pickup Date" : "Last Day"}
-                <input type="date" min={stay.first || today} max={weeklyMode ? weeklyThrough : through} required value={stay.last}
-                  onChange={event => { updateStay({ ...stay, last: event.target.value }); setPickEnd(false); }} />
+                <input type="date" min={stay.first || today} max={weeklyMode ? weeklyThrough : undefined} required value={stay.last}
+                  onChange={event => { updateStay({ ...stay, last: event.target.value }); showDateMonth(event.target.value); setPickEnd(false); }} />
               </label>
             </div>
             {weeklyMode && <fieldset className="booking-weekdays">
@@ -317,7 +339,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
             <div className="calendar-heading">
               <button type="button" onClick={() => setOffset(offset - 1)} disabled={offset === 0} aria-label="Previous Month">‹</button>
               <h4 aria-live="polite">{monthLabel.format(first)}</h4>
-              <button type="button" onClick={() => setOffset(offset + 1)} disabled={offset === 2} aria-label="Next Month">›</button>
+              <button type="button" onClick={() => setOffset(offset + 1)} disabled={visibleMonth === finalCalendarDate.slice(0, 7)} aria-label="Next Month">›</button>
             </div>
             <p id="calendar-availability-help" className="calendar-note calendar-key">
               Each date shows open spots for the selected service.
@@ -327,7 +349,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
               {cells.map((date, index) => {
                 if (!date) return <span aria-hidden="true" key={`blank-${index}`} />;
                 const past = date < today;
-                const count = past || !availabilityReady ? undefined : slotsForService(slots[date], stay.service);
+                const count = past || !availabilityReady ? undefined : slotsForService(monthSlots?.[date], stay.service);
                 const range = weeklyMode ? visits.includes(date) : stay.last && date >= stay.first && date <= stay.last;
                 const edge = weeklyMode ? visits.includes(date) : date === stay.first || date === stay.last;
                 const day = Number(date.slice(-2));
@@ -343,7 +365,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                     disabled={!count} data-availability={!availabilityReady ? "unknown" :
                       count === undefined ? "closed" : count === 0 ? "full" : "open"}
                     data-in-range={range ? "true" : undefined} aria-pressed={edge}
-                    aria-label={`${day} ${slotText}, ${dateText(date)}, ${date.slice(0, 4)}${extra}`}
+                    aria-label={`${day} ${slotText}, ${bookingDateWithYear(date)}${extra}`}
                     onClick={() => {
                       if (pickEnd && date >= stay.first) {
                         updateStay({ ...stay, last: date });
@@ -355,7 +377,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
           </fieldset>
           {weeklyMode && visits.length > 0 && <details className="booking-visit-list" open>
             <summary>{visits.length} Selected {visits.length === 1 ? "Visit" : "Visits"}</summary>
-            <p>{visits.map(dateText).join(" · ")}</p>
+            <p>{visits.map(visits.at(-1)!.slice(0, 4) === today.slice(0, 4) ? dateText : bookingDateWithYear).join(" · ")}</p>
           </details>}
           {weeklyMode && visits.length === 1 && <p className="calendar-note">Pick at least two visits, or choose One-Time.</p>}
           {skipped.length > 0 && weeklyMode && <p className="calendar-note">Skipped {skipped.map(dateText).join(", ")}.{" "}
@@ -367,11 +389,11 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
             <p className="calendar-note">Choose a pickup date after drop-off for an overnight stay.</p>}
           <div role="status">
             {changed && <p>Availability changed. Check your dates again. Your details are still here.</p>}
-            {!availabilityReady && <p>{refreshing ? "Checking availability…" : "Availability couldn’t load. Try again in a moment."}</p>}
-            {availabilityReady && !hasOpenDates && !check && !changed && <p>No dates are open for this service.</p>}
+            {!availabilityReady && <p>{refreshing || monthLoading ? "Checking availability…" : "Availability couldn’t load. Try again in a moment."}</p>}
+            {availabilityReady && !hasOpenDates && !check && !changed && <p>No dates are open for this service this month.</p>}
           </div>
-          {!availabilityReady && <button className="text-link booking-alt" type="button" disabled={refreshing || checking}
-            onClick={() => refreshInTransition(() => router.refresh())}>Retry Availability</button>}
+          {!availabilityReady && !monthLoading && <button className="text-link booking-alt" type="button" disabled={refreshing || checking}
+            onClick={() => initialMonth || expired ? refreshInTransition(() => router.refresh()) : setMonthAttempt(attempt => attempt + 1)}>Retry Availability</button>}
           {check && <div ref={checkResult} role="group" aria-label="Date Check Result" aria-describedby="date-check-message"
             tabIndex={-1} className="booking-check-result">
             <div id="date-check-message">
@@ -388,7 +410,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
           </div>}
           {check?.status === "blocked" && check.next && <button className="text-link booking-alt" type="button"
             disabled={checking} onClick={() => { if (check.next) { updateStay(check.next); void checkDates(check.next); } }}>
-            Check {stayText(check.next)} Instead
+            Check {stayText(check.next, today)} Instead
           </button>}
           {weeklyMode && check?.status === "blocked" && visits.length - check.conflicts.length >= 2 &&
             <button className="text-link booking-alt" type="button" disabled={checking} onClick={() => {
@@ -397,12 +419,12 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
               setSkipped([...skipped, ...conflicts]);
               void checkDates({ service: "daycare", first: remaining[0], last: remaining.at(-1)!, visits: remaining, dogs });
             }}>Skip These Dates and Check Again</button>}
-          <div className="booking-check" data-ready={Boolean(length && hasOpenDates && !check && !changed) || undefined}>
+          <div className="booking-check" data-ready={Boolean(length && !check && !changed) || undefined}>
             <div className="booking-check-summary" role="status" aria-atomic="true">
-              {length && !weeklyMode && <p className="booking-total">{stayText(selection)}</p>}
+              {length && !weeklyMode && <p className="booking-total">{stayText(selection, today)}</p>}
               {length && <BookingPriceSummary count={length} dogs={dogs} price={prices[stay.service]} nights={stay.service === "boarding"} />}
             </div>
-            <button className="button" type="submit" disabled={!length || !hasOpenDates || checking}>
+            <button className="button" type="submit" disabled={!length || checking}>
               {checking ? "Checking Dates…" : "Check These Dates"}
             </button>
           </div>

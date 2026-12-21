@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { datesInRange, isCalendarDay, lastPublicDay, maxCapacity, validDogCount, type CareService } from "./availability";
+import { datesInRange, finalCalendarDate, isCalendarDay, maxCapacity, validDogCount, type CareService } from "./availability";
 
 export const omahaTimeZone = "America/Chicago";
 type DogDetails = { dogName: string; weight: number; crateTrained: boolean };
@@ -56,7 +56,7 @@ export function requestDetails(form: FormData, service: CareService, first: stri
   const length = /^\d{1,3}$/.test(lengthText) ? Number(lengthText) : NaN;
   if (!isCalendarDay(first) || !(length >= 1 && length <= 92)) return null;
   const last = Temporal.PlainDate.from(first).add({ days: length - (service === "daycare" ? 1 : 0) }).toString();
-  if (last > lastPublicDay(today) || !datesInRange(first, last, today).length) return null;
+  if (last >= finalCalendarDate || !datesInRange(first, last, today).length) return null;
 
   const firstDog = parseDog(text(form, "dogName"), text(form, "dogWeight"), text(form, "crateTrained"));
   const additionalDogs = parseAdditionalDogs(form);

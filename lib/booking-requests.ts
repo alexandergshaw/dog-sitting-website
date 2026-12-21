@@ -16,6 +16,7 @@ const providerRetryMs = 23 * 60 * 60 * 1000;
 export type BookingRequest = CalendarBooking & {
   email: string;
   channel?: DirectBookingChannel;
+  includeDateYear?: true;
   customerPhone?: string;
   createdAt: number;
   status: "pending" | "approved" | "declined" | "cancelled";
@@ -66,7 +67,7 @@ export function requestFromForm(form: FormData, today: string): BookingRequest |
     visits = parsed;
   }
   return { id: randomUUID(), service, first, last: visits?.at(-1) ?? selected.last, dogs: bookingDogs(selected.details).length,
-    email, status: "pending", createdAt: Date.now(), details: selected.details, ...(visits && { visits }),
+    email, status: "pending", createdAt: Date.now(), includeDateYear: true, details: selected.details, ...(visits && { visits }),
     ...(customerPhone && { customerPhone }), ...(channel && { channel }) };
 }
 

@@ -245,8 +245,8 @@ async function approveBooking(id: string, cancel: boolean, note: string) {
     }
     const today = omahaToday();
     try {
-      const [{ plans, dailyDefault }, { byDate }] = await Promise.all([readCalendarCapacity(), googleBookings(settings, today)]);
-      if (!hasCapacity(claim.booking, today, publicSlots(plans, today, byDate, dailyDefault))) {
+      const [{ plans, dailyDefault }, { byDate }] = await Promise.all([readCalendarCapacity(), googleBookings(settings, claim.booking.first, claim.booking.last)]);
+      if (!hasCapacity(claim.booking, today, publicSlots(plans, today, byDate, dailyDefault, claim.booking))) {
         await finishApproval(claim.attempt, "pending");
         return "no-capacity";
       }

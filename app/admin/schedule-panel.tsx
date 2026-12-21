@@ -1,15 +1,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { ScheduleHandoff, ScheduleStay } from "@/lib/admin-schedule";
+import { scheduleWeek, type ScheduleHandoff, type ScheduleStay } from "@/lib/admin-schedule";
 import { readAdminSchedule } from "@/lib/admin-schedule-data";
 import { bookingDateText, omahaToday } from "@/lib/availability";
 import { omahaTimestamp } from "@/lib/booking-details";
-import { shiftDay } from "@/lib/google-bookings";
 import { readScheduleDrives, scheduleDriveAssigned } from "@/lib/schedule-drives";
 import { loadScheduleObligations, scheduleDate } from "@/lib/schedule-obligations";
 import { siteAvailability } from "@/lib/site-content";
 import { saveScheduleDrive } from "./schedule-actions";
-import { BoardingTimeline, OpenSpots } from "./boarding-timeline";
+import { BoardingTimeline, EditCapacityLink, OpenSpots } from "./boarding-timeline";
 import { BookingChangeControls } from "./booking-change-controls";
 import { AddObligation, Obligation, obligationTime } from "./schedule-obligation-controls";
 
@@ -57,11 +56,12 @@ export async function CareCalendar({ date, notice, capacity, sources }: {
   date?: string; notice?: string; capacity: ReactNode; sources: ReactNode;
 }) {
   const today = omahaToday();
+  const displayedWeek = scheduleWeek(date, today);
   const [{ week, days, skippedRover, website, requests, change, approval, rover, incomplete }, drives, obligations, availability] = await Promise.all([
     readAdminSchedule(date, today),
     readScheduleDrives().catch(() => null),
     loadScheduleObligations().catch(() => null),
-    siteAvailability(today, true).catch(() => null),
+    siteAvailability(today, true, { first: displayedWeek.start, last: displayedWeek.end }).catch(() => null),
   ]);
   const slots = availability?.canRequest ? availability.slots : undefined;
   const weekObligations = obligations?.items.filter(item => week.dates.includes(item.date)) ?? [];
@@ -127,58 +127,71 @@ export async function CareCalendar({ date, notice, capacity, sources }: {
         </details>}
         <div className="schedule-agenda">
           {days.map(day => {
+            const driveCount = day.handoffs.filter(assigned).length;
             const daycare = day.stays.filter(stay => stay.service === "daycare");
             const boarding = day.stays.filter(stay => stay.service === "boarding");
             const manages = requests.filter(request => managementDays.get(request.id) === day.date &&
               (request.last >= today || change?.id === request.id));
             const items = weekObligations.filter(item => item.date === day.date);
+            const tasks = [
+              boarding.length ? boarding.length + " boarding" : "",
+              daycare.length ? daycare.length + " daycare" : "",
+              day.handoffs.length ? day.handoffs.length + (day.handoffs.length === 1 ? " handoff" : " handoffs") : "",
+              driveCount ? driveCount + (driveCount === 1 ? " drive" : " drives") : "",
+              items.length ? items.length + (items.length === 1 ? " obligation" : " obligations") : "",
+            ].filter(Boolean);
             return (
-              <section key={day.date} id={"schedule-" + day.date} className="schedule-day" tabIndex={-1}
-                aria-labelledby={"schedule-title-" + day.date}>
-                <h3 id={"schedule-title-" + day.date}><time dateTime={day.date}>{bookingDateText(day.date)}</time>{day.date === today && <span>Today</span>}</h3>
-                <div className="calendar-day-meta">
-                  <OpenSpots slots={slots?.[day.date]} date={day.date} today={today} />
-                  {day.date >= today && day.date <= shiftDay(today, 730) &&
-                    <Link className="text-link" href={scheduleHref(day.date) + "&edit=capacity#edit-day-capacity"}>Edit Capacity</Link>}
-                </div>
-                {notice && date && day.date === selectedDate && <p role="status" className="admin-status">{notice}</p>}
-                {day.stays.length === 0 && day.handoffs.length === 0 ?
-                  <p>{(incomplete || day.date < today) ? "No recorded care or handoffs in the available data." : "No scheduled care or handoffs."}</p> :
-                  <div className="schedule-day-columns">
-                    <div>
-                      <h4>Dogs in Care</h4>
-                      {daycare.length > 0 && <>
-                        <h5>Daycare</h5>
-                        <ul>{daycare.map(stay => <li key={stay.source + stay.id} className="schedule-stay"><StayLabel stay={stay} /></li>)}</ul>
-                      </>}
-                      {boarding.length > 0 && <>
-                        <h5>Boarding</h5>
-                        <ul>{boarding.map(stay => <li key={stay.source + stay.id} className="schedule-stay">
-                          <StayLabel stay={stay} />
-                          {stay.dates && <small>
-                            {stay.dates.first === day.date ? "Arrives Today" : "From Yesterday"}
-                            {stay.dates.last === day.date && " · Pickup Today"}
-                          </small>}
-                        </li>)}</ul>
-                      </>}
-                      {day.stays.length === 0 && <p>Handoffs only</p>}
-                    </div>
-                    <div>
-                      <h4>Drop-Offs and Pickups</h4>
-                      {day.handoffs.length > 0 ?
-                        <ul className="schedule-handoffs">{day.handoffs.map(visit => <Handoff key={visit.id} visit={visit} date={day.date}
-                          assigned={assigned(visit)} editable={Boolean(drives)} />)}</ul> : <p>No handoffs</p>}
-                    </div>
+              <details key={day.date} className="schedule-day-disclosure" open={day.date === selectedDate}>
+                <summary id={"schedule-title-" + day.date}>
+                  <time dateTime={day.date}>{bookingDateText(day.date)}</time>
+                  {day.date === today && <span className="schedule-drive-tag">Today</span>}
+                  {tasks.length > 0 && <span className="admin-help">{tasks.join(" · ")}</span>}
+                </summary>
+                <section id={"schedule-" + day.date} className="schedule-day" tabIndex={-1}
+                  aria-labelledby={"schedule-title-" + day.date}>
+                  <div className="calendar-day-meta">
+                    <OpenSpots slots={slots?.[day.date]} date={day.date} today={today} />
+                    {day.date >= today && <EditCapacityLink date={day.date} />}
+                  </div>
+                  {notice && date && day.date === selectedDate && <p role="status" className="admin-status">{notice}</p>}
+                  {day.stays.length === 0 && day.handoffs.length === 0 ?
+                    <p>{(incomplete || day.date < today) ? "No recorded care or handoffs in the available data." : "No scheduled care or handoffs."}</p> :
+                    <div className="schedule-day-columns">
+                      <div>
+                        <h4>Dogs in Care</h4>
+                        {daycare.length > 0 && <>
+                          <h5>Daycare</h5>
+                          <ul>{daycare.map(stay => <li key={stay.source + stay.id} className="schedule-stay"><StayLabel stay={stay} /></li>)}</ul>
+                        </>}
+                        {boarding.length > 0 && <>
+                          <h5>Boarding</h5>
+                          <ul>{boarding.map(stay => <li key={stay.source + stay.id} className="schedule-stay">
+                            <StayLabel stay={stay} />
+                            {stay.dates && <small>
+                              {stay.dates.first === day.date ? "Arrives Today" : "From Yesterday"}
+                              {stay.dates.last === day.date && " · Pickup Today"}
+                            </small>}
+                          </li>)}</ul>
+                        </>}
+                        {day.stays.length === 0 && <p>Handoffs only</p>}
+                      </div>
+                      <div>
+                        <h4>Drop-Offs and Pickups</h4>
+                        {day.handoffs.length > 0 ?
+                          <ul className="schedule-handoffs">{day.handoffs.map(visit => <Handoff key={visit.id} visit={visit} date={day.date}
+                            assigned={assigned(visit)} editable={Boolean(drives)} />)}</ul> : <p>No handoffs</p>}
+                      </div>
+                    </div>}
+                  {manages.length > 0 && <div className="schedule-booking-controls">
+                    {manages.map(request => <BookingChangeControls key={request.id} request={request} date={day.date}
+                      change={change} approval={approval} />)}
                   </div>}
-                {manages.length > 0 && <div className="schedule-booking-controls">
-                  {manages.map(request => <BookingChangeControls key={request.id} request={request} date={day.date}
-                    change={change} approval={approval} />)}
-                </div>}
-                {items.length > 0 && <div>
-                  <h4>Obligations</h4>
-                  <ul className="schedule-obligations">{items.map(item => <Obligation key={item.id + item.revision} obligation={item} />)}</ul>
-                </div>}
-              </section>
+                  {items.length > 0 && <div>
+                    <h4>Obligations</h4>
+                    <ul className="schedule-obligations">{items.map(item => <Obligation key={item.id + item.revision} obligation={item} />)}</ul>
+                  </div>}
+                </section>
+              </details>
             );
           })}
         </div>

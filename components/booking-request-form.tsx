@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { requestBooking } from "@/app/request-actions";
-import { bookingDateText, maxCapacity, type BookingStay } from "@/lib/availability";
+import { bookingDateText, bookingDateWithYear, maxCapacity, type BookingStay } from "@/lib/availability";
 import { blankDog, bookingHandoffs, bookingHandoffMessage, serviceLabel, storeHandoffDraft,
   type BookingChannel, type DogDraft, type HandoffDraft } from "@/lib/booking-handoff";
 import { bookingFollowUp } from "@/lib/booking-channels";
@@ -103,7 +103,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
   const selectedDogs = Array.from({ length: dogs }, (_, index) => dogDrafts[index] ?? blankDog);
   const names = dogNamesFormat.format(selectedDogs.map(dog => dog.dogName.trim()).filter(Boolean));
   const label = serviceLabel(stay);
-  const dates = bookingDateText(stay.first) + (stay.first === stay.last ? "" : " – " + bookingDateText(stay.last));
+  const dates = bookingDateWithYear(stay.first) + (stay.first === stay.last ? "" : " – " + bookingDateWithYear(stay.last));
   const { dropoff, pickup, pickupDay, valid: handoffsValid } = bookingHandoffs(stay, draft);
   const destination = channel === "rover" ? roverDestination : null;
   const followUp = channel === "text" || channel === "nextdoor" ? guestFollowUp[channel] : null;

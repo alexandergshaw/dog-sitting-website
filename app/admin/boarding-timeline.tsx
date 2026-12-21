@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { bookingDateText, lastPublicDay, type DailySlots } from "@/lib/availability";
+import { bookingDateText, type DailySlots } from "@/lib/availability";
 import type { ScheduleDay, ScheduleHandoff, ScheduleStay } from "@/lib/admin-schedule";
 import { boardingTimeline } from "@/lib/boarding-timeline";
 import { omahaTimeZone } from "@/lib/booking-details";
@@ -15,13 +15,18 @@ function EndpointTime({ visit }: { visit?: ScheduleHandoff }) {
 
 export function OpenSpots({ slots, date, today }: { slots?: DailySlots; date: string; today: string }) {
   if (date < today) return <span className="admin-help">Past Date</span>;
-  if (date > lastPublicDay(today)) return <span className="admin-help">Outside Booking Window</span>;
   if (!slots) return <span className="admin-help">Open Spots Unavailable</span>;
   if ("shared" in slots) return <span><strong>{slots.shared}</strong> Shared Spots Open</span>;
   return <>
     <span>{slots.boarding === undefined ? "Boarding Unavailable" : <><strong>{slots.boarding}</strong> Boarding Open</>}</span>
     <span>{slots.daycare === undefined ? "Daycare Unavailable" : <><strong>{slots.daycare}</strong> Daycare Open</>}</span>
   </>;
+}
+
+export function EditCapacityLink({ date, short = false }: { date: string; short?: boolean }) {
+  return <Link className={short ? "boarding-capacity-link" : "text-link"} href={"/admin?section=calendar&edit=capacity&date=" + date + "#edit-day-capacity"}>
+    Edit Capacity<span className="sr-only"> for {bookingDateText(date)}</span>
+  </Link>;
 }
 
 function BoardingName({ stay }: { stay: ScheduleStay }) {
@@ -52,11 +57,13 @@ export function BoardingTimeline({ days, slots, today }: {
     <div className="boarding-scroll" role="region" aria-labelledby="boarding-timeline-title" tabIndex={0}>
       <div className="boarding-grid">
         {days.map(day => (
-          <a className="boarding-date" href={"#schedule-" + day.date} key={day.date}
-            aria-current={day.date === today ? "date" : undefined}>
-            <time dateTime={day.date}>{columnDate.format(new Date(day.date + "T00:00:00Z"))}</time>
-            <OpenSpots slots={slots?.[day.date]} date={day.date} today={today} />
-          </a>
+          <div className="boarding-day" key={day.date}>
+            <a className="boarding-date" href={"#schedule-" + day.date} aria-current={day.date === today ? "date" : undefined}>
+              <time dateTime={day.date}>{columnDate.format(new Date(day.date + "T00:00:00Z"))}</time>
+              <OpenSpots slots={slots?.[day.date]} date={day.date} today={today} />
+            </a>
+            {day.date >= today && <EditCapacityLink date={day.date} short />}
+          </div>
         ))}
         {bars.map(({ stay, start, end, lane, dropoff, pickup }) => {
           const { dates } = stay;

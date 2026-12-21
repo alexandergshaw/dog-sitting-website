@@ -1,5 +1,5 @@
 import { bookingDogNames, bookingDogs, confirmationWindow, describeLocalTime, handoffWindow, omahaTimeZone } from "./booking-details";
-import { bookingDateText, omahaToday } from "./availability";
+import { bookingDateText, bookingDateWithYear, omahaToday } from "./availability";
 import { availabilityCopy, bookingAvailability, type BookingAvailability } from "./booking-availability";
 import { bookingCalendarFile, bookingCalendarUrl } from "./booking-calendar-file";
 import { bookingEmail } from "./booking-email-template";
@@ -27,7 +27,7 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest, snapshot?:
   if (!key || !from || !canNotifyOwnerOfRequest(candidate)) return;
   if (!candidate.requestEmail && snapshot === undefined) {
     const today = omahaToday();
-    const current = await siteAvailability(today, true).catch(() => null);
+    const current = await siteAvailability(today, true, candidate).catch(() => null);
     snapshot = current?.canRequest ? bookingAvailability(candidate, today, current.slots, Date.now()) : null;
   }
   const request = await claimRequestEmail(candidate.id, snapshot);
@@ -41,7 +41,8 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest, snapshot?:
     ...(request.channel ? ["Reference: " + reference + " · Requested by " + channel] : []),
     "",
     "Service: " + serviceLabel[request.service],
-    ...(request.visits ? ["Weekly daycare dates: " + request.visits.map(bookingDateText).join("; "),
+    ...(request.includeDateYear ? ["Dates: " + bookingDateSummary(request)] : []),
+    ...(request.visits ? ["Weekly daycare dates: " + request.visits.map(bookingDateFormat(request)).join("; "),
       "The same handoff times apply to each listed date."] : []),
     ...bookingDogs(details).flatMap(dog => [
       "Dog: " + dog.dogName,
@@ -57,7 +58,7 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest, snapshot?:
 
 
   const availability = request.requestEmail?.availability;
-  const calendar = availability === undefined ? null : availabilityCopy(availability, request.dogs);
+  const calendar = availability === undefined ? null : availabilityCopy(availability, request.dogs, request.includeDateYear);
   const updated = calendar ? bookingEmail({
     title: "Booking Request for " + bookingDogNames(details),
     preview: serviceLabel[request.service] + " · " + bookingDateSummary(request),
@@ -89,10 +90,15 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest, snapshot?:
   if (response.ok) await markOwnerNotified(request.id);
 }
 
+function bookingDateFormat(request: BookingRequest) {
+  return request.includeDateYear ? bookingDateWithYear : bookingDateText;
+}
+
 function bookingDateSummary(request: BookingRequest) {
+  const dateText = bookingDateFormat(request);
   if (request.visits) return request.visits.length + " weekly visits · " +
-    bookingDateText(request.first) + " – " + bookingDateText(request.last);
-  return bookingDateText(request.first) + (request.first === request.last ? "" : " – " + bookingDateText(request.last));
+    dateText(request.first) + " – " + dateText(request.last);
+  return dateText(request.first) + (request.first === request.last ? "" : " – " + dateText(request.last));
 }
 
 function handoffLines(request: BookingRequest, details: NonNullable<BookingRequest["details"]>) {
@@ -103,13 +109,14 @@ function handoffLines(request: BookingRequest, details: NonNullable<BookingReque
       return times.formatRange(new Date(start), new Date(end));
     };
     return [
-      "Visits · " + request.visits.map(bookingDateText).join(" · "),
+      "Visits · " + request.visits.map(bookingDateFormat(request)).join(" · "),
       "Drop-off each visit · " + window(details.dropoff),
       "Pickup each visit · " + window(details.pickup),
       "All times are Omaha time.",
     ];
   }
   return [
+    ...(request.includeDateYear && !request.visits ? ["Dates: " + bookingDateSummary(request)] : []),
     "Drop-off window: " + confirmationWindow(details.dropoff),
     "Pickup window: " + confirmationWindow(details.pickup),
     "All times are Omaha time.",
@@ -129,7 +136,7 @@ export async function notifyGuestOfApproval(id: string) {
     "Your booking for " + bookingDogNames(details) + " is confirmed.",
     "",
     serviceLabel[request.service],
-    ...(request.visits ? ["Weekly daycare dates: " + request.visits.map(bookingDateText).join("; "),
+    ...(request.visits ? ["Weekly daycare dates: " + request.visits.map(bookingDateFormat(request)).join("; "),
       "The same handoff windows apply to each listed date."] : []),
     "Drop-off window: " + confirmationWindow(details.dropoff),
     "Pickup window: " + confirmationWindow(details.pickup),

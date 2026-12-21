@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { type BookedDogs, type CareService, isCalendarDay, omahaToday } from "./availability";
+import { advanceBookingDate, type BookedDogs, type CareService, isCalendarDay, omahaToday } from "./availability";
 
 export type GoogleSettings = {
   bookingCalendarId: string;
@@ -93,6 +93,7 @@ export function occupiedDates(event: GoogleEvent, from: string, through: string,
   const result: string[] = [];
   for (let date = start < from ? from : start; date <= end && date <= through; date = shiftDay(date, 1)) {
     result.push(date);
+    if (date === through || date === end) break;
   }
   return result;
 }
@@ -113,7 +114,7 @@ type RoverLeg = {
 };
 
 export function roverUnpairedRange(leg: Pick<RoverLeg, "date" | "kind">) {
-  return leg.kind === "dropoff" ? { start: leg.date, end: shiftDay(leg.date, roverHandoffLookaroundDays) } :
+  return leg.kind === "dropoff" ? { start: leg.date, end: advanceBookingDate(leg.date, roverHandoffLookaroundDays) } :
     { start: shiftDay(leg.date, -roverHandoffLookaroundDays), end: leg.date };
 }
 
@@ -190,6 +191,7 @@ export function indexGoogleBookings(
     for (const { dropoff, pickup, dogs } of projection?.stays ?? []) {
       for (let day = dropoff.date < today ? today : dropoff.date; day <= pickup.date && day <= through; day = shiftDay(day, 1)) {
         (dates[day] ??= []).push({ service: "boarding", dogs });
+        if (day === through || day === pickup.date) break;
       }
     }
     for (const leg of [...(projection?.unpaired ?? []), ...(projection?.invalid ?? [])]) {
@@ -197,6 +199,7 @@ export function indexGoogleBookings(
       const { start: first, end: last } = roverUnpairedRange(leg);
       for (let day = first < today ? today : first; day <= last && day <= through; day = shiftDay(day, 1)) {
         (dates[day] ??= []).push({ service: "boarding" });
+        if (day === through || day === last) break;
       }
     }
     const ids = new Set<string>();

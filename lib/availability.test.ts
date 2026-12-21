@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { datesInRange, nextOpenStay, omahaToday, publicSlots, readDayPlan, stayLength, stayOpening, unavailableBookingDays, validDaycareVisits, type DayPlan } from "./availability";
+import { datesInRange, monthAvailabilityRange, nextOpenStay, omahaToday, publicSlots, readDayPlan, stayLength, stayOpening, unavailableBookingDays, validDaycareVisits, type DayPlan } from "./availability";
 
 const today = "2026-12-15";
 const shared: DayPlan = { mode: "shared", shared: { capacity: 5, booked: 2 } };
@@ -84,6 +84,23 @@ describe("website availability", () => {
     expect(datesInRange("2026-12-14", "2026-12-16", today)).toEqual([]);
     expect(datesInRange("2026-12-16", "2026-12-15", today)).toEqual([]);
     expect(datesInRange(today, "2028-12-16", today)).toEqual([]);
+  });
+
+  it("loads a selected far-future month and verifies boarding and recurring care without a booking horizon", () => {
+    const range = monthAvailabilityRange("2040-02", today)!;
+    expect(range).toEqual({ first: "2040-02-01", last: "2040-02-29" });
+    expect(monthAvailabilityRange("2041-13", today)).toBeNull();
+    const booking = { service: "boarding" as const, first: "2040-02-26", last: "2040-02-29", dogs: 2 };
+    expect(stayLength(booking, today)).toBe(3);
+    expect(stayLength({ ...booking, last: "2040-10-29" }, today)).toBeNull();
+    expect(stayLength({ ...booking, last: "9999-12-31" }, today)).toBeNull();
+    expect(validDaycareVisits(["2040-02-29", "2040-03-07"], today)).toBe(true);
+    expect(validDaycareVisits(["2040-02-29", "2040-05-01"], today)).toBe(false);
+    const slots = publicSlots({ "2040-02-29": separate }, today,
+      { "2040-02-27": [{ service: "boarding", dogs: 3 }] }, shared, range);
+    expect(Object.keys(slots)).toHaveLength(29);
+    expect(slots["2040-02-29"]).toEqual({ daycare: 0, boarding: 3 });
+    expect(unavailableBookingDays(booking, today, slots)).toEqual([{ date: "2040-02-27", reason: "full" }]);
   });
 
   it("requires explicit whole numbers and preserves closed or overbooked dates", () => {

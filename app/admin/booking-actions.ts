@@ -4,7 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminSignedIn } from "@/lib/admin-auth";
 import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
-import { omahaToday, publicSlots } from "@/lib/availability";
+import { isCalendarDay, omahaToday, publicSlots } from "@/lib/availability";
 import { daycareVisitDetails, omahaTimestamp, retimedDetails, type BookingDetails } from "@/lib/booking-details";
 import { bookingPhone } from "@/lib/booking-phone";
 import { sendGmailPilot } from "@/lib/gmail-booking-pilot";
@@ -27,7 +27,7 @@ function value(form: FormData, name: string) {
   return typeof input === "string" ? input.trim() : "";
 }
 
-function result(section: "bookings" | "google" | "alerts", status: string): never {
+function result(section: "bookings" | "alerts", status: string): never {
   redirect("/admin?" + new URLSearchParams({ section, status }));
 }
 
@@ -72,6 +72,13 @@ export async function saveOwnerAlerts(form: FormData) {
 
 export async function saveGoogleCalendar(form: FormData) {
   await verifyOwner();
+  const date = value(form, "date");
+  const params = new URLSearchParams({ section: "calendar", edit: "sources" });
+  if (isCalendarDay(date)) params.set("date", date);
+  function calendarResult(status: string): never {
+    params.set("status", status);
+    redirect("/admin?" + params + "#calendar-sources");
+  }
   const bookingCalendarId = value(form, "bookingCalendarId");
   const roverCalendarId = value(form, "roverCalendarId");
   const boardingText = value(form, "boardingText");
@@ -81,7 +88,7 @@ export async function saveGoogleCalendar(form: FormData) {
   const validId = (id: string) => /^[-+a-zA-Z0-9_.%#@]{3,255}$/.test(id) && id.includes("@");
   if (!googleServiceEmail() || !validId(bookingCalendarId) ||
       (roverCalendarId && !validId(roverCalendarId)) ||
-      [boardingText, daycareText, confirmedText].some((entry) => entry.length > 80)) result("google", "invalid-google");
+      [boardingText, daycareText, confirmedText].some((entry) => entry.length > 80)) calendarResult("invalid-google");
 
   let status = "google-error";
   let edit: string | null = null;
@@ -112,7 +119,7 @@ export async function saveGoogleCalendar(form: FormData) {
     updateTag(googleBookingsTag);
     revalidatePath("/");
   }
-  result("google", status);
+  calendarResult(status);
 }
 
 export async function decideBooking(form: FormData) {
@@ -154,7 +161,7 @@ export async function changeApprovedBooking(form: FormData) {
   const intent = value(form, "intent");
   const date = scheduleDate(value(form, "scheduleDate"), omahaToday());
   function finish(status: string): never {
-    if (date) redirect("/admin?" + new URLSearchParams({ section: "schedule", date, status }) + "#schedule-" + date);
+    if (date) redirect("/admin?" + new URLSearchParams({ section: "calendar", date, status, focus: "day" }) + "#schedule-" + date);
     result("bookings", status);
   }
   if (!/^[a-f0-9-]{36}$/.test(id) || !["reschedule", "cancel-booking", "retry-change"].includes(intent)) {

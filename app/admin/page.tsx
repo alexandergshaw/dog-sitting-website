@@ -3,14 +3,14 @@ import Link from "next/link";
 import { SitePhoto } from "@/components/site-photo";
 import { adminConfigured, adminSignedIn } from "@/lib/admin-auth";
 import { storageConfigured } from "@/lib/admin-store";
+import { scheduleDate } from "@/lib/schedule-obligations";
 import { datesInRange, omahaToday } from "@/lib/availability";
 import { readCalendar, readCalendarDefault, readPhotoLibrary } from "@/lib/site-content";
 import { defaultPhotos, photoIsPublic, photoPlacements } from "@/lib/site-photos";
 import { deletePhoto, saveCalendar, saveCalendarDefault, savePhotos, signIn, signOut } from "./actions";
 import { CalendarFields } from "./calendar-fields";
-import { CapacityByDay } from "./capacity-by-day";
 import { PhotoUpload } from "./photo-upload";
-import { ScheduleAdmin } from "./schedule-panel";
+import { CareCalendar } from "./schedule-panel";
 import { BookingOperationsAdmin } from "./operations-panel";
 import { AlertsAdmin, BookingsAdmin, GoogleCalendarAdmin } from "./booking-panels";
 import { AppearanceAdmin, BrandAdmin, RatesAdmin, ReviewsAdmin, TypographyAdmin } from "./site-panels";
@@ -88,7 +88,7 @@ const notices: Record<string, string> = {
 
 const placementLabels = { hero: "Homepage Hero", george: "George", milo: "Milo" } as const;
 
-async function CalendarAdmin({ date }: { date: string }) {
+async function CapacitySettings({ date, notice }: { date: string; notice?: string }) {
   const today = omahaToday();
   const selected = datesInRange(date, date, today).length ? date : today;
   const [result, defaults] = await Promise.all([readCalendar(), readCalendarDefault()]).catch(() => []);
@@ -97,9 +97,10 @@ async function CalendarAdmin({ date }: { date: string }) {
   const upcoming = Object.entries(result.data).filter(([day]) => day >= today).sort(([a], [b]) => a.localeCompare(b));
   return (
     <>
-      <CapacityByDay first={selected} today={today} />
+      {notice && <p role="status" className="admin-status">{notice}</p>}
       <form action={saveCalendarDefault} className="admin-form" aria-labelledby="calendar-default-title">
         <h2 id="calendar-default-title">Default Daily Capacity</h2>
+        <input type="hidden" name="date" value={selected} />
         <input type="hidden" name="revision" value={defaults.revision} />
         <p>Applies every day unless you set a date-specific limit. Calendar bookings use these spots automatically.</p>
         <CalendarFields key={defaults.revision} plan={defaults.data ?? undefined} capacityOnly />
@@ -108,15 +109,10 @@ async function CalendarAdmin({ date }: { date: string }) {
           {defaults.data && <button className="admin-secondary" type="submit" name="intent" value="clear" formNoValidate>Remove Daily Default</button>}
         </div>
       </form>
-      <form action="/admin" className="admin-form admin-date-picker">
-        <input type="hidden" name="section" value="calendar" />
-        <label>Date to Edit<input name="date" type="date" min={today} defaultValue={selected} required /></label>
-        <button className="button" type="submit">Load Date</button>
-      </form>
       <form id="edit-day-capacity" action={saveCalendar} className="admin-form">
         <input type="hidden" name="revision" value={result.revision} />
         <input type="hidden" name="date" value={selected} />
-        <h2>Availability for <time dateTime={selected}>{selected}</time></h2>
+        <h2>Capacity for <time dateTime={selected}>{selected}</time></h2>
         <p>{plan ? "Slot counts are saved for this date." : defaults.data ?
           "This date uses your daily default." : "No slot counts are set for this date."}</p>
         <CalendarFields key={selected + result.revision + defaults.revision} plan={plan ?? defaults.data ?? undefined} />
@@ -135,7 +131,7 @@ async function CalendarAdmin({ date }: { date: string }) {
           <summary>Dates With Saved Counts ({upcoming.length})</summary>
           <ul>
             {upcoming.map(([day]) => (
-              <li key={day}><Link href={"/admin?section=calendar&date=" + day}><time dateTime={day}>{day}</time></Link></li>
+              <li key={day}><Link href={"/admin?section=calendar&edit=capacity&date=" + day + "#edit-day-capacity"}><time dateTime={day}>{day}</time></Link></li>
             ))}
           </ul>
         </details>
@@ -202,14 +198,19 @@ async function PhotosAdmin() {
 }
 
 export default async function AdminPage({ searchParams }: {
-  searchParams: Promise<{ section?: string; date?: string; status?: string; request?: string; ref?: string }>;
+  searchParams: Promise<{ section?: string; date?: string; status?: string; request?: string; ref?: string; edit?: string; focus?: string }>;
 }) {
   const query = await searchParams;
-  const tabs = { schedule: "Schedule", operations: "Operations", calendar: "Availability", photos: "Photos", bookings: "Bookings", google: "Google Calendar",
+  const tabs = { calendar: "Calendar", bookings: "Bookings", operations: "Operations", photos: "Photos",
     rates: "Rates", reviews: "Reviews", appearance: "Appearance", brand: "Site Icons", typography: "Text Styles",
     alerts: "Alerts" } as const;
   const active = typeof query.section === "string" && Object.hasOwn(tabs, query.section) ? query.section : "calendar";
+  const date = typeof query.date === "string" ? query.date : undefined;
+  const calendarEdit = query.section === "google" ? "sources" : query.edit;
+  const agendaNotice = active === "calendar" && date && scheduleDate(date, omahaToday()) &&
+    (query.focus === "day" || query.section === "schedule");
   const notice = typeof query.status === "string" && Object.hasOwn(notices, query.status) ? notices[query.status] : "";
+  const calendarSettingsNotice = active === "calendar" && (calendarEdit === "capacity" || calendarEdit === "sources");
   const signedIn = await adminSignedIn();
   const requestId = active === "bookings" && typeof query.request === "string" &&
     /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(query.request) ? query.request : undefined;
@@ -219,7 +220,7 @@ export default async function AdminPage({ searchParams }: {
         <h1>Omaha Dog Den Admin</h1>
         {signedIn && <form action={signOut}><button className="admin-secondary" type="submit">Sign Out</button></form>}
       </div>
-      {notice && !(signedIn && active === "schedule" && typeof query.date === "string") &&
+      {notice && !(signedIn && (agendaNotice || calendarSettingsNotice)) &&
         <p role="status" className="admin-status">{notice}</p>}
       {!signedIn ? (
         adminConfigured() ? (
@@ -238,13 +239,20 @@ export default async function AdminPage({ searchParams }: {
               <Link key={section} href={"/admin?section=" + section} aria-current={active === section ? "page" : undefined}>{label}</Link>
             ))}
           </nav>
-          {active === "schedule" && <ScheduleAdmin date={typeof query.date === "string" ? query.date : undefined} notice={notice} />}
           {active === "operations" && <BookingOperationsAdmin />}
-          {active === "calendar" && <CalendarAdmin date={typeof query.date === "string" ? query.date : omahaToday()} />}
+          {active === "calendar" && <CareCalendar date={date} notice={agendaNotice ? notice : undefined}
+            capacity={<details id="capacity-settings" className="calendar-settings" open={calendarEdit === "capacity"}>
+              <summary>Capacity Settings</summary>
+              <CapacitySettings date={date ?? omahaToday()} notice={calendarEdit === "capacity" ? notice : undefined} />
+            </details>}
+            sources={<details id="calendar-sources" className="calendar-settings" open={calendarEdit === "sources"}>
+              <summary>Google Calendar and Rover Connection</summary>
+              {calendarEdit === "sources" && notice && <p role="status" className="admin-status">{notice}</p>}
+              <GoogleCalendarAdmin date={date} />
+            </details>} />}
           {active === "photos" && <PhotosAdmin />}
           {active === "bookings" && <BookingsAdmin requestId={requestId}
             reference={typeof query.ref === "string" ? query.ref.slice(0, 16) : undefined} />}
-          {active === "google" && <GoogleCalendarAdmin />}
           {active === "rates" && <RatesAdmin />}
           {active === "reviews" && <ReviewsAdmin />}
           {active === "appearance" && <AppearanceAdmin />}

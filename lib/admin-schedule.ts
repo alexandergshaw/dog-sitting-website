@@ -6,7 +6,7 @@ import { bookingOccupancy, googleEventRange, googleEventTimestamp, projectRoverH
 
 export type ScheduleStay = {
   id: string; name: string; dogs?: number; service: CareService; source: "Website" | "Rover";
-  dates?: { first: string; last: string };
+  dates?: { first: string; last: string; occupiedThrough?: string };
 };
 type HandoffKind = "dropoff" | "pickup";
 export type ScheduleHandoff = { id: string; legacyDriveId?: string; stay: ScheduleStay; kind: HandoffKind; time?: number; label?: string };
@@ -130,7 +130,7 @@ export function buildSchedule(
         seen.add(event.id);
         const name = separator < 0 ? "" : title.slice(0, separator).split(" / ")[0].trim();
         const stay: ScheduleStay = { id: event.id, name: name || "Rover booking", dogs: care.dogs, service: care.service, source: "Rover",
-          dates: { first: range.start, last: timed ? omahaToday(new Date(end)) : range.end } };
+          dates: { first: range.start, last: timed ? omahaToday(new Date(end)) : range.end, occupiedThrough: range.end } };
         for (const [date, day] of days) {
           if (date >= range.start && date <= range.end) day.stays.push(stay);
         }

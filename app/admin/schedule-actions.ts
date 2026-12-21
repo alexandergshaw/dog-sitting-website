@@ -10,24 +10,24 @@ import { updateScheduleDrive } from "@/lib/schedule-drives";
 import { scheduleDate, updateScheduleObligation } from "@/lib/schedule-obligations";
 
 export async function saveScheduleObligation(form: FormData) {
-  if (!await adminSignedIn()) redirect("/admin?section=schedule&status=signin");
-  if (!storageConfigured()) redirect("/admin?section=schedule&status=storage");
+  if (!await adminSignedIn()) redirect("/admin?section=calendar&status=signin");
+  if (!storageConfigured()) redirect("/admin?section=calendar&status=storage");
   const today = omahaToday();
   const fallback = scheduleDate(String(form.get("originalDate") ?? ""), today) ?? today;
   const { date, status } = await updateScheduleObligation(form, today)
     .catch(() => ({ date: fallback, status: "obligation-error" }));
-  redirect("/admin?" + new URLSearchParams({ section: "schedule", date, status }) + "#schedule-" + date);
+  redirect("/admin?" + new URLSearchParams({ section: "calendar", date, status, focus: "day" }) + "#schedule-" + date);
 }
 
 export async function saveScheduleDrive(form: FormData) {
-  if (!await adminSignedIn()) redirect("/admin?section=schedule&status=signin");
-  if (!storageConfigured()) redirect("/admin?section=schedule&status=storage");
+  if (!await adminSignedIn()) redirect("/admin?section=calendar&status=signin");
+  if (!storageConfigured()) redirect("/admin?section=calendar&status=storage");
   const id = form.get("id");
   const date = form.get("date");
   const intent = form.get("intent");
   const today = omahaToday();
   const week = scheduleWeek(typeof date === "string" ? date : undefined, today);
-  const params = new URLSearchParams({ section: "schedule", date: week.start });
+  const params = new URLSearchParams({ section: "calendar", date: week.start });
   if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) ||
       typeof date !== "string" || !isCalendarDay(date) || !week.dates.includes(date) ||
       (intent !== "assign" && intent !== "clear")) {
@@ -35,6 +35,7 @@ export async function saveScheduleDrive(form: FormData) {
     redirect("/admin?" + params.toString());
   }
   params.set("date", date);
+  params.set("focus", "day");
   const { days, incomplete } = await readAdminSchedule(date, today);
   const handoff = days.find(day => day.date === date)?.handoffs.find(visit => visit.id === id);
   if (!handoff) {

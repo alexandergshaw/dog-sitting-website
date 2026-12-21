@@ -68,7 +68,7 @@ function BookingDateSummary({ booking }: { booking: BookingStay }) {
   return <p>{booking.first}{booking.last !== booking.first && " through " + booking.last}</p>;
 }
 
-export async function GoogleCalendarAdmin() {
+export async function GoogleCalendarAdmin({ date }: { date?: string }) {
   const email = googleServiceEmail();
   if (!email) return <p>Google Calendar hasn’t been connected. Add the dedicated service account in the Vercel project settings to continue.</p>;
   const result = await readGoogleSettings().catch(() => null);
@@ -77,6 +77,7 @@ export async function GoogleCalendarAdmin() {
   return (
     <form action={saveGoogleCalendar} className="admin-form">
       <h2>Google Calendar Connection</h2>
+      {date && <input type="hidden" name="date" value={date} />}
       <p className="admin-help">Share the booking calendar with <strong>{email}</strong> and allow it to make changes to events.</p>
       <input type="hidden" name="revision" value={revision} />
       <label>Website Bookings Calendar ID

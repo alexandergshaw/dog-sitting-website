@@ -10,7 +10,7 @@ import { readScheduleDrives, scheduleDriveAssigned } from "./schedule-drives";
 import { siteUrl } from "./site";
 import { readCalendarCapacity } from "./site-content";
 
-const scheduleHref = "/admin?section=schedule";
+const scheduleHref = "/admin?section=calendar";
 const hours = new Intl.DateTimeFormat("en-US", { timeZone: omahaTimeZone, hour: "numeric", hourCycle: "h23" });
 const clock = new Intl.DateTimeFormat("en-US", { timeZone: omahaTimeZone, dateStyle: "medium", timeStyle: "short" });
 

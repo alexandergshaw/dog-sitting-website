@@ -1,19 +1,22 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { ScheduleHandoff, ScheduleStay } from "@/lib/admin-schedule";
 import { readAdminSchedule } from "@/lib/admin-schedule-data";
 import { bookingDateText, omahaToday } from "@/lib/availability";
 import { omahaTimestamp } from "@/lib/booking-details";
-import { serviceLabel } from "@/lib/google-bookings";
+import { shiftDay } from "@/lib/google-bookings";
 import { readScheduleDrives, scheduleDriveAssigned } from "@/lib/schedule-drives";
 import { loadScheduleObligations, scheduleDate } from "@/lib/schedule-obligations";
+import { siteAvailability } from "@/lib/site-content";
 import { saveScheduleDrive } from "./schedule-actions";
+import { BoardingTimeline, OpenSpots } from "./boarding-timeline";
 import { BookingChangeControls } from "./booking-change-controls";
 import { AddObligation, Obligation, obligationTime } from "./schedule-obligation-controls";
 
 const dateRange = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 function scheduleHref(date: string) {
-  return "/admin?section=schedule&date=" + date;
+  return "/admin?section=calendar&date=" + date;
 }
 
 function StayLabel({ stay }: { stay: ScheduleStay }) {
@@ -50,13 +53,17 @@ function Handoff({ visit, date, assigned, editable }: {
   );
 }
 
-export async function ScheduleAdmin({ date, notice }: { date?: string; notice?: string }) {
+export async function CareCalendar({ date, notice, capacity, sources }: {
+  date?: string; notice?: string; capacity: ReactNode; sources: ReactNode;
+}) {
   const today = omahaToday();
-  const [{ week, days, skippedRover, website, requests, change, approval, rover, incomplete }, drives, obligations] = await Promise.all([
+  const [{ week, days, skippedRover, website, requests, change, approval, rover, incomplete }, drives, obligations, availability] = await Promise.all([
     readAdminSchedule(date, today),
     readScheduleDrives().catch(() => null),
     loadScheduleObligations().catch(() => null),
+    siteAvailability(today, true).catch(() => null),
   ]);
+  const slots = availability?.canRequest ? availability.slots : undefined;
   const weekObligations = obligations?.items.filter(item => week.dates.includes(item.date)) ?? [];
   const selectedDate = scheduleDate(date ?? "", today) ?? today;
   const assigned = (visit: ScheduleHandoff) => scheduleDriveAssigned(drives?.data, visit);
@@ -79,94 +86,103 @@ export async function ScheduleAdmin({ date, notice }: { date?: string; notice?: 
   }
 
   return (
-    <section className="admin-schedule" aria-labelledby="schedule-title">
+    <section id="care-calendar" className="admin-schedule" aria-labelledby="schedule-title">
       <div className="schedule-heading">
         <div>
-          <h2 id="schedule-title">Care Schedule</h2>
+          <h2 id="schedule-title">Care Calendar</h2>
           <p>{dateRange.formatRange(new Date(week.start + "T00:00:00Z"), new Date(week.end + "T00:00:00Z"))} · Omaha time</p>
         </div>
         <nav aria-label="Schedule Week">
-          {week.previous && <Link className="text-link" href={scheduleHref(week.previous)}>Previous Week</Link>}
+          {week.previous && <Link className="text-link" href={scheduleHref(week.previous) + "#care-calendar"}>Previous Week</Link>}
           <Link className="text-link" href={scheduleHref(today) + "#schedule-" + today}>Today</Link>
-          {week.next && <Link className="text-link" href={scheduleHref(week.next)}>Next Week</Link>}
+          {week.next && <Link className="text-link" href={scheduleHref(week.next) + "#care-calendar"}>Next Week</Link>}
         </nav>
       </div>
-      <p className="admin-help">Use Mark My Drive on a drop-off or pickup to add it to your driving list.</p>
+      <form action="/admin#care-calendar" className="calendar-jump">
+        <input type="hidden" name="section" value="calendar" />
+        <label>Jump to Date<input name="date" type="date" defaultValue={selectedDate} required /></label>
+        <button className="admin-secondary" type="submit">Go</button>
+      </form>
       {!website && <p role="status">Website bookings couldn’t be loaded. Try refreshing this page.</p>}
       {!rover && <p role="status">Rover bookings couldn’t be loaded from Google Calendar. Try refreshing this page.</p>}
-      {rover && !rover.settings.roverCalendarId && <p>Connect your Rover feed in <Link className="text-link" href="/admin?section=google">Google Calendar</Link> to include Rover bookings.</p>}
+      {rover && !rover.settings.roverCalendarId && <p>Connect your Rover feed in <Link className="text-link" href={scheduleHref(selectedDate) + "&edit=sources#calendar-sources"}>Google Calendar</Link> to include Rover bookings.</p>}
       {rover?.settings.roverCalendarId && !rover.settings.confirmedText &&
         <p className="admin-help">Rover entries come from Google Calendar. Check their status in Rover if your feed includes requests.</p>}
       {skippedRover > 0 && <p role="status">Some Rover stays couldn’t be read. Check the original events in Google Calendar.</p>}
-      {!drives && <p role="status">Drive assignments couldn’t be loaded. Try refreshing before marking a drive.</p>}
-      {obligations ? <AddObligation id={obligations.draft} date={selectedDate} /> :
-        <p role="status">Obligations couldn’t be loaded. Try refreshing this page.</p>}
+      <BoardingTimeline days={days} slots={slots} today={today} />
+      <div className="calendar-settings-row">{capacity}{sources}</div>
+      <section className="calendar-agenda" id="calendar-agenda" aria-labelledby="calendar-agenda-title">
+        <h3 id="calendar-agenda-title">Daily Agenda</h3>
+        {!drives && <p role="status">Drive assignments couldn’t be loaded. Try refreshing before marking a drive.</p>}
+        {obligations ? <AddObligation id={obligations.draft} date={selectedDate} /> :
+          <p role="status">Obligations couldn’t be loaded. Try refreshing this page.</p>}
 
-      {(drives || myDrives.length > 0) && <details className="schedule-drives" open={myDrives.length > 0}>
-        <summary>My Drives This Week ({myDrives.length})</summary>
-        {myDrives.length === 0 ? <p>No drives scheduled.</p> :
-          <ul>{myDrives.map(item => <li key={item.id}>
-            <a className="text-link" href={"#schedule-" + item.date}>{bookingDateText(item.date)} · {item.title}</a>
-            {item.label && <span>{item.label}</span>}
-          </li>)}</ul>}
-      </details>}
-      <nav aria-label="Days This Week" className="schedule-days">
-        {days.map(day => {
-          const items = weekObligations.filter(item => item.date === day.date);
-          const count = day.handoffs.filter(assigned).length + items.filter(item => item.kind === "Drive").length;
-          return <a key={day.date} href={"#schedule-" + day.date} aria-current={day.date === today ? "date" : undefined}>
-            <time dateTime={day.date}>{bookingDateText(day.date)}</time>
-            <span>{day.stays.length} {day.stays.length === 1 ? "stay" : "stays"} · {day.handoffs.length} {day.handoffs.length === 1 ? "handoff" : "handoffs"}</span>
-            {items.length > 0 && <span>{items.length} {items.length === 1 ? "obligation" : "obligations"}</span>}
-            {count > 0 && <span className="schedule-drive-tag">{count} {count === 1 ? "drive" : "drives"}</span>}
-          </a>;
-        })}
-      </nav>
-
-      <div className="schedule-agenda">
-        {days.map(day => {
-          const manages = requests.filter(request => managementDays.get(request.id) === day.date &&
-            (request.last >= today || change?.id === request.id));
-          const items = weekObligations.filter(item => item.date === day.date);
-          return (
-            <section key={day.date} id={"schedule-" + day.date} className="schedule-day" tabIndex={-1}
-              aria-labelledby={"schedule-title-" + day.date}>
-              <h3 id={"schedule-title-" + day.date}><time dateTime={day.date}>{bookingDateText(day.date)}</time>{day.date === today && <span>Today</span>}</h3>
-              {notice && date && day.date === selectedDate && <p role="status" className="admin-status">{notice}</p>}
-              {day.stays.length === 0 && day.handoffs.length === 0 ?
-                <p>{(incomplete || day.date < today) ? "No recorded care or handoffs in the available data." : "No scheduled care or handoffs."}</p> :
-                <div className="schedule-day-columns">
-                  <div>
-                    <h4>Dogs in Care</h4>
-                    {(["daycare", "boarding"] as const).map(service => {
-                      const stays = day.stays.filter(stay => stay.service === service);
-                      if (!stays.length) return null;
-                      return <div key={service}>
-                        <h5>{serviceLabel[service]}</h5>
-                        <ul>{stays.map(stay => <li key={stay.source + stay.id} className="schedule-stay"><StayLabel stay={stay} /></li>)}</ul>
-                      </div>;
-                    })}
-                    {day.stays.length === 0 && <p>Handoffs only</p>}
-                  </div>
-                  <div>
-                    <h4>Drop-Offs and Pickups</h4>
-                    {day.handoffs.length > 0 ?
-                      <ul className="schedule-handoffs">{day.handoffs.map(visit => <Handoff key={visit.id} visit={visit} date={day.date}
-                        assigned={assigned(visit)} editable={Boolean(drives)} />)}</ul> : <p>No handoffs</p>}
-                  </div>
+        {(drives || myDrives.length > 0) && <details className="schedule-drives" open={myDrives.length > 0}>
+          <summary>My Drives This Week ({myDrives.length})</summary>
+          {myDrives.length === 0 ? <p>No drives scheduled.</p> :
+            <ul>{myDrives.map(item => <li key={item.id}>
+              <a className="text-link" href={"#schedule-" + item.date}>{bookingDateText(item.date)} · {item.title}</a>
+              {item.label && <span>{item.label}</span>}
+            </li>)}</ul>}
+        </details>}
+        <div className="schedule-agenda">
+          {days.map(day => {
+            const daycare = day.stays.filter(stay => stay.service === "daycare");
+            const boarding = day.stays.filter(stay => stay.service === "boarding");
+            const manages = requests.filter(request => managementDays.get(request.id) === day.date &&
+              (request.last >= today || change?.id === request.id));
+            const items = weekObligations.filter(item => item.date === day.date);
+            return (
+              <section key={day.date} id={"schedule-" + day.date} className="schedule-day" tabIndex={-1}
+                aria-labelledby={"schedule-title-" + day.date}>
+                <h3 id={"schedule-title-" + day.date}><time dateTime={day.date}>{bookingDateText(day.date)}</time>{day.date === today && <span>Today</span>}</h3>
+                <div className="calendar-day-meta">
+                  <OpenSpots slots={slots?.[day.date]} date={day.date} today={today} />
+                  {day.date >= today && day.date <= shiftDay(today, 730) &&
+                    <Link className="text-link" href={scheduleHref(day.date) + "&edit=capacity#edit-day-capacity"}>Edit Capacity</Link>}
+                </div>
+                {notice && date && day.date === selectedDate && <p role="status" className="admin-status">{notice}</p>}
+                {day.stays.length === 0 && day.handoffs.length === 0 ?
+                  <p>{(incomplete || day.date < today) ? "No recorded care or handoffs in the available data." : "No scheduled care or handoffs."}</p> :
+                  <div className="schedule-day-columns">
+                    <div>
+                      <h4>Dogs in Care</h4>
+                      {daycare.length > 0 && <>
+                        <h5>Daycare</h5>
+                        <ul>{daycare.map(stay => <li key={stay.source + stay.id} className="schedule-stay"><StayLabel stay={stay} /></li>)}</ul>
+                      </>}
+                      {boarding.length > 0 && <>
+                        <h5>Boarding</h5>
+                        <ul>{boarding.map(stay => <li key={stay.source + stay.id} className="schedule-stay">
+                          <StayLabel stay={stay} />
+                          {stay.dates && <small>
+                            {stay.dates.first === day.date ? "Arrives Today" : "From Yesterday"}
+                            {stay.dates.last === day.date && " · Pickup Today"}
+                          </small>}
+                        </li>)}</ul>
+                      </>}
+                      {day.stays.length === 0 && <p>Handoffs only</p>}
+                    </div>
+                    <div>
+                      <h4>Drop-Offs and Pickups</h4>
+                      {day.handoffs.length > 0 ?
+                        <ul className="schedule-handoffs">{day.handoffs.map(visit => <Handoff key={visit.id} visit={visit} date={day.date}
+                          assigned={assigned(visit)} editable={Boolean(drives)} />)}</ul> : <p>No handoffs</p>}
+                    </div>
+                  </div>}
+                {manages.length > 0 && <div className="schedule-booking-controls">
+                  {manages.map(request => <BookingChangeControls key={request.id} request={request} date={day.date}
+                    change={change} approval={approval} />)}
                 </div>}
-              {manages.length > 0 && <div className="schedule-booking-controls">
-                {manages.map(request => <BookingChangeControls key={request.id} request={request} date={day.date}
-                  change={change} approval={approval} />)}
-              </div>}
-              {items.length > 0 && <div>
-                <h4>Obligations</h4>
-                <ul className="schedule-obligations">{items.map(item => <Obligation key={item.id + item.revision} obligation={item} />)}</ul>
-              </div>}
-            </section>
-          );
-        })}
-      </div>
+                {items.length > 0 && <div>
+                  <h4>Obligations</h4>
+                  <ul className="schedule-obligations">{items.map(item => <Obligation key={item.id + item.revision} obligation={item} />)}</ul>
+                </div>}
+              </section>
+            );
+          })}
+        </div>
+      </section>
     </section>
   );
 }

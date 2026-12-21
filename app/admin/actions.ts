@@ -21,7 +21,9 @@ function field(form: FormData, key: string) {
 function returnTo(section: "calendar" | "photos", status: string, date?: string): never {
   const params = new URLSearchParams({ section, status });
   if (date) params.set("date", date);
-  redirect("/admin?" + params.toString());
+  if (section === "calendar") params.set("edit", "capacity");
+  const fragment = section === "calendar" ? "#capacity-settings" : "";
+  redirect("/admin?" + params.toString() + fragment);
 }
 
 async function requireAdmin() {
@@ -44,9 +46,12 @@ export async function signOut() {
 
 export async function saveCalendarDefault(form: FormData) {
   await requireAdmin();
+  const today = omahaToday();
+  const selected = field(form, "date");
+  const date = datesInRange(selected, selected, today).length ? selected : undefined;
   const clear = form.get("intent") === "clear";
   const next = clear ? null : readDayPlan(form, true);
-  if (!clear && !next) returnTo("calendar", "invalid-count");
+  if (!clear && !next) returnTo("calendar", "invalid-count", date);
 
   let outcome = "storage";
   let edit: string | null = null;
@@ -66,7 +71,7 @@ export async function saveCalendarDefault(form: FormData) {
     if (edit) await finishCalendarEdit(edit).catch(() => undefined);
   }
   if (outcome === "saved") revalidatePath("/");
-  returnTo("calendar", outcome);
+  returnTo("calendar", outcome, date);
 }
 
 export async function saveCalendar(form: FormData) {

@@ -3,6 +3,19 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Dates and times in one step
+
+- Select drop-off and pickup in 15-minute increments alongside the dates.
+  Check the full stay before collecting dog details. The next step shows
+  the chosen times and provides Edit Dates & Times. Check that editing dates
+  retains the times and dog details, and that changing dog count keeps both.
+- The booking-handoff tests cover direct channels, the optional date-only
+  Rover route, same-day pickup order, boarding across midnight, elapsed
+  drop-offs, recurring visits and Omaha clock changes. Saved times fill
+  empty fields only. Request Another Booking clears the previous times.
+- Verify that a submitted test request carries both times and that the live
+  calendar renders both controls without submitting a production request.
+
 ## Photo confirmations for approved stays
 
 - The 40 focused Vitest cases in booking-requests, booking-payment and

@@ -216,7 +216,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .calendar-settings summary { min-height: 44px; padding-block: .65rem; font-weight: 700; cursor: pointer; }
 .calendar-settings[open] summary { margin-bottom: .75rem; }
 .boarding-scroll-hint { display: none; }
-.boarding-scroll { overflow-x: auto; border: 1px solid var(--line); background: var(--white); }
+.boarding-scroll { position: relative; overflow-x: auto; border: 1px solid var(--line); background: var(--white); }
 .boarding-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); min-width: 57rem;
   padding-bottom: .35rem; row-gap: .35rem;
   background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 7 - 1px), var(--line) calc(100% / 7 - 1px) calc(100% / 7)); }
@@ -453,8 +453,6 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .schedule-booking-controls > :empty { display: none; }
 .schedule-obligation-form { margin: .35rem 0 .65rem; }
 .schedule-obligation-form :is(input, select) { min-width: 0; }
-@media (max-width: 930px) {
-}
 @media (max-width: 620px) {
   .schedule-day-columns { grid-template-columns: minmax(0, 1fr); }
 }

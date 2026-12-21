@@ -279,11 +279,12 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-frequency { display: flex; flex-wrap: wrap; gap: .5rem; }
 .booking-frequency button, .booking-weekdays label { min-height: 44px; border: 1px solid var(--control-border); padding: .45rem .7rem; cursor: pointer; }
 .booking-frequency button[aria-pressed="true"], .booking-weekdays label:has(input:checked) { background: var(--soft); border-color: var(--accent); font-weight: 650; }
-.booking-dog-count { display: grid; grid-template-columns: minmax(0, 1fr) 44px minmax(3.35rem, max-content) 44px; align-items: center; gap: .4rem; }
+.booking-dog-count { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: .5rem; }
+.booking-dog-controls { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; }
 .booking-dog-count strong { line-height: 1.25; }
 .booking-dog-count button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--control-border); border-radius: 4px; background: var(--white); line-height: 1; font-size: 1.2rem; cursor: pointer; }
 .booking-dog-count button:disabled { opacity: .55; cursor: default; }
-.booking-dog-count span { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.booking-dog-number { text-align: center; font-variant-numeric: tabular-nums; }
 .booking-weekdays { min-inline-size: 0; }
 .booking-weekdays > div { display: flex; flex-wrap: wrap; gap: .35rem; }
 .booking-weekdays label { display: inline-flex; min-width: 44px; align-items: center; gap: .22rem; padding-inline: .35rem; }

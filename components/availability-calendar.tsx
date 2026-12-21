@@ -308,9 +308,13 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
               </div>}
               <div className="booking-dog-count" role="group" aria-label="Number of Dogs">
                 <strong>Number of Dogs</strong>
-                <button type="button" aria-label="Remove a Dog" disabled={dogs === 1} onClick={() => changeDogCount(dogs - 1)}>−</button>
-                <span role="status" aria-atomic="true">{dogs} {dogs === 1 ? "dog" : "dogs"}</span>
-                <button type="button" aria-label="Add a Dog" disabled={dogs === maxCapacity} onClick={() => changeDogCount(dogs + 1)}>+</button>
+                <div className="booking-dog-controls">
+                  <button type="button" aria-label="Remove a Dog" disabled={dogs === 1} onClick={() => changeDogCount(dogs - 1)}>−</button>
+                  <span className="booking-dog-number" role="status" aria-atomic="true">
+                    {dogs}<span className="sr-only"> {dogs === 1 ? "dog" : "dogs"}</span>
+                  </span>
+                  <button type="button" aria-label="Add a Dog" disabled={dogs === maxCapacity} onClick={() => changeDogCount(dogs + 1)}>+</button>
+                </div>
               </div>
               <div className="booking-dates">
                 <label>{weeklyMode ? "Starts On" : stay.service === "boarding" ? "Drop-Off Date" : "First Day"}

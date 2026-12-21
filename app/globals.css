@@ -176,11 +176,12 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .calendar-open:disabled small { color: inherit; }
 .calendar-open[data-availability="full"] { color: var(--error); background: var(--error-surface); }
 .calendar-open[data-availability="closed"] { background: var(--closed-surface); }
-.calendar-open[data-series-visit] time { display: flex; align-items: center; justify-content: center; gap: .12rem; }
+.calendar-open[data-series-visit] { grid-template-columns: minmax(0, 1fr); padding-inline: 0; }
+.calendar-open[data-series-visit] time { display: flex; align-items: center; justify-content: center; gap: .08rem; }
 .calendar-open[data-series-visit]:enabled { background: var(--accent-dark); border-color: var(--accent-dark); }
 .calendar-open[data-series-visit]:disabled { border: 2px dashed currentColor; }
 .calendar-series-mark { font-size: 1rem; font-weight: 750; line-height: 1; }
-.calendar-open[data-series-visit] .calendar-series-mark { font-size: .8rem; }
+.calendar-open[data-series-visit] .calendar-series-mark { font-size: .75rem; }
 .calendar-series-summary { display: flex; align-items: center; gap: .5rem; margin-bottom: .35rem; padding: .35rem .5rem;
   border-inline-start: 3px solid var(--accent); border-radius: .25rem; background: var(--soft); color: var(--accent-dark); line-height: 1.3; }
 .calendar-series-summary > div { display: grid; gap: .08rem; min-width: 0; }

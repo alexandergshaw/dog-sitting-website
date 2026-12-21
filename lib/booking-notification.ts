@@ -4,6 +4,7 @@ import { availabilityCopy, bookingAvailability, type BookingAvailability } from 
 import { bookingCalendarFile, bookingCalendarUrl } from "./booking-calendar-file";
 import { bookingEmail, type EmailBlock } from "./booking-email-template";
 import { paymentBlock } from "./booking-payment";
+import { guestConfirmationHtml } from "./guest-confirmation-html";
 import { bookingChannelLabel, bookingReference } from "./booking-channels";
 import { siteAvailability } from "./site-content";
 import {
@@ -184,6 +185,11 @@ export async function notifyGuestOfApproval(id: string) {
       request.ongoing ? "We’ll follow up by email with your rate and payment arrangements. Reply if you need to change your plans." :
         "We’ll follow up by email with your final total and payment arrangements. Reply if you need to change your plans.",
   }) : { text: approvedText };
+  if (hasCalendar && email?.photoLayout && "html" in formatted) {
+    formatted.html = guestConfirmationHtml({
+      request, details, calendarAction, payment, dates: bookingDateSummary({ ...request, includeDateYear: true }),
+    });
+  }
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {

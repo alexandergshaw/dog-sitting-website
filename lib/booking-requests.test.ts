@@ -35,13 +35,17 @@ const booking = (number: number): BookingRequest => ({
 
 function expectGuestButton({ html, text }: { html: string; text: string }, heading: string,
   label: string, url: string, icon: "google-calendar" | "venmo") {
-  const block = html.split(`>${heading}</h2>`)[1]?.split("</div>")[0] ?? "";
+  const block = html.split(`role="group" aria-label="${heading}"`)[1]?.split("</div>")[0] ?? "";
   const link = block.match(/<a\b[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
   expect(link).toContain(`href="${url.replaceAll("&", "&amp;")}"`);
   expect(link).toContain(label);
+  expect(link).toContain("display:block");
+  expect(link).toContain("border-radius:8px");
+  expect(link).toContain(icon === "venmo" ? "background:#164f88" : "border:1px solid #c4d0df");
   const image = link.match(/<img\b[^>]*>/)?.[0] ?? "";
-  expect(image).toContain(`src="https://omahadogden.com/email/${icon}.png"`);
-  expect(image).toContain('alt=""');
+  const file = icon === "venmo" ? "venmo-white" : "google-calendar";
+  expect(image).toContain(`src="https://omahadogden.com/email/${file}.png"`);
+  expect(image).toContain(icon === "venmo" ? 'alt="Venmo"' : 'alt=""');
   expect(html.split(label)).toHaveLength(2);
   expect(text.split(label)).toHaveLength(2);
   expect(text).toContain(label + "\n" + url + "\n");
@@ -216,6 +220,7 @@ describe("private booking request queue", () => {
     expect(body.text).toContain("Try next week");
     expect(body.text).not.toContain("Add to Calendar");
     expect(body.html).toContain("Check Other Dates");
+    expect(body.html).not.toContain("george-and-milo.jpg");
     expect(body.html).not.toMatch(/\/email\/(google-calendar|venmo)\.png/);
     expect(body.attachments).toBeUndefined();
     expect(JSON.stringify(body)).not.toContain(request.customerPhone);
@@ -337,6 +342,11 @@ describe("private booking request queue", () => {
     const url = "https://venmo.com/u/omahadogden?txn=pay&amount=35.19&note=Omaha%20Dog%20Den";
     expectGuestButton(payload, "Your Handoff Windows", "Add to Calendar", bookingCalendarUrl("1")!, "google-calendar");
     expectGuestButton(payload, "Booking Total · $35.19", "Pay with Venmo", url, "venmo");
+    expect(payload.html).toContain("See You Soon, Basil!");
+    expect(payload.html).toContain("Daycare confirmed · Tue, Dec 15, 2026");
+    expect(payload.html).toContain('src="https://omahadogden.com/email/george-and-milo.jpg"');
+    expect(payload.html).toMatch(/Drop-off<\/td>[\s\S]*?<\/tr>\s*<tr>\s*<td[^>]*>Pickup<\/td>/);
+    expect(payload.html).toMatch(/Add to Calendar[\s\S]*A Note From Alex and Sarah[\s\S]*Pay with Venmo/);
     expect(payload.text).toMatch(/Dates: .*\n[\s\S]*Add to Calendar[\s\S]*A Note From Alex and Sarah/);
     for (const body of [payload.html, payload.text]) {
       expect(body).toContain("Booking Total · $35.19");
@@ -348,6 +358,24 @@ describe("private booking request queue", () => {
     expect(calendar).not.toContain("Venmo");
     expect(calendar).toContain("DTSTART:20261215T183000Z");
     expect(fetchMock.mock.calls[1][1].body).toBe(options.body);
+  });
+
+  it("keeps pre-rollout email retries on their original layout", async () => {
+    vi.stubEnv("DOG_DEN_ADMIN_ACCESS_KEY", "fixture");
+    vi.stubEnv("RESEND_API_KEY", "fixture");
+    vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", send);
+    const details = { dogName: "Nell", weight: 12, crateTrained: true, dropoff: day + "T13:00", pickup: day + "T17:00" };
+    store.value = { requests: [{ ...booking(1), details, status: "approved", confirmationEmail: {
+      approvedAt: Date.now() - 300_000, nextAttempt: Date.now(), sendingUntil: Date.now() - 275_000,
+      details, branded: true, totalCents: 2000,
+    } }] };
+    await retryGuestConfirmations();
+    const message = JSON.parse(send.mock.calls[0][1].body);
+    expect(message.html).not.toContain("george-and-milo.jpg");
+    expect(message.html).toContain("Booking Confirmed for Nell");
+    expect(message.html).toContain("/email/venmo.png");
   });
 
   it.each([
@@ -370,6 +398,8 @@ describe("private booking request queue", () => {
     expect(send).toHaveBeenCalledTimes(1);
     const payload = JSON.parse(send.mock.calls[0][1].body);
     expectGuestButton(payload, "Your Handoff Windows", label, bookingCalendarUrl("1")!, "google-calendar");
+    expect(payload.html).toContain(ongoing ? "Never Ends" : "Tue, Dec 22, 2026");
+    expect(payload.html).toContain("We’ll email you about");
     expect(payload.html).not.toMatch(/venmo/i);
     expect(payload.text).not.toMatch(/venmo/i);
   });
@@ -398,6 +428,7 @@ describe("private booking request queue", () => {
     expectGuestButton(updated, "Booking Total · $20.25", "Pay with Venmo",
       "https://venmo.com/u/omahadogden?txn=pay&amount=20.25&note=Omaha%20Dog%20Den", "venmo");
     expect(send.mock.calls[1][1].body).toContain("Booking Cancelled");
+    expect(send.mock.calls[1][1].body).not.toContain("george-and-milo.jpg");
     expect(send.mock.calls[1][1].body).not.toContain("Venmo");
     expect(send.mock.calls[1][1].body).not.toContain("/email/google-calendar.png");
   });
@@ -425,6 +456,7 @@ describe("private booking request queue", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const options = fetchMock.mock.calls[1][1];
     expect(options.headers["Idempotency-Key"]).toBe("omaha-guest-confirmation/1/1");
+    expect(options.body).toContain("Booking Updated for Basil");
     expect(fetchMock.mock.calls[0][1].body).toContain("Pay with Venmo");
     if (status === 200) expect(options.body).not.toContain("Venmo");
     else {

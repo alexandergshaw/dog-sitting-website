@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { availabilityCopy, bookingAvailability } from "./booking-availability";
 import { bookingCalendarFile, bookingCalendarToken, canDownloadBookingCalendar } from "./booking-calendar-file";
 import { bookingEmail } from "./booking-email-template";
+import { guestConfirmationHtml } from "./guest-confirmation-html";
 import type { BookingRequest } from "./booking-requests";
 
 const id = "3c7d3f34-b826-4ea3-b7d3-6256ba76158e";
@@ -14,6 +15,29 @@ const request: BookingRequest = {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("booking calendar email", () => {
+  it("shows each overnight date with its own time and escapes all names and personal notes", () => {
+    const html = guestConfirmationHtml({
+      request: { ...request, service: "boarding", visits: undefined, last: "2027-03-15", channel: "website",
+        confirmationEmail: { approvedAt: 1, nextAttempt: 0, note: "One\n<img src=x>" } },
+      details: { ...details, dogName: "<Milo>", pickup: "2027-03-15T18:15",
+        additionalDogs: [{ dogName: "George & Co", weight: 13, crateTrained: true }] },
+      dates: "March 12–15",
+    });
+    expect(html).toContain("See You Soon, &lt;Milo&gt; and George &amp; Co!");
+    expect(html).toContain("One<br>&lt;img src=x&gt;");
+    expect(html).toMatch(/Fri, Mar 12, 2027<br>8:30.*9:30/);
+    expect(html).toMatch(/Mon, Mar 15, 2027<br>5:45.*6:45/);
+    expect(html.indexOf("Booking ODD-")).toBeGreaterThan(html.indexOf("Pickup"));
+    expect(html).not.toMatch(/<a href=|private@example/);
+  });
+
+  it("labels windows crossing midnight relative to each recurring visit", () => {
+    const html = guestConfirmationHtml({ request, dates: "Two visits",
+      details: { ...details, dropoff: "2027-03-12T00:15", pickup: "2027-03-12T23:45" } });
+    expect(html).toContain("11:45 PM (previous day)");
+    expect(html).toContain("12:15 AM (next day)");
+  });
+
   it("excludes skipped handoffs and uses their original recurring IDs when a visit moves", () => {
     const refs = (day: string) => ({
       stay: { id: "stay", originalStart: day },

@@ -6,7 +6,7 @@ import { readRates } from "@/lib/site-editor";
 import { dollarAmount, suggestedTotal } from "@/lib/booking-payment";
 import { readBookingRequests, type BookingRequest } from "@/lib/booking-requests";
 import { bookingChannelLabel, bookingReference } from "@/lib/booking-channels";
-import { bookingDogNames, bookingDogs, confirmationWindow, describeLocalTime } from "@/lib/booking-details";
+import { bookingDogNames, bookingDogs, confirmationHandoff, describeLocalTime } from "@/lib/booking-details";
 import { serviceLabel } from "@/lib/google-bookings";
 import { bookingDateWithYear, bookingHasFuture, omahaToday, recurringWeekdayNames, type BookingStay } from "@/lib/availability";
 import { configuredChannels, readAlertSettings } from "@/lib/owner-alerts";
@@ -227,8 +227,12 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
               <summary>Preview Customer Confirmation</summary>
               <p><strong>Booking Confirmed for {bookingDogNames(request.details)}</strong></p>
               {request.visits && <p>The same times apply to each visit.</p>}
-              <p>Drop-off · {confirmationWindow(request.details.dropoff)} Omaha time</p>
-              <p>Pickup · {confirmationWindow(request.details.pickup)} Omaha time</p>
+              {([["Drop-off", request.details.dropoff], ["Pickup", request.details.pickup]] as const).map(([label, time]) => {
+                const { date, scheduled, window } = confirmationHandoff(time);
+                return <p key={label}>{label} · {!request.visits && bookingDateWithYear(date) + " · "}<strong>{scheduled}</strong>
+                  <br />Window · {window}</p>;
+              })}
+              <p>All times are Omaha time.</p>
               <p>The email includes an Add to Calendar button and a reply address.</p>
               {approval?.id === request.id && approval.note && <p>{approval.note}</p>}
             </details>}

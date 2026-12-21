@@ -367,6 +367,8 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .booking-dog-fields { grid-template-columns: 1fr; }
 }
 @media (max-width: 360px) {
+  .calendar-open[data-series-visit] time { font-size: .82rem; }
+  .calendar-open[data-series-visit]:disabled { border-width: 1px; }
   .booking-dates { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) and (min-height: 480px) {

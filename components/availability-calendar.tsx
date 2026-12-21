@@ -362,16 +362,8 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                 </div>
               </div>}
               {hasRange && <p className="calendar-range-summary" role="status" aria-atomic="true">
-                <strong>Selected Range</strong> <span>{displayRange}</span>
+                <strong>{displayRange}</strong>
               </p>}
-              <p id="calendar-availability-help" className="calendar-note calendar-key" data-series-key={weeklyMode && visits.length > 0 || undefined}>
-                {weeklyMode && visits.length > 0 && <span className="mobile-copy">↻ Weekly visit</span>}
-                <span className="desktop-copy">
-                  {weeklyMode && visits.length > 0 ?
-                    "Dates marked ↻ are part of your series. Each date shows open spots." :
-                    "Each date shows open spots for the selected service."}
-                </span>
-              </p>
               <div className="calendar-grid" role="group" aria-label="Day-by-Day Availability" aria-describedby="calendar-availability-help">
                 {weekdays.map(day => <span className="calendar-weekday" key={day}>{day}</span>)}
                 {cells.map((date, index) => {
@@ -386,7 +378,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                   const edge = weeklyMode ? seriesPosition > 0 : date === stay.first || date === stay.last;
                   const day = Number(date.slice(-2));
                   const slotText = !availabilityReady ? "—" : count === undefined ? "Closed" :
-                    count === 0 ? "Full" : `${count} open`;
+                    count === 0 ? "Full" : count;
                   const extra = !availabilityReady ? ", availability unavailable" :
                     count && count < dogs ? `, too few for ${dogs} dogs` : "";
                   // Keep the visible day and status separate for label matching as well as layout.
@@ -400,10 +392,10 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                     <button className="calendar-day calendar-open" key={date} type="button"
                       disabled={!count} data-availability={!availabilityReady ? "unknown" :
                         count === undefined ? "closed" : count === 0 ? "full" : "open"}
-                      data-in-range={contiguous || seriesPosition > 0 || undefined} data-series-visit={seriesPosition > 0 || undefined}
+                      data-series-visit={seriesPosition > 0 || undefined}
                       data-range-position={rangePosition} data-range-before={rangeBefore || undefined}
                       data-range-after={rangeAfter || undefined} aria-pressed={edge || contiguous}
-                      aria-label={`${day} ${slotText}, ${bookingDateWithYear(date)}${seriesLabel}${rangeLabel}${extra}`}
+                      aria-label={`${day} ${slotText}${count ? " open spots" : ""}, ${bookingDateWithYear(date)}${seriesLabel}${rangeLabel}${extra}`}
                       onClick={() => {
                         if (pickEnd && date >= stay.first) {
                           updateStay({ ...stay, last: date });
@@ -412,6 +404,10 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                       }}>{content}</button>;
                 })}
               </div>
+              <p id="calendar-availability-help" className="calendar-key">
+                <span>Numbers below dates show open spots</span>
+                {weeklyMode && visits.length > 0 && <span>↻ Weekly visit</span>}
+              </p>
             </div>
           </fieldset>
           {weeklyMode && visits.length > 0 && <details className="booking-visit-list" open>

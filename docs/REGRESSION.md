@@ -5,20 +5,21 @@ scenario, the command or observation that checked it, and any coverage gaps.
 
 ## Photo confirmations for approved stays
 
-- The 39 focused Vitest cases in booking-requests, booking-payment and
+- The 40 focused Vitest cases in booking-requests, booking-payment and
   booking-calendar-email passed, along with TypeScript and scoped ESLint.
   The guest HTML now shows George and Milo, separate handoff rows, a
   full-width calendar action with the dates, and a Venmo wordmark beside the payment
   prompt when a positive amount was approved. The payment recipient, amount,
-  calendar destination and attachment are unchanged. The HTML, plain text
-  and admin confirmation preview put the scheduled time before its one-hour
-  window without a separate time zone label. Check 15-minute appointments,
-  windows over noon and that calendar events keep their Omaha time zone.
+  calendar destination and attachment are unchanged. New confirmations and
+  updates show only the exact drop-off and pickup times in HTML and plain text.
+  The admin preview still shows each appointment above its one-hour window.
+  Calendar events retain the full hour in Omaha time. Retries of previously
+  attempted deliveries keep their original message, including any windows.
 - The guest email uses Georgia with a serif fallback, 16px body text and a
   left-aligned 24px greeting. Keep the masthead to the paw and site name.
-  Put the service and dates in the inbox preview. Align dates, times, windows, total
+  Put the service and dates in the inbox preview. Align dates, times, total
   and booking reference with the right button edge. Labels and the signature
-  line up with the left button edge. Check that labels, windows, footers and buttons
+  line up with the left button edge. Check that labels, footers and buttons
   use the body size and all text uses the same ink except the white payment
   button lettering. Long totals use the smaller size to stay on one line.
 - Tests include overnight dates, recurring windows crossing midnight, escaped

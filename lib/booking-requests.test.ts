@@ -335,12 +335,12 @@ describe("private booking request queue", () => {
     const options = fetchMock.mock.calls[0][1];
     expect(options.headers["Idempotency-Key"]).toBe("omaha-guest-confirmation/1");
     const payload = JSON.parse(options.body);
-    expect(payload).toMatchObject({ to: ["request1@example.com"], text: expect.stringContaining("Drop-off window"),
+    expect(payload).toMatchObject({ to: ["request1@example.com"], text: expect.stringContaining("Drop-off and Pickup"),
       html: expect.stringContaining("&lt;A note for Basil&gt;"),
       attachments: [{ filename: "Omaha-Dog-Den-Booking.ics", content_type: "text/calendar", content: expect.any(String) }],
     });
     const url = "https://venmo.com/u/omahadogden?txn=pay&amount=35.19&note=Omaha%20Dog%20Den";
-    expectGuestButton(payload, "Your Handoff Windows", "Add to Calendar", bookingCalendarUrl("1")!, "google-calendar");
+    expectGuestButton(payload, "Drop-off and Pickup", "Add to Calendar", bookingCalendarUrl("1")!, "google-calendar");
     expectGuestButton(payload, "Booking Total · $35.19", "Pay with Venmo", url, "venmo");
     expect(payload.html).toContain("See You Soon, Basil!");
     expect(payload.html).toContain("font-family:Georgia,serif");
@@ -350,16 +350,16 @@ describe("private booking request queue", () => {
     const sizes = Array.from(String(payload.html).matchAll(/font-size:([^;]+)/g), match => match[1]);
     expect(new Set(sizes)).toEqual(new Set(["16px", "24px"]));
     expect(payload.html).not.toMatch(/Arial|Helvetica|sans-serif/);
-    expect(payload.html).toMatch(/Drop-off<\/td>[\s\S]*?>1:00 PM<\/strong>\s*<br><span[^>]*>Window .*12:30.*1:30/);
-    expect(payload.text).toMatch(/Drop-off · 1:00 PM\nDrop-off window: .*12:30.*1:30/);
-    expect(payload.text).toMatch(/Pickup · 5:00 PM\nPickup window: .*4:30.*5:30/);
+    expect(payload.html).toMatch(/Drop-off<\/td>[\s\S]*?<strong>1:00 PM<\/strong>\s*<\/td>/);
+    expect(payload.html).toMatch(/Pickup<\/td>[\s\S]*?<strong>5:00 PM<\/strong>\s*<\/td>/);
+    expect(payload.text).toContain("Drop-off · 1:00 PM\nPickup · 5:00 PM");
     expect(payload.html).toContain("Daycare · Tue, Dec 15, 2026");
     expect(payload.html).toContain('src="https://omahadogden.com/email/george-and-milo.jpg"');
     expect(payload.html).toMatch(/Drop-off<\/td>[\s\S]*?<\/tr>\s*<tr>\s*<td[^>]*>Pickup<\/td>/);
     expect(payload.html).toMatch(/Add to Calendar[\s\S]*A Note From Alex and Sarah[\s\S]*Pay with Venmo/);
     expect(payload.text).toMatch(/Dates: .*\n[\s\S]*Add to Calendar[\s\S]*A Note From Alex and Sarah/);
     for (const body of [payload.html, payload.text]) {
-      expect(body).not.toMatch(/Omaha time/i);
+      expect(body).not.toMatch(/Omaha time|windows?|12:30|1:30|4:30|5:30/i);
       expect(body).toContain("Booking Total · $35.19");
       expect(body).toContain("@omahadogden");
       expect(body).toContain("Add to Calendar");
@@ -368,10 +368,13 @@ describe("private booking request queue", () => {
     const calendar = Buffer.from(payload.attachments[0].content, "base64").toString();
     expect(calendar).not.toContain("Venmo");
     expect(calendar).toContain("DTSTART:20261215T183000Z");
+    expect(calendar).toContain("DTEND:20261215T193000Z");
+    expect(calendar).toContain("DTSTART:20261215T223000Z");
+    expect(calendar).toContain("DTEND:20261215T233000Z");
     expect(fetchMock.mock.calls[1][1].body).toBe(options.body);
   });
 
-  it("keeps pre-rollout email retries on their original layout", async () => {
+  it.each([undefined, true])("keeps pre-rollout retries on the original layout with photoLayout=%s", async (photoLayout) => {
     vi.stubEnv("DOG_DEN_ADMIN_ACCESS_KEY", "fixture");
     vi.stubEnv("RESEND_API_KEY", "fixture");
     vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
@@ -380,10 +383,17 @@ describe("private booking request queue", () => {
     const details = { dogName: "Nell", weight: 12, crateTrained: true, dropoff: day + "T13:00", pickup: day + "T17:00" };
     store.value = { requests: [{ ...booking(1), details, status: "approved", confirmationEmail: {
       approvedAt: Date.now() - 300_000, nextAttempt: Date.now(), sendingUntil: Date.now() - 275_000,
-      details, branded: true, totalCents: 2000,
+      details, branded: true, photoLayout, totalCents: 2000,
     } }] };
     await retryGuestConfirmations();
     const message = JSON.parse(send.mock.calls[0][1].body);
+    if (photoLayout) {
+      expect(message.html).toContain("george-and-milo.jpg");
+      expect(message.html).toContain('aria-label="Your Handoff Windows"');
+      expect(message.html).toMatch(/1:00 PM<\/strong>\s*<br><span>Window .*12:30.*1:30/);
+      expect(message.text).toMatch(/Pickup · 5:00 PM\nPickup window: .*4:30.*5:30/);
+      return;
+    }
     expect(message.html).not.toContain("george-and-milo.jpg");
     expect(message.html).toContain("Booking Confirmed for Nell");
     expect(message.html).toContain("/email/venmo.png");
@@ -408,10 +418,10 @@ describe("private booking request queue", () => {
     await notifyGuestOfApproval("1");
     expect(send).toHaveBeenCalledTimes(1);
     const payload = JSON.parse(send.mock.calls[0][1].body);
-    expectGuestButton(payload, "Your Handoff Windows", label, bookingCalendarUrl("1")!, "google-calendar");
+    expectGuestButton(payload, "Drop-off and Pickup", label, bookingCalendarUrl("1")!, "google-calendar");
     expect(payload.html).toContain(ongoing ? "Never Ends" : "Tue, Dec 22, 2026");
-    expect(payload.text).toMatch(/Drop-off each visit · 1:00 PM\nDrop-off window: .*12:30.*1:30/);
-    expect(payload.text).toMatch(/Pickup each visit · 5:00 PM\nPickup window: .*4:30.*5:30/);
+    expect(payload.text).toContain("Drop-off each visit · 1:00 PM\nPickup each visit · 5:00 PM");
+    for (const body of [payload.html, payload.text]) expect(body).not.toMatch(/windows?|12:30|1:30|4:30|5:30/i);
     expect(payload.html).toContain("We’ll email you about");
     expect(payload.html).not.toMatch(/venmo/i);
     expect(payload.text).not.toMatch(/venmo/i);
@@ -437,7 +447,7 @@ describe("private booking request queue", () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[0][1].body).toContain("amount=20.25");
     const updated = JSON.parse(send.mock.calls[0][1].body);
-    expectGuestButton(updated, "Your Handoff Windows", "Add to Calendar", bookingCalendarUrl("1")!, "google-calendar");
+    expectGuestButton(updated, "Drop-off and Pickup", "Add to Calendar", bookingCalendarUrl("1")!, "google-calendar");
     expectGuestButton(updated, "Booking Total · $20.25", "Pay with Venmo",
       "https://venmo.com/u/omahadogden?txn=pay&amount=20.25&note=Omaha%20Dog%20Den", "venmo");
     expect(send.mock.calls[1][1].body).toContain("Booking Cancelled");
@@ -470,14 +480,16 @@ describe("private booking request queue", () => {
     const options = fetchMock.mock.calls[1][1];
     expect(options.headers["Idempotency-Key"]).toBe("omaha-guest-confirmation/1/1");
     expect(options.body).toContain("Booking Updated for Basil");
-    expect(JSON.parse(options.body).text).toMatch(/Pickup · 7:00 PM\nPickup window: .*6:30.*7:30/);
+    const updated = JSON.parse(options.body);
+    expect(updated.text).toContain("Pickup · 7:00 PM");
+    expect(updated.html).toContain("<strong>7:00 PM</strong>");
     expect(fetchMock.mock.calls[0][1].body).toContain("Pay with Venmo");
     if (status === 200) expect(options.body).not.toContain("Venmo");
     else {
       expect(options.body).toContain("amount=20.00");
       expect(options.body).toContain("If you’ve already paid");
     }
-    expect(JSON.parse(options.body).text).toMatch(/Pickup window:.*6:30.*7:30/);
+    for (const body of [updated.html, updated.text]) expect(body).not.toMatch(/windows?|6:30|7:30/i);
   });
 
   it("keeps approval and daily quota while rejecting a different request", async () => {

@@ -110,7 +110,9 @@ function handoffLines(request: BookingRequest, details: NonNullable<BookingReque
     const lines = (label: string, time: string) => {
       const { date, scheduled, window } = confirmationHandoff(time);
       const day = !request.visits && request.first !== request.last ? bookingDateWithYear(date) + " · " : "";
-      return [label + (request.visits ? " each visit" : "") + " · " + day + scheduled, label + " window: " + window];
+      const appointment = label + (request.visits ? " each visit" : "") + " · " + day + scheduled;
+      return request.confirmationEmail?.photoLayout === true
+        ? [appointment, label + " window: " + window] : [appointment];
     };
     return [
       request.ongoing ? bookingDateSummary(request) : request.visits ? "Visits · " + request.visits.map(bookingDateWithYear).join(" · ") :
@@ -186,7 +188,8 @@ export async function notifyGuestOfApproval(id: string) {
       ...(request.channel || declined ? [{ heading: "Request " + bookingReference(request.id), lines: declined ?
         ["We couldn’t accept this request for " + bookingDateSummary(request) + "."] : [] }] : []),
       ...(declined ? [] : cancelled ? [{ heading: "Calendar Update", lines: ["If you added the handoffs to your calendar, remove those events."] }] :
-        [{ heading: "Your Handoff Windows", lines: handoffLines(request, details), action: calendarAction }]),
+        [{ heading: email.photoLayout === "exact-times" ? "Drop-off and Pickup" : "Your Handoff Windows",
+          lines: handoffLines(request, details), action: calendarAction }]),
       ...(email.note ? [{ heading: "A Note From Alex and Sarah", lines: [email.note] }] : []),
       ...(payment ? [payment] : []),
     ],

@@ -26,17 +26,19 @@ describe("booking calendar email", () => {
     });
     expect(html).toContain("See You Soon, &lt;Milo&gt; and George &amp; Co!");
     expect(html).toContain("One<br>&lt;img src=x&gt;");
-    expect(html).toMatch(/Fri, Mar 12, 2027<br><strong[^>]*>9:00 AM<\/strong>\s*<br><span[^>]*>Window .*8:30.*9:30/);
-    expect(html).toMatch(/Mon, Mar 15, 2027<br><strong[^>]*>6:15 PM<\/strong>\s*<br><span[^>]*>Window .*5:45.*6:45/);
+    expect(html).toContain("Fri, Mar 12, 2027<br><strong>9:00 AM</strong>");
+    expect(html).toContain("Mon, Mar 15, 2027<br><strong>6:15 PM</strong>");
+    expect(html).not.toMatch(/windows?|8:30|9:30|5:45|6:45/i);
     expect(html.indexOf("Booking ODD-")).toBeGreaterThan(html.indexOf("Pickup"));
     expect(html).not.toMatch(/<a href=|private@example/);
   });
 
-  it("labels windows crossing midnight relative to each recurring visit", () => {
-    const html = guestConfirmationHtml({ request, dates: "Two visits",
-      details: { ...details, dropoff: "2027-03-12T00:15", pickup: "2027-03-12T23:45" } });
-    expect(html).toContain("11:45 PM (previous day)");
-    expect(html).toContain("12:15 AM (next day)");
+  it("keeps midnight windows in the admin preview and exact times in the recurring email", () => {
+    const visit = { ...details, dropoff: "2027-03-12T00:15", pickup: "2027-03-12T23:45" };
+    const html = guestConfirmationHtml({ request, dates: "Two visits", details: visit });
+    expect(confirmationHandoff(visit.dropoff).window).toContain("11:45 PM (previous day)");
+    expect(confirmationHandoff(visit.pickup).window).toContain("12:15 AM (next day)");
+    expect(html).not.toMatch(/windows?|previous day|next day/i);
     expect(html).toContain(">12:15 AM</strong>");
     expect(html).toContain(">11:45 PM</strong>");
   });

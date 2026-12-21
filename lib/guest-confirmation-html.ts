@@ -17,11 +17,12 @@ const displayType = "font-size:24px;font-weight:normal;line-height:1.2;letter-sp
 function handoffRow(label: string, time: string, request: BookingRequest) {
   const { date, scheduled, window } = confirmationHandoff(time);
   const showDate = !request.visits && request.first !== request.last;
+  const previousWindow = request.confirmationEmail?.photoLayout === true
+    ? `\n      <br><span>Window &nbsp;${html(window)}</span>` : "";
   return `<tr>
     <td style="padding:6px 8px 6px 0;vertical-align:top;white-space:nowrap;">${label}</td>
     <td align="right" style="padding:6px 0;">
-      ${showDate ? html(bookingDateWithYear(date)) + "<br>" : ""}<strong>${html(scheduled)}</strong>
-      <br><span>Window &nbsp;${html(window)}</span>
+      ${showDate ? html(bookingDateWithYear(date)) + "<br>" : ""}<strong>${html(scheduled)}</strong>${previousWindow}
     </td>
   </tr>`;
 }
@@ -72,7 +73,7 @@ export function guestConfirmationHtml({ request, details, dates, calendarAction,
   <tr><td><img src="${siteUrl}/email/george-and-milo.jpg" alt="George and Milo relaxing on the deck" width="540" style="display:block;border:0;width:100%;height:auto;"></td></tr>
   <tr><td style="padding:21px 6.5% 25px;overflow-wrap:anywhere;word-break:break-word;">
     <h1 style="margin:0 0 8px;text-align:left;${displayType}">${html(title)}</h1>
-    <div role="group" aria-label="Your Handoff Windows" style="border-bottom:${rule};padding-bottom:14px;">
+    <div role="group" aria-label="${email?.photoLayout === true ? "Your Handoff Windows" : "Drop-off and Pickup"}" style="border-bottom:${rule};padding-bottom:14px;">
       <table ${table} style="${bodyType}margin-bottom:8px;border-bottom:${rule};">
         <tr>
           <td align="left" style="vertical-align:top;padding:0 10px 16px 0;">${html(serviceLabel[request.service])}</td>

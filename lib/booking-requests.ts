@@ -26,7 +26,9 @@ export type BookingRequest = CalendarBooking & {
   requestEmail?: { attempts: number; lastAttempt: number; nextAttempt: number; availability?: BookingAvailability };
   confirmationEmail?: {
     approvedAt: number; nextAttempt: number; details?: BookingDetails; sentAt?: number; sendingUntil?: number; version?: number;
-    branded?: boolean; photoLayout?: boolean; note?: string; totalCents?: number; change?: "updated" | "cancelled" | "declined";
+    // Old retries store true for the photo with windows, false for the original template.
+    photoLayout?: boolean | "exact-times";
+    branded?: boolean; note?: string; totalCents?: number; change?: "updated" | "cancelled" | "declined";
   };
   alerts?: AlertAttempt[];
 };
@@ -218,7 +220,8 @@ export function claimGuestConfirmation(id: string) {
     const email = request.confirmationEmail;
     // Freeze the layout at first send. In-flight retries must keep the same Resend payload.
     const claimed = { ...email, nextAttempt: now + 5 * 60_000, sendingUntil: now + alertLeaseMs,
-      photoLayout: email.photoLayout ?? !email.sendingUntil, details: email.details ?? request.details };
+      photoLayout: email.photoLayout ?? (email.sendingUntil ? false : "exact-times" as const),
+      details: email.details ?? request.details };
     const next = { ...request, confirmationEmail: claimed };
     return { next: { ...queue, requests: queue.requests.map(item => item.id === id ? next : item) }, value: next };
   });

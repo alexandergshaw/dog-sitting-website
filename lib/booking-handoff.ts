@@ -1,11 +1,12 @@
 import { maxCapacity, recurringWeekdayNames, stayLength, type BookingStay } from "./availability";
-import { bookingHandoffTimePattern, handoffWindow, omahaTimeZone, ongoingHandoffTimeAllowed } from "./booking-details";
+import { bookingHandoffTimePattern, handoffWindow, omahaTimestamp, omahaTimeZone, ongoingHandoffTimeAllowed } from "./booking-details";
 import type { DirectBookingChannel } from "./booking-channels";
 
 export type ExternalChannel = "nextdoor" | "rover";
 export type BookingChannel = DirectBookingChannel | "rover";
 export type DogDraft = { dogName: string; dogWeight: string; crateTrained: string };
 export type HandoffTimes = { dropoffTime: string; pickupTime: string };
+export const emptyTimes: HandoffTimes = { dropoffTime: "", pickupTime: "" };
 export type HandoffDraft = {
   channel: ExternalChannel;
   stay: BookingStay;
@@ -106,6 +107,30 @@ export function bookingHandoffs(stay: BookingStay, { dropoffTime, pickupTime }: 
     stay.first + dropoffTime < pickupDay + pickupTime &&
     (stay.visits?.every(date => windowText(date, dropoffTime) && windowText(date, pickupTime)) ?? true));
   return { pickupDay, dropoff, pickup, valid };
+}
+
+export function allowedTimes(ongoing: number[] | undefined, times: HandoffTimes): HandoffTimes {
+  return {
+    dropoffTime: ongoingHandoffTimeAllowed(ongoing, times.dropoffTime) ? times.dropoffTime : "",
+    pickupTime: ongoingHandoffTimeAllowed(ongoing, times.pickupTime) ? times.pickupTime : "",
+  };
+}
+
+export function bookingTimeIssue(stay: BookingStay, times: HandoffTimes, channel: BookingChannel, now = Date.now()) {
+  const { dropoffTime, pickupTime } = times;
+  if (channel === "rover" && !dropoffTime && !pickupTime) return null;
+  if (!dropoffTime) return { field: "dropoffTime", message: "Choose a drop-off time." };
+  if (!pickupTime) return { field: "pickupTime", message: "Choose a pickup time." };
+  if ((stay.visits || stay.first === stay.last) && pickupTime <= dropoffTime) {
+    return { field: "pickupTime", message: "Choose a pickup time after drop-off." };
+  }
+  if (!bookingHandoffs(stay, times).valid) {
+    return { field: "dropoffTime", message: "Choose valid times for all selected dates. Check for a clock change." };
+  }
+  if (omahaTimestamp(stay.first + "T" + dropoffTime) < now) {
+    return { field: "dropoffTime", message: "Choose a drop-off time that’s still ahead." };
+  }
+  return null;
 }
 
 export function serviceLabel(stay: BookingStay): string {

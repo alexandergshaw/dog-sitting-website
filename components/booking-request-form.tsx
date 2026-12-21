@@ -15,6 +15,14 @@ import { bookingPhone, bookingPhoneError, bookingPhoneExample } from "@/lib/book
 import { CopyBookingMessage } from "./copy-booking-message";
 
 const dogNamesFormat = new Intl.ListFormat("en-US", { type: "conjunction" });
+const handoffOptions = Array.from({ length: 48 }, (_, index) => {
+  const hour = Math.floor(index / 2);
+  const minutes = index % 2 === 0 ? "00" : "30";
+  return {
+    value: `${String(hour).padStart(2, "0")}:${minutes}`,
+    label: `${hour % 12 || 12}:${minutes} ${hour < 12 ? "AM" : "PM"}`,
+  };
+});
 const messages: Record<string, string> = {
   invalid: "Check your dog’s details, email, and handoff times. Pickup must be after drop-off.",
   "queue-full": "We can’t take another online request right now. Please use Contact to ask about your dates.",
@@ -342,10 +350,14 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
           {dogs > 1 && <p className="calendar-note"><span className="desktop-copy">Same drop-off and pickup times for all dogs.</span><span className="mobile-copy">All dogs share these times.</span></p>}
           {channel === "rover" && <p className="calendar-note"><span className="desktop-copy">Add times if you’d like to include them in the draft.</span><span className="mobile-copy">Times are optional.</span></p>}
           <div className="booking-dates">
-            <label>Drop-Off Time <small>{stay.visits ? "Each visit" : bookingDateText(stay.first)} · Omaha time</small>
-              <input name="dropoffTime" type="time" required={channel !== "rover"} value={draft.dropoffTime} onChange={event => update("dropoffTime", event.target.value)} /></label>
-            <label>Pickup Time <small>{stay.visits ? "Each visit" : bookingDateText(pickupDay)} · Omaha time</small>
-              <input name="pickupTime" type="time" required={channel !== "rover"} value={draft.pickupTime} onChange={event => update("pickupTime", event.target.value)} /></label>
+            {([["dropoffTime", "Drop-Off Time", stay.first], ["pickupTime", "Pickup Time", pickupDay]] as const).map(([field, label, date]) => (
+              <label key={field}>{label} <small>{stay.visits ? "Each visit" : bookingDateText(date)} · Omaha time</small>
+                <select name={field} required={channel !== "rover"} value={draft[field]} onChange={event => update(field, event.target.value)}>
+                  <option value="">Select a time</option>
+                  {handoffOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </label>
+            ))}
           </div>
           {channel !== "rover" && <>
             <label>Your Email<input name="email" type="email" autoComplete="email" maxLength={254} required

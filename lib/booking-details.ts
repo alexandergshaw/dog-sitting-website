@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { datesInRange, finalCalendarDate, isCalendarDay, maxCapacity, validDogCount, type CareService } from "./availability";
 
 export const omahaTimeZone = "America/Chicago";
+export const bookingHandoffTimePattern = /^(?:[01]\d|2[0-3]):(?:00|30)$/;
 type DogDetails = { dogName: string; weight: number; crateTrained: boolean };
 export type BookingDetails = DogDetails & { additionalDogs?: DogDetails[]; dropoff: string; pickup: string };
 
@@ -62,8 +63,7 @@ export function requestDetails(form: FormData, service: CareService, first: stri
   const additionalDogs = parseAdditionalDogs(form);
   const dropoff = text(form, "dropoffTime");
   const pickup = text(form, "pickupTime");
-  const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-  if (!firstDog || !additionalDogs || !time.test(dropoff) || !time.test(pickup)) return null;
+  if (!firstDog || !additionalDogs || !bookingHandoffTimePattern.test(dropoff) || !bookingHandoffTimePattern.test(pickup)) return null;
 
   try {
     const dropoffDate = first + "T" + dropoff;

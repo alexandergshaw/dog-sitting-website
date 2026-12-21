@@ -1,5 +1,5 @@
 import { maxCapacity, stayLength, type BookingStay } from "./availability";
-import { handoffWindow, omahaTimeZone } from "./booking-details";
+import { bookingHandoffTimePattern, handoffWindow, omahaTimeZone } from "./booking-details";
 import type { DirectBookingChannel } from "./booking-channels";
 
 export type ExternalChannel = "nextdoor" | "rover";
@@ -16,7 +16,7 @@ export type HandoffDraft = {
 export const blankDog: DogDraft = { dogName: "", dogWeight: "", crateTrained: "" };
 const storageKey = "omaha-dog-den:booking-return:v1";
 const returnLifetime = 30 * 60_000;
-export const bookingTimePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const bookingTimePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
 const weightPattern = /^\d{1,3}(?:\.\d)?$/;
 const controlCharacters = /[\x00-\x1f\x7f]/;
@@ -78,7 +78,10 @@ export function takeHandoffDraft(today: string, now = Date.now()): HandoffDraft 
       !validStay(value.stay, today) || !validTimes(value.times) || !Array.isArray(value.dogs) ||
       value.dogs.length > maxCapacity || !value.dogs.every(isDogDraft)) return null;
     const { dropoffTime, pickupTime } = value.times;
-    return { channel: value.channel, stay: value.stay, times: { dropoffTime, pickupTime }, dogs: value.dogs };
+    return { channel: value.channel, stay: value.stay, times: {
+      dropoffTime: bookingHandoffTimePattern.test(dropoffTime) ? dropoffTime : "",
+      pickupTime: bookingHandoffTimePattern.test(pickupTime) ? pickupTime : "",
+    }, dogs: value.dogs };
   } catch {
     return null;
   }
@@ -98,7 +101,8 @@ export function bookingHandoffs(stay: BookingStay, { dropoffTime, pickupTime }: 
   const pickupDay = stay.visits ? stay.first : stay.last;
   const dropoff = windowText(stay.first, dropoffTime);
   const pickup = windowText(pickupDay, pickupTime);
-  const valid = Boolean(dropoff && pickup && stay.first + dropoffTime < pickupDay + pickupTime &&
+  const valid = Boolean(dropoff && pickup && bookingHandoffTimePattern.test(dropoffTime) && bookingHandoffTimePattern.test(pickupTime) &&
+    stay.first + dropoffTime < pickupDay + pickupTime &&
     (stay.visits?.every(date => windowText(date, dropoffTime) && windowText(date, pickupTime)) ?? true));
   return { pickupDay, dropoff, pickup, valid };
 }

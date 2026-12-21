@@ -1,12 +1,13 @@
 import { maxCapacity } from "./availability";
-import { bookingTimePattern, completeDog, isDogDraft, type DogDraft, type HandoffTimes } from "./booking-handoff";
+import { bookingHandoffTimePattern } from "./booking-details";
+import { completeDog, isDogDraft, type DogDraft, type HandoffTimes } from "./booking-handoff";
 
 export type SavedBookingDetails = HandoffTimes & { dogs: DogDraft[]; email: string };
 const storageKey = "omaha-dog-den:saved-details:v1";
 const savedLifetime = 90 * 24 * 60 * 60_000;
 
 function safeTime(value: unknown) {
-  return typeof value === "string" && bookingTimePattern.test(value) ? value : "";
+  return typeof value === "string" && bookingHandoffTimePattern.test(value) ? value : "";
 }
 
 function safeEmail(value: unknown) {

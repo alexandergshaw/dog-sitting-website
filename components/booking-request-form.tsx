@@ -339,8 +339,8 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
             Add Another Dog
           </button>}
           {channel !== "rover" && dogCountStatus && <p role="status">{dogCountStatus}</p>}
-          {dogs > 1 && <p className="calendar-note">Same drop-off and pickup times for all dogs.</p>}
-          {channel === "rover" && <p className="calendar-note">Add times if you’d like to include them in the draft.</p>}
+          {dogs > 1 && <p className="calendar-note"><span className="desktop-copy">Same drop-off and pickup times for all dogs.</span><span className="mobile-copy">All dogs share these times.</span></p>}
+          {channel === "rover" && <p className="calendar-note"><span className="desktop-copy">Add times if you’d like to include them in the draft.</span><span className="mobile-copy">Times are optional.</span></p>}
           <div className="booking-dates">
             <label>Drop-Off Time <small>{stay.visits ? "Each visit" : bookingDateText(stay.first)} · Omaha time</small>
               <input name="dropoffTime" type="time" required={channel !== "rover"} value={draft.dropoffTime} onChange={event => update("dropoffTime", event.target.value)} /></label>
@@ -353,7 +353,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
             <label>Mobile Number (Optional)<input name="customerPhone" type="tel" autoComplete="tel" maxLength={32}
               placeholder={bookingPhoneExample} value={customerPhone} aria-describedby="booking-mobile-help"
               onChange={event => { setCustomerPhone(event.target.value); setMessage(""); }} /></label>
-            <p id="booking-mobile-help" className="calendar-note">Add your number if we can text you about this booking.</p>
+            <p id="booking-mobile-help" className="calendar-note"><span className="desktop-copy">Add your number if we can text you about this booking.</span><span className="mobile-copy">For texts about this booking.</span></p>
             <div className="sr-only" aria-hidden="true"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
           </>}
         </fieldset>
@@ -367,10 +367,16 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
           {pickup && <p>Pickup window {pickup}</p>}
           {(dropoff || pickup) && <p className="calendar-note">{stay.visits ? "These windows repeat on every visit. " : ""}All times are Omaha time.</p>}
           {channel !== "rover" && <BookingPriceSummary count={duration} dogs={dogs} price={price} nights={stay.service === "boarding"} />}
-          {channel !== "rover" && <p>We’ll email our decision. Once approved, we’ll send your calendar details and arrange payment.
-            {followUp && " You can send an optional message after saving your request."}</p>}
-          {channel === "rover" && <p>Rover sends the decision, handles payment, and shows its own rates and fees.
-            {stay.visits && " Use the listed dates for this series."}</p>}
+          {channel !== "rover" && <p>
+            <span className="desktop-copy">We’ll email our decision. Once approved, we’ll send your calendar details and arrange payment.
+              {followUp && " You can send an optional message after saving your request."}</span>
+            <span className="mobile-copy">Decision by email. Payment after approval.</span>
+          </p>}
+          {channel === "rover" && <p>
+            <span className="desktop-copy">Rover sends the decision, handles payment, and shows its own rates and fees.
+              {stay.visits && " Use the listed dates for this series."}</span>
+            <span className="mobile-copy">Rover handles rates, payment, and confirmation.</span>
+          </p>}
           {channel !== "rover" && <a className="text-link" href="#booking-request-title">Edit Details</a>}
         </div>
         {message && <p ref={error} tabIndex={-1} role="alert">{message}</p>}

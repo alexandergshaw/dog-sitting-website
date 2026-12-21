@@ -32,7 +32,10 @@ export function ContactForm() {
         aria-describedby={error ? "message-help message-error" : "message-help"}
         onChange={() => { if (error) setError(""); }}
       />
-      <p id="message-help">Include your dates and your dog’s name. The button opens a draft in your email app.</p>
+      <p id="message-help">
+        <span className="desktop-copy">Include your dates and your dog’s name. The button opens a draft in your email app.</span>
+        <span className="mobile-copy">Include your dates and your dog’s name.</span>
+      </p>
       {error && <p id="message-error" role="alert">{error}</p>}
       <button className="button" type="submit">Open Email Draft</button>
     </form>

@@ -29,7 +29,10 @@ export default async function HomePage() {
           <div className="hero-copy">
             <p className="eyebrow">Elkhorn, Nebraska</p>
             <h1 id="home-title">Small-Dog Boarding and Daycare</h1>
-            <p className="hero-description">Alex and Sarah offer in-home care with a fenced yard and space to rest.</p>
+            <p className="hero-description">
+              <span className="desktop-copy">Alex and Sarah offer in-home care with a fenced yard and space to rest.</span>
+              <span className="mobile-copy">In-home care with a fenced yard.</span>
+            </p>
             <div className="actions">
               <a className="button" href="#availability">Check Availability</a>
               <a className="text-link" href="#rates">View Rates</a>
@@ -45,8 +48,10 @@ export default async function HomePage() {
         <div className="site-wrap content-section public-columns booking-layout">
           <div>
             <h2 id="availability-title">Check Availability</h2>
-            <p>Check your dates before adding your dog’s details.</p>
-            <p className="booking-eligibility">{dogSizePolicy}</p>
+            <p className="desktop-copy">Check your dates before adding your dog’s details.</p>
+            <p className="booking-eligibility">
+              <span className="desktop-copy">{dogSizePolicy}</span><span className="mobile-copy">For dogs up to 20 lb each.</span>
+            </p>
           </div>
           <div>
             <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} canRequest={canRequest}
@@ -68,7 +73,10 @@ export default async function HomePage() {
         <div className="site-wrap public-columns content-section host-layout">
           <div>
             <h2 id="meet-title">Meet Alex and Sarah</h2>
-            <p>Alex works from home, so we can plan breaks and meals around your dog’s routine. At a meet-and-greet, you can see the space and meet George and Milo.</p>
+            <p>
+              <span className="desktop-copy">Alex works from home, so we can plan breaks and meals around your dog’s routine. At a meet-and-greet, you can see the space and meet George and Milo.</span>
+              <span className="mobile-copy">In-home care around your dog’s routine.</span>
+            </p>
             <a className="text-link" href="#contact">Ask About a Meet-and-Greet</a>
           </div>
           <MeetTheDogs george={photos.george} milo={photos.milo} />

@@ -3,6 +3,21 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Calendar First
+
+- At 320 and 390 px the calendar comes before the appointment fields. At
+  768, 948 and 1280 px it sits on the left, with the estimate and submit
+  button under the appointment fields on the right. Check the dog count
+  controls under Boarding and the daycare controls under Daycare.
+- Select Repeat Weekly with the keyboard. Verify Repeat On, all seven days
+  and Never Ends are above the month, and disappear for One-Time and
+  Boarding. A repeating schedule has separate date and time rows. Never Ends
+  has no end date input. Return to a finite series and check its dates.
+- Check handoff date and time pairs for boarding and one-time daycare,
+  month navigation, slot counts, selected ranges, saved times, dog count
+  and full-stay conflicts in the browser. Use isolated providers to submit.
+  Check the same layout and signed-out admin boundary read-only on production.
+
 ## Dates and times in one step
 
 - At 320, 390, 768 and 1280 px, check both daycare modes. One-Time and Repeat

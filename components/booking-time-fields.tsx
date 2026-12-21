@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { bookingDateText, isCalendarDay } from "@/lib/availability";
+import { BookingIcon } from "./booking-icon";
 import { ongoingHandoffTimeAllowed } from "@/lib/booking-details";
 import { allowedTimes, type HandoffTimes } from "@/lib/booking-handoff";
 import { readSavedBookingDetails } from "@/lib/saved-booking-details";
@@ -18,7 +20,23 @@ export function timeLabel(value: string) {
   return options.find(option => option.value === value)?.label;
 }
 
-export function BookingTimeFields({ times, ongoing, weekly, issue, onChange, onRover }: {
+const withYear = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+
+export function BookingDateField({ label, value, min, max, today, onChange }: {
+  label: string; value: string; min: string; max?: string; today: string; onChange: (date: string) => void;
+}) {
+  const text = !isCalendarDay(value) ? "Select date" : value.slice(0, 4) === today.slice(0, 4)
+    ? bookingDateText(value) : withYear.format(new Date(value + "T00:00:00Z"));
+  return <label className="booking-date-control">
+    <span aria-hidden="true"><BookingIcon name="date" />{text}</span>
+    <input type="date" aria-label={label} min={min} max={max} required value={value}
+      onChange={event => onChange(event.target.value)} />
+  </label>;
+}
+
+export function BookingTimeFields({ firstDate, lastDate, times, ongoing, weekly, issue, onChange, onRover }: {
+  firstDate: ReactNode;
+  lastDate: ReactNode;
   times: HandoffTimes;
   ongoing?: number[];
   weekly: boolean;
@@ -39,22 +57,33 @@ export function BookingTimeFields({ times, ongoing, weekly, issue, onChange, onR
   const reusable = saved && allowedTimes(ongoing, saved);
   const canReuse = reusable && ((!times.dropoffTime && reusable.dropoffTime) || (!times.pickupTime && reusable.pickupTime));
 
+  function timeField(field: keyof HandoffTimes, label: string) {
+    return <label className="booking-time-control">
+      <BookingIcon name="time" />
+      <select name={field} aria-label={label} value={times[field]} required aria-invalid={issue?.field === field || undefined}
+        aria-describedby={issue?.field === field ? "booking-time-error" : "booking-time-help"}
+        onChange={event => onChange({ ...times, [field]: event.target.value })}>
+        <option value="">Select time</option>
+        {options.map(option => <option key={option.value} value={option.value}
+          disabled={!ongoingHandoffTimeAllowed(ongoing, option.value)}>{option.label}</option>)}
+      </select>
+      <BookingIcon name="down" />
+    </label>;
+  }
+
   return <div className="booking-times">
-    <div className="booking-dates booking-time-pair">
-      {([["dropoffTime", "Drop-Off Time"], ["pickupTime", "Pickup Time"]] as const).map(([field, label]) => (
-        <label key={field}>{label}
-          <select name={field} value={times[field]} required aria-invalid={issue?.field === field || undefined}
-            aria-describedby={issue?.field === field ? "booking-time-error" : "booking-time-help"}
-            onChange={event => onChange({ ...times, [field]: event.target.value })}>
-            <option value="">Select time</option>
-            {options.map(option => <option key={option.value} value={option.value}
-              disabled={!ongoingHandoffTimeAllowed(ongoing, option.value)}>{option.label}</option>)}
-          </select>
-        </label>
-      ))}
+    {weekly && <div className="booking-dates">
+      <div><strong>Starts On</strong>{firstDate}</div>
+      <div><strong>Repeats Through</strong>{lastDate ||
+        <div className="booking-date-control"><span className="booking-no-end"><BookingIcon name="date" />Never Ends</span></div>}
+      </div>
+    </div>}
+    <div className={weekly ? "booking-dates" : "booking-handoffs"}>
+      <div><strong>Drop-Off</strong>{!weekly && firstDate}{timeField("dropoffTime", "Drop-Off Time")}</div>
+      <div><strong>Pickup</strong>{!weekly && lastDate}{timeField("pickupTime", "Pickup Time")}</div>
     </div>
     <div className="booking-time-help">
-      <small id="booking-time-help">{weekly ? "Same times each visit · " : ""}Omaha time</small>
+      <small id="booking-time-help"><BookingIcon name="zone" />{weekly ? "Same times each visit · " : ""}Omaha time</small>
       {canReuse && <button className="text-link" type="button" onClick={() => onChange({
         dropoffTime: times.dropoffTime || reusable.dropoffTime,
         pickupTime: times.pickupTime || reusable.pickupTime,

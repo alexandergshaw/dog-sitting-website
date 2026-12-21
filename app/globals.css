@@ -37,7 +37,7 @@ h3 { font-size: clamp(1.55rem, 2.7vw, 2.15rem); }
 a { text-underline-offset: .25em; }
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 main:focus { outline: none; }
-section[tabindex="-1"] { scroll-margin-top: 1rem; }
+section[tabindex="-1"], .booking-service-target { scroll-margin-top: 1rem; }
 html:has(.home-opening) { scroll-behavior: smooth; --site-header-fallback: 5rem; }
 @media (min-height: 560px) {
   html:has(.home-opening) { scroll-padding-top: calc(var(--site-header-height, var(--site-header-fallback)) + .35rem); }
@@ -207,7 +207,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .calendar-open[aria-pressed="true"]:not([data-range-position="inside"]):enabled time { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
 .mobile-copy { display: none; }
-.booking-dates input, .booking-dog-fields input, .admin-form input:not([type="checkbox"], [type="radio"]), .admin-form select, .admin-form textarea {
+.booking-dates :is(input, select), .booking-dog-fields input, .admin-form input:not([type="checkbox"], [type="radio"]), .admin-form select, .admin-form textarea {
   width: 100%; min-width: 0; border: 1px solid var(--control-border); border-radius: 4px;
   padding: .55rem .7rem; background: var(--paper); color: inherit; font: inherit;
 }
@@ -286,13 +286,20 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-date-form, .booking-date-fields, .booking-inputs { display: grid; gap: .75rem; min-inline-size: 0; }
 .booking-date-fields, .booking-details-form .booking-inputs { padding: 0; border: 0; }
 .booking-date-fields:disabled, .booking-inputs:disabled { opacity: .75; }
-.booking-service-options, .booking-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.booking-service-options, .booking-frequency, .booking-dates, .booking-dog-count { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .booking-service-options button { min-height: 56px; text-align: left; border: 1px solid var(--control-border); border-radius: .3rem; background: var(--white); padding: .55rem .65rem; cursor: pointer; }
 .booking-service-options button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
 .booking-service-options small, .booking-dates small { display: block; color: var(--muted); }
 .booking-dates label { display: grid; min-width: 0; gap: .25rem; font-weight: 650; }
-.booking-dates input { min-height: 44px; padding-inline: .45rem; }
-.booking-preferences .booking-dates input { height: 44px; padding-block: .4rem; background: var(--white); }
+.booking-preferences .booking-dates :is(input, select) { height: 44px; padding: .4rem .45rem; background: var(--white); }
+.booking-times { display: grid; gap: .35rem; min-width: 0; }
+.booking-times .booking-time-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.booking-time-pair label { align-content: end; }
+.booking-time-pair select { font-weight: 400; font-size: 1rem; scroll-margin-block: 12rem 6rem; }
+.booking-times small { color: var(--muted); }
+.booking-time-help { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; column-gap: .5rem; }
+.booking-time-help .text-link { font-size: .85rem; }
+.booking-times [role="alert"] { border-inline-start: 2px solid var(--accent); padding-inline-start: .55rem; }
 .booking-date-form .actions { margin-top: 0; }
 .booking-date-form [role="status"]:empty { display: none; }
 .booking-check { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .65rem; padding: .6rem .65rem; border: 1px solid var(--line); border-radius: .3rem; background: var(--paper); }
@@ -303,10 +310,10 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-date-form :is(.button, .text-link):disabled, .booking-request .button:disabled { opacity: .6; cursor: default; }
 .booking-alt { justify-self: start; }
 .booking-total { font-weight: 700; }
-.booking-frequency { display: flex; flex-wrap: wrap; gap: .5rem; }
 .booking-frequency button, .booking-weekdays label { min-height: 44px; border: 1px solid var(--control-border); padding: .45rem .7rem; cursor: pointer; }
+.booking-frequency button { min-width: 0; padding-inline: .25rem; border-radius: .3rem; }
 .booking-frequency button[aria-pressed="true"], .booking-weekdays label:has(input:checked) { background: var(--soft); border-color: var(--accent); font-weight: 650; }
-.booking-dog-count { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: .5rem; }
+.booking-dog-count { align-items: center; }
 .booking-dog-controls { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; }
 .booking-dog-count strong { line-height: 1.25; }
 .booking-dog-count button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--control-border); border-radius: 4px; background: var(--white); line-height: 1; font-size: 1.2rem; cursor: pointer; }
@@ -327,7 +334,6 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-summary { display: flex; justify-content: space-between; align-items: start; gap: .75rem; border-inline-start: 3px solid var(--accent); border-radius: .25rem; }
 .booking-summary .text-link { flex-shrink: 0; }
 .booking-details-form { margin: .85rem 0 0; }
-.booking-details-form .booking-dates select { min-height: 44px; background: var(--white); }
 .booking-details-form .booking-dog { min-inline-size: 0; border: 1px solid var(--line); padding: .65rem .75rem .25rem; }
 .booking-dog > legend { max-inline-size: 100%; padding-inline: .25rem; font-weight: 650; overflow-wrap: anywhere; }
 .booking-dog > .text-link { max-inline-size: 100%; text-align: start; overflow-wrap: anywhere; }
@@ -379,7 +385,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 @media (min-width: 1100px) {
   .booking-layout { grid-template-columns: minmax(0, .6fr) minmax(0, 1.4fr); }
   .booking-date-fields { grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); gap: 1rem; }
-  .booking-preferences .booking-dates { grid-template-columns: minmax(0, 1fr); }
+  .booking-preferences > .booking-dates { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 420px) {
   .booking-month-panel { padding: .35rem; }
@@ -391,7 +397,8 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 }
 @media (max-width: 760px) and (min-height: 480px) {
   .booking-check[data-ready="true"] { position: sticky; bottom: 0; z-index: 2; border-top: 1px solid var(--line); background: var(--white); padding-bottom: max(.6rem, env(safe-area-inset-bottom)); }
-  .booking-date-form:has(.booking-date-fields :focus-visible, .booking-date-fields input:focus) .booking-check { position: static; }
+  /* Keep the total out of the way throughout a tap, including after an input blurs. */
+  .booking-date-form:has(.booking-date-fields :focus-visible, .booking-preferences:focus-within, .booking-preferences:active) .booking-check { position: static; }
 }
 .admin-form .admin-rover-settings { margin-bottom: 0; }
 .admin-form .admin-inline-check { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
@@ -446,7 +453,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .desktop-copy, .booking-channel:not(:has(:checked)) p { display: none; }
   .mobile-copy { display: inline; }
   .booking-request, .booking-date-form { line-height: 1.48; }
-  .booking-summary { align-items: center; gap: .45rem; padding: .6rem; }
+  .booking-summary { flex-direction: column; gap: .35rem; padding: .6rem; }
   .booking-summary p { margin-block-start: .15rem; font-size: .9rem; }
   .booking-summary .text-link { font-size: .82rem; }
   .booking-check { grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: .4rem; }
@@ -468,7 +475,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .site-nav { column-gap: .15rem; }
   .site-nav > a { font-size: .76rem; }
   .site-nav > .nav-booking { padding-inline: .4rem; }
-  .booking-details-form .booking-dates { grid-template-columns: minmax(0, 1fr); }
+  .booking-time-pair label { font-size: .9rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }

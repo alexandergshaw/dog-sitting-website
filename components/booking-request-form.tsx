@@ -187,13 +187,19 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
     });
   }
 
+  const visitDateText = stay.first.slice(0, 4) === stay.last.slice(0, 4) ? bookingDateText : bookingDateWithYear;
+  const seriesDates = stay.visits?.map(visitDateText).join(" · ");
+
   if (receipt) return (
     <section className="booking-receipt" aria-labelledby="booking-receipt-title">
       <h3 ref={heading} tabIndex={-1} id="booking-receipt-title">
         {receipt.status === "already-requested" ? "Request Already on File" : "Request Received"}
       </h3>
       <p>{label} · {dates}{dogs > 1 && ` · ${dogs} dogs`}</p>
-      {stay.visits && <p>{stay.visits.length} visits · {stay.visits.map(bookingDateText).join(" · ")}</p>}
+      {stay.visits && <div className="booking-series-details">
+        <strong>Weekly Daycare Series · {stay.visits.length} visits</strong>
+        <p>{seriesDates}</p>
+      </div>}
       {receipt.reference && <p className="booking-reference">Reference <strong>{receipt.reference}</strong></p>}
       {receipt.status === "already-requested" ? <p>Check your email for a decision, or contact us with your reference.</p> :
         <p>The request for {names} is pending. We’ll email the decision to <strong>{draft.email}</strong>.
@@ -221,7 +227,10 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
     <section className="booking-request" aria-labelledby="booking-request-title">
       <h3 ref={heading} tabIndex={-1} id="booking-request-title">Request Your Stay</h3>
       <div className="booking-summary">
-        <div><strong>{label}</strong><p>{dates}{dogs > 1 && ` · ${dogs} dogs`}</p></div>
+        <div>
+          <strong>{stay.visits ? "Weekly Daycare Series" : label}</strong>
+          <p>{dates}{stay.visits && ` · ${stay.visits.length} visits`}{dogs > 1 && ` · ${dogs} dogs`}</p>
+        </div>
         <button className="text-link" type="button" disabled={pending || checkingDogCount}
           onClick={() => { setMessage(""); resetCopy(); onEditDates(); }}>Edit Dates</button>
       </div>
@@ -352,7 +361,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
           <h4>Review Your Request</h4>
           <p>{channel !== "rover" && names && <strong>{names} · </strong>}{label} · {dates}</p>
           {stay.visits && <details className="booking-visit-list" open>
-            <summary>{stay.visits.length} Visit Dates</summary><p>{stay.visits.map(bookingDateText).join(" · ")}</p>
+            <summary>Weekly Daycare Series · {stay.visits.length} visits</summary><p>{seriesDates}</p>
           </details>}
           {dropoff && <p>Drop-off window {dropoff}</p>}
           {pickup && <p>Pickup window {pickup}</p>}

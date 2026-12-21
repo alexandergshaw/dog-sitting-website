@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { bookingDays, slotsForService, validDaycareVisits, validDogCount, type DailySlots } from "./availability";
+import { advanceBookingDate, bookingDays, bookingHasFuture, bookingOccursOn, bookingWeekday, datesInRange, finalCalendarDate, isCalendarDay,
+  publicSlots, slotsForService, stayLength, validDaycareVisits, validDogCount, validRecurringWeekdays, type CalendarPlans, type DailySlots, type DayPlan } from "./availability";
 import type { BookingAvailability } from "./booking-availability";
 import { readAdminDocument, writeAdminDocument } from "./admin-store";
-import { bookingDogs, daycareVisitDetails, requestDetails, type BookingDetails } from "./booking-details";
+import { bookingDogs, daycareVisitDetails, ongoingHandoffTimeAllowed, requestDetails, type BookingDetails } from "./booking-details";
 import { bookingPhone } from "./booking-phone";
 import type { DirectBookingChannel } from "./booking-channels";
 import type { CalendarBooking } from "./google-calendar";
@@ -57,6 +58,7 @@ export function requestFromForm(form: FormData, today: string): BookingRequest |
   const selected = requestDetails(form, service, first, today);
   if (!selected) return null;
   const rawVisits = form.get("visits");
+  const rawOngoing = form.get("ongoing");
   let visits: string[] | undefined;
   if (rawVisits !== null) {
     if (service !== "daycare" || typeof rawVisits !== "string" || rawVisits.length > 800 || selected.last !== first) return null;
@@ -66,9 +68,20 @@ export function requestFromForm(form: FormData, today: string): BookingRequest |
       !parsed.every(date => daycareVisitDetails(selected.details, date))) return null;
     visits = parsed;
   }
+  let ongoing: number[] | undefined;
+  if (rawOngoing !== null) {
+    if (!visits || typeof rawOngoing !== "string" || rawOngoing.length > 64 || form.getAll("ongoing").length !== 1) return null;
+    let weekdays: unknown;
+    try { weekdays = JSON.parse(rawOngoing); } catch { return null; }
+    if (!validRecurringWeekdays(weekdays) ||
+        !stayLength({ service, first, last: visits.at(-1)!, visits, ongoing: weekdays }, today) ||
+        !ongoingHandoffTimeAllowed(weekdays, selected.details.dropoff.slice(-5)) ||
+        !ongoingHandoffTimeAllowed(weekdays, selected.details.pickup.slice(-5))) return null;
+    ongoing = weekdays;
+  }
   return { id: randomUUID(), service, first, last: visits?.at(-1) ?? selected.last, dogs: bookingDogs(selected.details).length,
     email, status: "pending", createdAt: Date.now(), includeDateYear: true, details: selected.details, ...(visits && { visits }),
-    ...(customerPhone && { customerPhone }), ...(channel && { channel }) };
+    ...(ongoing && { ongoing }), ...(customerPhone && { customerPhone }), ...(channel && { channel }) };
 }
 
 export function hasCapacity(booking: CalendarBooking, today: string, slots: Record<string, DailySlots>) {
@@ -77,6 +90,27 @@ export function hasCapacity(booking: CalendarBooking, today: string, slots: Reco
     const open = slotsForService(slots[date], booking.service);
     return open !== undefined && open >= booking.dogs;
   });
+}
+
+export function ongoingCapacityBeyond(booking: CalendarBooking, through: string, plans: CalendarPlans,
+  dailyDefault: DayPlan | null, requests: BookingRequest[]) {
+  const weekdayRule = booking.ongoing;
+  if (!weekdayRule || through >= finalCalendarDate) return true;
+  const future = advanceBookingDate(through, 1);
+  const approved = requests.filter(request => request.status === "approved" && request.id !== booking.id);
+  const countOn = (date: string) => approved.filter(request => bookingOccursOn(request, date));
+  const steadyState = (date: string) => approved.filter(request => request.ongoing?.includes(bookingWeekday(date)));
+  const canFit = (date: string, overrides: CalendarPlans, bookings: BookingRequest[]) => {
+    const slots = publicSlots(overrides, future, { [date]: bookings }, dailyDefault, { first: date, last: date });
+    return (slotsForService(slots[date], "daycare") ?? 0) >= booking.dogs;
+  };
+  const typicalWeek = datesInRange(future, advanceBookingDate(future, 6), future);
+  if (typicalWeek.some(date => date < finalCalendarDate && weekdayRule.includes(bookingWeekday(date)) &&
+      !canFit(date, {}, steadyState(date)))) return false;
+  const exceptions = new Set([...Object.keys(plans), ...approved.filter(request => !request.ongoing)
+    .flatMap(request => bookingDays(request, request.first))]);
+  return [...exceptions].every(date => date < future || date >= finalCalendarDate || !bookingOccursOn(booking, date) ||
+    canFit(date, plans, countOn(date)));
 }
 
 async function editQueue<T>(update: (queue: Queue) => { next: Queue; value: T } | { value: T }): Promise<T> {
@@ -109,6 +143,7 @@ function matchingRequest(items: BookingRequest[], request: BookingRequest) {
     item.email === request.email && item.first === request.first && item.last === request.last &&
     item.service === request.service && item.dogs === request.dogs &&
     (item.visits?.join(",") ?? "") === (request.visits?.join(",") ?? "") &&
+    (item.ongoing?.join(",") ?? "") === (request.ongoing?.join(",") ?? "") &&
     (!item.details || !requestedNames || names(item.details) === requestedNames));
 }
 
@@ -118,7 +153,7 @@ export async function findExistingRequest(request: BookingRequest) {
 
 export function queueRequest(request: BookingRequest, today: string, source: string) {
   return editQueue<QueuedRequest>((queue) => {
-    const eligible = queue.requests.filter((existing) => existing.last >= today ||
+    const eligible = queue.requests.filter((existing) => existing.last >= today || existing.status === "approved" && bookingHasFuture(existing, today) ||
       existing.id === queue.approval?.id || existing.id === queue.change?.id || hasUnsentGuestEmail(existing, Date.now()));
     const pending = eligible.filter((item) => item.status === "pending");
     const sources = queue.quota?.day === today ? queue.quota.sources : {};
@@ -360,21 +395,31 @@ export function alertCanRun(request: BookingRequest, key: string, now = Date.now
     now - previous.startedAt < providerRetryMs && now - previous.at >= 60_000;
 }
 
-export function bookingDropoffs(request: BookingRequest) {
+export function bookingDropoffs(request: BookingRequest, first?: string, last?: string) {
   const scheduled = request.details?.dropoff;
   if (!scheduled) return [];
+  if (request.ongoing && first && last) return datesInRange(first, last, first)
+    .filter(date => bookingOccursOn(request, date)).map(date => date + scheduled.slice(10));
   return request.visits ? request.visits.map(date => date + scheduled.slice(10)) : [scheduled];
+}
+
+function matchesDropoff(request: BookingRequest, dropoff: string) {
+  if (!request.ongoing) return bookingDropoffs(request).includes(dropoff);
+  const date = dropoff.slice(0, 10);
+  return isCalendarDay(date) && dropoff === date + request.details?.dropoff.slice(10) && bookingOccursOn(request, date);
 }
 
 export function claimOwnerAlert(id: string, dropoff: string, key: string) {
   return editQueue<{ attempt: string; request: BookingRequest } | null>((queue) => {
     const request = queue.requests.find(item => item.id === id);
-    if (!request || request.status !== "approved" || !bookingDropoffs(request).includes(dropoff) ||
+    if (!request || request.status !== "approved" || !matchesDropoff(request, dropoff) ||
       queue.change?.id === id || !alertCanRun(request, key)) return { value: null };
     const old = request.alerts?.find(item => item.key === key);
     const attempt = randomUUID();
     const alert: AlertAttempt = { key, state: "reserved", at: Date.now(), attempt, startedAt: old?.startedAt };
-    const next = { ...request, alerts: [...(request.alerts ?? []).filter(item => item.key !== key), alert] };
+    const expiry = Date.now() - 31 * 86_400_000;
+    const next = { ...request, alerts: [...(request.alerts ?? []).filter(item => item.key !== key &&
+      (!request.ongoing || item.at >= expiry)), alert] };
     return { next: { ...queue, requests: queue.requests.map(item => item.id === id ? next : item) },
       value: { attempt, request: next } };
   });
@@ -385,7 +430,7 @@ export function beginOwnerAlertSend(id: string, dropoff: string, attempt: string
     const request = queue.requests.find(item => item.id === id);
     const alert = request?.alerts?.find(item => item.attempt === attempt && item.state === "reserved");
     const now = Date.now();
-    if (!request || request.status !== "approved" || !bookingDropoffs(request).includes(dropoff) ||
+    if (!request || request.status !== "approved" || !matchesDropoff(request, dropoff) ||
       queue.change?.id === id || !alert || now - alert.at >= alertLeaseMs) return { value: false };
     const alerts = request.alerts!.map(item => item === alert ?
       { ...item, state: "sending" as const, at: now, startedAt: item.startedAt ?? now } : item);

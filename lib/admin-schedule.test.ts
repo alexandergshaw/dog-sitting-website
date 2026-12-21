@@ -22,6 +22,13 @@ const weekly: BookingRequest = {
 };
 
 describe("owner schedule", () => {
+  it("keeps an ongoing series and its paired handoffs visible beyond its initial window", () => {
+    const later = ["2027-04-05", "2027-04-06", "2027-04-09"];
+    const { days } = buildSchedule(later, [{ ...weekly, ongoing: [1, 5] }], []);
+    expect(days.map(day => day.stays.map(stay => stay.name))).toEqual([["Poppy"], [], ["Poppy"]]);
+    expect(days[2].stays[0].dates).toEqual({ first: later[2], last: later[2] });
+    expect(days[2].handoffs.map(item => item.kind)).toEqual(["dropoff", "pickup"]);
+  });
   it("uses Monday-to-Sunday Omaha dates with bounded navigation", () => {
     expect(dates[0]).toBe("2026-12-14");
     expect(dates.at(-1)).toBe("2026-12-20");

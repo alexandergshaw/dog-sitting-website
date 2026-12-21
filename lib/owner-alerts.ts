@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readAdminDocument } from "./admin-store";
+import { omahaToday } from "./availability";
 import { bookingDogNames, describeLocalTime, omahaTimestamp } from "./booking-details";
 import {
   type BookingRequest, alertCanRun, beginOwnerAlertSend, bookingDropoffs, claimOwnerAlert, finishOwnerAlert, readBookingRequests,
@@ -38,9 +39,11 @@ export function configuredChannels(settings: Settings): OwnerChannel[] {
 }
 
 function dueAlerts(settings: Settings, requests: BookingRequest[], now: number, channels: OwnerChannel[]) {
+  const first = omahaToday(new Date(now));
+  const last = omahaToday(new Date(now + settings.leadMinutes * 60_000));
   return requests.flatMap(request => {
     if (request.status !== "approved" || !request.details) return [];
-    return bookingDropoffs(request).flatMap(dropoff => {
+    return bookingDropoffs(request, first, last).flatMap(dropoff => {
       const start = omahaTimestamp(dropoff);
       if (now < start - settings.leadMinutes * 60_000 || now >= start) return [];
       return channels.flatMap(channel => {

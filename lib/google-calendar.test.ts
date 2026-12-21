@@ -162,8 +162,8 @@ describe("Google Calendar credentials", () => {
 });
 
 describe("Google Calendar handoffs", () => {
-  it.each(["daycare", "boarding", "weekly"] as const)("writes and updates two one-hour %s windows", async kind => {
-    const service = kind === "weekly" ? "daycare" : kind;
+  it.each(["daycare", "boarding", "weekly", "ongoing"] as const)("writes and updates two one-hour %s windows", async kind => {
+    const service = kind === "boarding" ? "boarding" : "daycare";
     configure(audience, email);
     const events = new Map<string, GoogleEvent>();
     const writes = vi.fn();
@@ -194,7 +194,8 @@ describe("Google Calendar handoffs", () => {
       return event ? Response.json(event) : new Response(null, { status: 404 });
     });
     const booking = { id: "1234", service, first: "2026-12-16", last: kind === "weekly" ? "2027-01-06" : "2026-12-16",
-      ...(kind === "weekly" && { visits: ["2026-12-16", "2026-12-23", "2027-01-06"] }), dogs: 1, details: {
+      ...((kind === "weekly" || kind === "ongoing") && { visits: ["2026-12-16", "2026-12-23", "2027-01-06"] }),
+      ...(kind === "ongoing" && { ongoing: [3] }), dogs: 1, details: {
       dogName: "Basil", weight: 12.5, crateTrained: false,
       dropoff: "2026-12-16T00:15", pickup: "2026-12-16T23:45",
     } };
@@ -213,6 +214,14 @@ describe("Google Calendar handoffs", () => {
       expect(events.get("dogden1234d")?.recurrence).toEqual(["RDATE:20261223T054500Z,20270106T054500Z"]);
       expect(events.get("dogden1234p")?.recurrence).toEqual(["RDATE:20261224T051500Z,20270107T051500Z"]);
     }
+    if (kind === "ongoing") {
+      expect(events.get("dogden1234d")?.recurrence).toEqual(["RRULE:FREQ=WEEKLY;BYDAY=TU"]);
+      expect(events.get("dogden1234p")?.recurrence).toEqual(["RRULE:FREQ=WEEKLY;BYDAY=WE"]);
+      const saved = events.get("dogden1234p")!;
+      events.set("dogden1234p", { ...saved, start: { ...saved.start, timeZone: "UTC" }, end: { ...saved.end, timeZone: "UTC" } });
+      await expect(writeGoogleHandoffs(settings.bookingCalendarId, booking)).rejects.toThrow("no longer matches");
+      events.set("dogden1234p", saved);
+    }
     await expect(googleBookings(settings, "2026-12-16")).resolves.toMatchObject({ byDate: {} });
     const rescheduled = { ...booking, details: { ...booking.details, dropoff: "2026-12-16T01:00" } };
     await writeGoogleHandoffs(settings.bookingCalendarId, rescheduled, true);
@@ -224,6 +233,14 @@ describe("Google Calendar handoffs", () => {
         start: { timeZone: "America/Chicago" }, end: { date: "2026-12-17", timeZone: "America/Chicago" },
       });
       expect(events.get("dogden1234d")?.recurrence).toEqual(["RDATE:20261223T063000Z,20270106T063000Z"]);
+    }
+    if (kind === "ongoing") {
+      expect(events.get("dogden1234")).toMatchObject({
+        recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=WE"],
+        start: { date: "2026-12-16", timeZone: "America/Chicago" },
+        end: { date: "2026-12-17", timeZone: "America/Chicago" },
+      });
+      expect(events.get("dogden1234d")?.recurrence).toEqual(["RRULE:FREQ=WEEKLY;BYDAY=WE"]);
     }
     expect(events.size).toBe(3);
     await removeGoogleBooking(settings.bookingCalendarId, rescheduled);

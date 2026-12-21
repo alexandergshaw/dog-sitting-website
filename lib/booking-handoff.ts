@@ -1,5 +1,5 @@
-import { maxCapacity, stayLength, type BookingStay } from "./availability";
-import { bookingHandoffTimePattern, handoffWindow, omahaTimeZone } from "./booking-details";
+import { maxCapacity, recurringWeekdayNames, stayLength, type BookingStay } from "./availability";
+import { bookingHandoffTimePattern, handoffWindow, omahaTimeZone, ongoingHandoffTimeAllowed } from "./booking-details";
 import type { DirectBookingChannel } from "./booking-channels";
 
 export type ExternalChannel = "nextdoor" | "rover";
@@ -102,6 +102,7 @@ export function bookingHandoffs(stay: BookingStay, { dropoffTime, pickupTime }: 
   const dropoff = windowText(stay.first, dropoffTime);
   const pickup = windowText(pickupDay, pickupTime);
   const valid = Boolean(dropoff && pickup && bookingHandoffTimePattern.test(dropoffTime) && bookingHandoffTimePattern.test(pickupTime) &&
+    ongoingHandoffTimeAllowed(stay.ongoing, dropoffTime) && ongoingHandoffTimeAllowed(stay.ongoing, pickupTime) &&
     stay.first + dropoffTime < pickupDay + pickupTime &&
     (stay.visits?.every(date => windowText(date, dropoffTime) && windowText(date, pickupTime)) ?? true));
   return { pickupDay, dropoff, pickup, valid };
@@ -119,7 +120,8 @@ export function bookingHandoffMessage(channel: ExternalChannel, stay: BookingSta
   const date = (day: string) => messageDateFormat.format(new Date(day + "T00:00:00Z"));
   return [
     "Hi Alex and Sarah, I’d like to request " + serviceLabel(stay).toLowerCase() + ".",
-    stay.visits ? "Visit dates: " + stay.visits.map(date).join("; ") :
+    stay.ongoing ? "Weekly on " + recurringWeekdayNames(stay.ongoing) + ", starting " + date(stay.first) +
+      ", with no end date." : stay.visits ? "Visit dates: " + stay.visits.map(date).join("; ") :
       "Dates: " + date(stay.first) + (stay.last === stay.first ? "" : " – " + date(stay.last)),
     `Dogs: ${count}`,
     ...(valid ? [

@@ -1,4 +1,4 @@
-import { bookingDateText, omahaToday, type CalendarPlans, type DayPlan } from "./availability";
+import { bookingDateText, bookingHasFuture, omahaToday, type CalendarPlans, type DayPlan } from "./availability";
 import { bookingDogNames, omahaTimeZone } from "./booking-details";
 import { readAdminSchedule } from "./admin-schedule-data";
 import type { ScheduleDay } from "./admin-schedule";
@@ -42,7 +42,7 @@ export function bookingExceptions(requests: BookingRequest[], days: ScheduleDay[
     if (request.confirmationEmail && !request.confirmationEmail.sentAt && now - request.confirmationEmail.approvedAt >= 15 * 60_000) {
       issues.push({ id: request.id + "-confirmation", title: "Guest Email Unconfirmed", description: dog + " · Check the booking’s confirmation or update.", href });
     }
-    if (request.status === "approved" && request.last >= today &&
+    if (request.status === "approved" && bookingHasFuture(request, today) &&
         request.alerts?.some(al => al.state === "failed" || al.state === "unconfirmed")) {
       issues.push({ id: request.id + "-alert", title: "Owner Reminder Needs Review", description: dog + " · One or more alerts failed or could not be confirmed.", href: admin("operations") + "#operations-delivery" });
     }

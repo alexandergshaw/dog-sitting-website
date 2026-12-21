@@ -2,8 +2,8 @@ import { getVercelOidcToken } from "@vercel/oidc";
 import { Temporal } from "@js-temporal/polyfill";
 import { type AuthClient, IdentityPoolClient, JWT } from "google-auth-library";
 import { unstable_cache } from "next/cache";
-import { advanceBookingDate, datesInRange, finalCalendarDate, type CareService, initialAvailabilityRange } from "./availability";
-import { daycareVisitDetails, handoffWindow, omahaTimeZone, type BookingDetails } from "./booking-details";
+import { advanceBookingDate, datesInRange, finalCalendarDate, type BookingStay, initialAvailabilityRange, weeklyRule } from "./availability";
+import { daycareVisitDetails, handoffWindow, omahaTimeZone, weeklyHandoffRule, type BookingDetails } from "./booking-details";
 import { readAdminDocument } from "./admin-store";
 import { type GoogleEvent, type GoogleSettings, indexGoogleBookings, roverHandoffLookaroundDays, serviceLabel, shiftDay } from "./google-bookings";
 
@@ -180,14 +180,10 @@ export async function recentGoogleBookings(settings: GoogleSettings, today: stri
   }
 }
 
-export type CalendarBooking = {
+export type CalendarBooking = BookingStay & {
   id: string;
-  service: CareService;
-  first: string;
-  last: string;
   dogs: number;
   details?: BookingDetails;
-  visits?: string[];
 };
 
 function sameBooking(event: GoogleEvent, booking: CalendarBooking) {
@@ -199,11 +195,19 @@ function sameBooking(event: GoogleEvent, booking: CalendarBooking) {
 }
 
 function bookingRecurrence(booking: CalendarBooking) {
+  if (booking.ongoing) return [weeklyRule(booking.ongoing)];
   return booking.visits && ["RDATE;VALUE=DATE:" + booking.visits.slice(1).map(date => date.replaceAll("-", "")).join(",")];
 }
 
 function sameRecurrence(actual?: string[], expected?: string[]) {
   if (!expected) return !actual?.length;
+  if (expected[0]?.startsWith("RRULE:")) {
+    const normalize = (rule: string) => rule.slice(6).toUpperCase().split(";")
+      .filter(part => part !== "INTERVAL=1" && !/^WKST=(?:MO|TU|WE|TH|FR|SA|SU)$/.test(part))
+      .map(part => part.startsWith("BYDAY=") ? "BYDAY=" + part.slice(6).split(",").sort().join(",") : part)
+      .sort().join(";");
+    return actual?.length === 1 && actual[0].startsWith("RRULE:") && normalize(actual[0]) === normalize(expected[0]);
+  }
   const dates = (lines: string[]) => lines.flatMap(line => {
     const [property, values = ""] = line.split(":");
     const [name, ...parameters] = property.split(";");
@@ -283,9 +287,11 @@ function handoffMatches(event: GoogleEvent, expected: GoogleEvent) {
   const actual = event.extendedProperties?.private;
   const details = expected.extendedProperties?.private;
   const sameTime = (left?: string, right?: string) => !!left && !!right && Date.parse(left) === Date.parse(right);
+  const ongoing = expected.recurrence?.[0]?.startsWith("RRULE:");
   return event.status !== "cancelled" && actual?.dogDenBooking === details?.dogDenBooking &&
     actual?.dogDenHandoff === details?.dogDenHandoff &&
     sameTime(event.start?.dateTime, expected.start?.dateTime) && sameTime(event.end?.dateTime, expected.end?.dateTime) &&
+    (!ongoing || (event.start?.timeZone === expected.start?.timeZone && event.end?.timeZone === expected.end?.timeZone)) &&
     sameRecurrence(event.recurrence, expected.recurrence);
 }
 
@@ -298,7 +304,7 @@ function bookingHandoffs(booking: CalendarBooking): GoogleEvent[] {
   return handoffs.map(({ kind, title, suffix, scheduled }) => {
     const { start, end } = handoffWindow(scheduled);
     const id = eventId(booking.id) + suffix;
-    const repeated = booking.visits?.slice(1).map(date => {
+    const repeated = !booking.ongoing && booking.visits?.slice(1).map(date => {
       const visit = daycareVisitDetails(booking.details!, date);
       if (!visit) throw new Error("Invalid weekly daycare handoff");
       return icalUtc(handoffWindow(visit[kind]).start);
@@ -307,7 +313,8 @@ function bookingHandoffs(booking: CalendarBooking): GoogleEvent[] {
       id, summary: "Omaha Dog Den – " + title,
       start: { dateTime: start, timeZone: omahaTimeZone },
       end: { dateTime: end, timeZone: omahaTimeZone },
-      ...(repeated && { recurrence: ["RDATE:" + repeated.join(",")] }),
+      ...(booking.ongoing ? { recurrence: [weeklyHandoffRule(booking.ongoing, scheduled, start)] } :
+        repeated ? { recurrence: ["RDATE:" + repeated.join(",")] } : {}),
       extendedProperties: { private: { dogDenBooking: booking.id, dogDenHandoff: kind } },
     };
   });

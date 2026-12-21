@@ -4,15 +4,15 @@ import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminSignedIn } from "@/lib/admin-auth";
 import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
-import { isCalendarDay, omahaToday, publicSlots } from "@/lib/availability";
-import { daycareVisitDetails, omahaTimestamp, retimedDetails, type BookingDetails } from "@/lib/booking-details";
+import { advanceBookingDate, bookingHasFuture, isCalendarDay, omahaToday, publicSlots, weeklyVisitDates } from "@/lib/availability";
+import { daycareVisitDetails, omahaTimestamp, ongoingHandoffTimeAllowed, retimedDetails, type BookingDetails } from "@/lib/booking-details";
 import { bookingPhone } from "@/lib/booking-phone";
 import { sendGmailPilot } from "@/lib/gmail-booking-pilot";
 import { notifyGuestOfApproval } from "@/lib/booking-notification";
 import { alertSettingsFromForm, alertSettingsPath, readAlertSettings } from "@/lib/owner-alerts";
 import {
   beginCalendarEdit, claimApproval, declineRequest, finishApproval, finishCalendarEdit,
-  hasCapacity, readBookingRequests, stillCalendarEditing,
+  hasCapacity, ongoingCapacityBeyond, readBookingRequests, stillCalendarEditing,
   claimBookingChange, finishBookingChange, renewBookingApproval, renewBookingChange, updateBookingPhone,
 } from "@/lib/booking-requests";
 import {
@@ -102,7 +102,7 @@ export async function saveGoogleCalendar(form: FormData) {
     } else if (current.revision !== value(form, "revision")) {
       status = "conflict";
     } else if (current.data.bookingCalendarId && current.data.bookingCalendarId !== bookingCalendarId &&
-        (await readBookingRequests()).data.requests.some((request) => request.status === "approved" && request.last >= today)) {
+        (await readBookingRequests()).data.requests.some((request) => request.status === "approved" && bookingHasFuture(request, today))) {
       status = "calendar-has-bookings";
     } else {
       await googleBookings(settings, today);
@@ -189,7 +189,7 @@ async function updateApprovedBooking(id: string, intent: string, form: FormData)
   const calendarId = settings.bookingCalendarId;
   if (!calendarId || !googleServiceEmail()) return "connect-google";
   const booking = queue.requests.find(item => item.id === id && item.status === "approved");
-  if (!booking || (booking.last < omahaToday() && queue.change?.id !== id)) return "missing";
+  if (!booking || (!bookingHasFuture(booking, omahaToday()) && queue.change?.id !== id)) return "missing";
 
   let next: BookingDetails | null = null;
   if (intent === "retry-change") {
@@ -198,7 +198,9 @@ async function updateApprovedBooking(id: string, intent: string, form: FormData)
   } else if (intent === "reschedule") {
     if (!booking.details) return "invalid-handoff";
     next = retimedDetails(form, booking.details, booking.first, booking.visits ? booking.first : booking.last);
-    if (!next || booking.visits?.some(date => !daycareVisitDetails(next!, date))) return "invalid-handoff";
+    if (!next || booking.visits?.some(date => !daycareVisitDetails(next!, date)) ||
+        !ongoingHandoffTimeAllowed(booking.ongoing, next.dropoff.slice(-5)) ||
+        !ongoingHandoffTimeAllowed(booking.ongoing, next.pickup.slice(-5))) return "invalid-handoff";
   }
 
   const claim = await claimBookingChange(id, calendarId, next);
@@ -245,8 +247,15 @@ async function approveBooking(id: string, cancel: boolean, note: string) {
     }
     const today = omahaToday();
     try {
-      const [{ plans, dailyDefault }, { byDate }] = await Promise.all([readCalendarCapacity(), googleBookings(settings, claim.booking.first, claim.booking.last)]);
-      if (!hasCapacity(claim.booking, today, publicSlots(plans, today, byDate, dailyDefault, claim.booking))) {
+      const ongoing = claim.booking.ongoing;
+      const last = ongoing ? advanceBookingDate(claim.booking.first, 364) : claim.booking.last;
+      const range = { first: claim.booking.first, last };
+      const capacityStay = ongoing ? { ...claim.booking, ...range, visits: weeklyVisitDates(range.first, last, ongoing) } : claim.booking;
+      const [{ plans, dailyDefault }, { byDate }, queue] = await Promise.all([
+        readCalendarCapacity(), googleBookings(settings, range.first, last), ongoing ? readBookingRequests() : null,
+      ]);
+      if (!hasCapacity(capacityStay, today, publicSlots(plans, today, byDate, dailyDefault, range)) ||
+          (queue && !ongoingCapacityBeyond(claim.booking, last, plans, dailyDefault, queue.data.requests))) {
         await finishApproval(claim.attempt, "pending");
         return "no-capacity";
       }

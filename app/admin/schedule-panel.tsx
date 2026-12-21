@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { scheduleWeek, type ScheduleHandoff, type ScheduleStay } from "@/lib/admin-schedule";
 import { readAdminSchedule } from "@/lib/admin-schedule-data";
-import { bookingDateText, omahaToday } from "@/lib/availability";
+import { bookingDateText, bookingHasFuture, omahaToday } from "@/lib/availability";
 import { omahaTimestamp } from "@/lib/booking-details";
 import { readScheduleDrives, scheduleDriveAssigned } from "@/lib/schedule-drives";
 import { loadScheduleObligations, scheduleDate } from "@/lib/schedule-obligations";
@@ -131,7 +131,7 @@ export async function CareCalendar({ date, notice, capacity, sources }: {
             const daycare = day.stays.filter(stay => stay.service === "daycare");
             const boarding = day.stays.filter(stay => stay.service === "boarding");
             const manages = requests.filter(request => managementDays.get(request.id) === day.date &&
-              (request.last >= today || change?.id === request.id));
+              (bookingHasFuture(request, today) || change?.id === request.id));
             const items = weekObligations.filter(item => item.date === day.date);
             const tasks = [
               boarding.length ? boarding.length + " boarding" : "",

@@ -1,8 +1,16 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { datesInRange, finalCalendarDate, isCalendarDay, maxCapacity, validDogCount, type CareService } from "./availability";
+import { datesInRange, finalCalendarDate, isCalendarDay, maxCapacity, omahaToday, validDogCount, weeklyRule, type CareService } from "./availability";
 
 export const omahaTimeZone = "America/Chicago";
 export const bookingHandoffTimePattern = /^(?:[01]\d|2[0-3]):(?:00|15|30|45)$/;
+export function ongoingHandoffTimeAllowed(weekdays: number[] | undefined, time: string) {
+  // Sunday windows in these hours can fall inside Omaha's skipped/repeated clock time.
+  return !weekdays?.includes(0) || time < "01:00" || time >= "03:30";
+}
+
+export function weeklyHandoffRule(weekdays: number[], scheduled: string, windowStart: string) {
+  return weeklyRule(weekdays, omahaToday(new Date(windowStart)) < scheduled.slice(0, 10) ? -1 : 0);
+}
 type DogDetails = { dogName: string; weight: number; crateTrained: boolean };
 export type BookingDetails = DogDetails & { additionalDogs?: DogDetails[]; dropoff: string; pickup: string };
 

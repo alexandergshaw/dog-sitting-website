@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notifyGuestOfApproval, notifyOwnerOfRequest, retryGuestConfirmations, retryPendingRequestEmails } from "./booking-notification";
 import {
-  type BookingRequest, beginCalendarEdit, claimApproval, claimBookingChange, declineRequest, finishApproval,
-  finishBookingChange, finishCalendarEdit, hasCapacity, markOwnerNotified, queueRequest, readBookingRequests, requestFromForm,
+  type BookingRequest, beginCalendarEdit, bookingDropoffs, claimApproval, claimBookingChange, claimOwnerAlert, declineRequest, finishApproval,
+  finishBookingChange, finishCalendarEdit, hasCapacity, markOwnerNotified, ongoingCapacityBeyond, queueRequest, readBookingRequests, requestFromForm,
   stillApproving, stillCalendarEditing, updateBookingPhone,
 } from "./booking-requests";
 import { bookingVoiceLink } from "../app/admin/booking-voice-link";
 import { bookingFollowUp, bookingReference } from "./booking-channels";
+import { advanceBookingDate, weeklyVisitDates } from "./availability";
 
 vi.mock("./site-content", () => ({ siteAvailability: async () => ({ canRequest: false, slots: {} }) }));
 
@@ -43,6 +44,49 @@ afterEach(() => {
 });
 
 describe("private booking request queue", () => {
+  it("protects ongoing capacity against later approved stays, default limits and dated overrides", () => {
+    const first = "2026-12-21";
+    const through = "2027-12-20";
+    const later = "2028-01-03";
+    const series = { ...booking(1), first, last: "2027-02-08", ongoing: [1] };
+    const full = { mode: "separate" as const, daycare: { capacity: 0, booked: 0 }, boarding: { capacity: 2, booked: 0 } };
+    const open = { ...full, daycare: { capacity: 2, booked: 0 } };
+    const stay = { ...booking(2), status: "approved" as const, first: later, last: later, dogs: 2 };
+    expect(ongoingCapacityBeyond(series, through, {}, open, [])).toBe(true);
+    expect(ongoingCapacityBeyond(series, through, {}, open, [stay])).toBe(false);
+    expect(ongoingCapacityBeyond(series, through, { [later]: full }, open, [])).toBe(false);
+    expect(ongoingCapacityBeyond(series, through, {}, null, [])).toBe(false);
+    expect(ongoingCapacityBeyond(series, through, {}, open, [{ ...stay, first, ongoing: [1] }])).toBe(false);
+  });
+  it("validates the initial eight weeks, keeps an approved ongoing series, and claims a later reminder", async () => {
+    const first = "2026-12-21";
+    const visits = weeklyVisitDates(first, advanceBookingDate(first, 55), [1, 3]);
+    const form = new FormData();
+    for (const [key, value] of Object.entries({
+      service: "daycare", first, duration: "1", dogName: "Basil", dogWeight: "12", crateTrained: "yes",
+      dropoffTime: "08:15", pickupTime: "16:45", email: "visitor@example.invalid",
+      visits: JSON.stringify(visits), ongoing: "[1,3]",
+    })) form.set(key, value);
+    const series = requestFromForm(form, day)!;
+    expect(series).toMatchObject({ first, last: "2027-02-10", ongoing: [1, 3], visits });
+    form.set("visits", JSON.stringify(visits.filter((_, i) => i !== 1)));
+    expect(requestFromForm(form, day)).toBeNull();
+    form.set("visits", JSON.stringify(visits));
+    form.set("ongoing", "[1,1]");
+    expect(requestFromForm(form, day)).toBeNull();
+    form.delete("ongoing");
+    const finite = requestFromForm(form, day)!;
+    await queueRequest({ ...series, status: "approved" }, day, "fixture");
+    expect((await queueRequest(finite, day, "fixture")).status).toBe("requested");
+    const future = "2027-04-05";
+    await queueRequest({ ...booking(2), first: future, last: future }, future, "later-fixture");
+    const retained = (await readBookingRequests()).data.requests;
+    expect(retained.some(item => item.id === finite.id)).toBe(false);
+    const ongoing = retained.find(item => item.id === series.id)!;
+    expect(bookingDropoffs(ongoing, future, "2027-04-09")).toEqual(["2027-04-05T08:15", "2027-04-07T08:15"]);
+    expect(await claimOwnerAlert(ongoing.id, "2027-04-06T08:15", "email:2027-04-06T08:15")).toBeNull();
+    expect(await claimOwnerAlert(ongoing.id, "2027-04-07T08:15", "email:2027-04-07T08:15")).toMatchObject({ request: { id: ongoing.id } });
+  });
   it("stores a far-future boarding request with a full-year date presentation marker", async () => {
     const form = new FormData();
     for (const [key, value] of Object.entries({

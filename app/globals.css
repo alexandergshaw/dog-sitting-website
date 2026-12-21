@@ -315,6 +315,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-weekdays { min-inline-size: 0; }
 .booking-weekdays > div { display: flex; flex-wrap: wrap; gap: .35rem; }
 .booking-weekdays label { display: inline-flex; min-width: 44px; align-items: center; gap: .22rem; padding-inline: .35rem; }
+.booking-weekdays .booking-never-ends { display: flex; width: fit-content; gap: .5rem; margin-block: .45rem .2rem; padding-inline: .6rem; }
 .booking-weekdays small, .booking-price small { color: var(--muted); }
 .booking-conflicts { padding-left: 1.2rem; }
 .booking-visit-list { padding: .5rem .7rem; border: 1px solid var(--line); background: var(--paper); }

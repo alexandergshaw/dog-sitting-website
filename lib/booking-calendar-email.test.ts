@@ -14,6 +14,16 @@ const request: BookingRequest = {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("booking calendar email", () => {
+  it("exports recurring Omaha time windows without embedding a finite visit list", () => {
+    const file = bookingCalendarFile({ ...request, ongoing: [5], details: { ...details, dropoff: "2027-03-12T00:15" } })!;
+    expect(file.match(/BEGIN:VEVENT/g)).toHaveLength(2);
+    expect(file).toContain("DTSTART;TZID=America/Chicago:20270311T234500");
+    expect(file).toContain("DURATION:PT1H\r\nRRULE:FREQ=WEEKLY;BYDAY=TH");
+    expect(file).toContain("DTSTART;TZID=America/Chicago:20270312T163000");
+    expect(file).toContain("RRULE:FREQ=WEEKLY;BYDAY=FR");
+    expect(file).toContain("BEGIN:VTIMEZONE");
+    expect(file).not.toMatch(/UNTIL=|COUNT=/u);
+  });
   it("previews only requested dates and distinguishes closed dates from insufficient capacity", () => {
     const snapshot = bookingAvailability(request, "2027-03-01", {
       "2027-03-12": { daycare: 1, boarding: 3 }, "2027-03-19": { daycare: 0 }, "2027-03-26": { boarding: 3 },

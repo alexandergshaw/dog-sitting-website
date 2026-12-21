@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { finalCalendarDate, isCalendarDay, omahaToday, type CareService } from "./availability";
+import { bookingHasFuture, bookingOccursOn, finalCalendarDate, isCalendarDay, omahaToday, type CareService } from "./availability";
 import { bookingDogNames, confirmationWindow, handoffWindow, omahaTimeZone, omahaTimestamp } from "./booking-details";
 import type { BookingRequest } from "./booking-requests";
 import { bookingOccupancy, googleEventRange, googleEventTimestamp, projectRoverHandoffs, roverUnpairedRange, shiftDay, type GoogleEvent, type GoogleSettings } from "./google-bookings";
@@ -68,19 +68,19 @@ export function buildSchedule(
 
   for (const booking of requests) {
     if (booking.status !== "approved" || !isCalendarDay(booking.first) || !isCalendarDay(booking.last) ||
-        booking.first > dates.at(-1)! || booking.last < dates[0]) continue;
+        booking.first > dates.at(-1)! || !bookingHasFuture(booking, dates[0])) continue;
     const stay: ScheduleStay = {
       id: booking.id, name: booking.details ? bookingDogNames(booking.details) : "Dog name unavailable",
       dogs: booking.dogs, source: "Website", service: booking.service,
       dates: { first: booking.first, last: booking.last },
     };
-    const visits = booking.visits ? new Set(booking.visits) : undefined;
     for (const [date, day] of days) {
-      if (visits ? visits.has(date) : date >= booking.first && date <= booking.last) day.stays.push(stay);
-      if (visits ? visits.has(date) : date === booking.first) {
+      const visit = bookingOccursOn(booking, date);
+      if (visit) day.stays.push(booking.ongoing ? { ...stay, dates: { first: date, last: date } } : stay);
+      if (booking.visits ? visit : date === booking.first) {
         handoff(stay, date, "dropoff", websiteTime(booking.details && date + booking.details.dropoff.slice(10)));
       }
-      if (visits ? visits.has(date) : date === booking.last) {
+      if (booking.visits ? visit : date === booking.last) {
         handoff(stay, date, "pickup", websiteTime(booking.details && date + booking.details.pickup.slice(10)));
       }
     }

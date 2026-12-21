@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { daycareVisitDetails, handoffWindow } from "./booking-details";
+import { Temporal } from "@js-temporal/polyfill";
+import { daycareVisitDetails, handoffWindow, omahaTimeZone, weeklyHandoffRule } from "./booking-details";
 import type { BookingRequest } from "./booking-requests";
 import { serviceLabel } from "./google-bookings";
 import { siteUrl } from "./site";
@@ -24,6 +25,19 @@ function stamp(value: string) {
   return new Date(value).toISOString().replace(/[:-]|\.\d{3}/g, "");
 }
 
+function localStamp(value: string) {
+  return Temporal.Instant.from(value).toZonedDateTimeISO(omahaTimeZone).toPlainDateTime()
+    .toString({ smallestUnit: "second" }).replace(/[:-]/g, "");
+}
+
+const omahaCalendarZone = [
+  "BEGIN:VTIMEZONE", "TZID:" + omahaTimeZone,
+  "BEGIN:DAYLIGHT", "DTSTART:20070311T020000", "TZOFFSETFROM:-0600", "TZOFFSETTO:-0500",
+  "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU", "END:DAYLIGHT",
+  "BEGIN:STANDARD", "DTSTART:20071104T020000", "TZOFFSETFROM:-0500", "TZOFFSETTO:-0600",
+  "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU", "END:STANDARD", "END:VTIMEZONE",
+];
+
 function fold(line: string) {
   let width = 0;
   let result = "";
@@ -42,7 +56,7 @@ function fold(line: string) {
 export function bookingCalendarFile(booking: BookingRequest) {
   const details = booking.details;
   if (!details) return null;
-  const times = booking.visits ? booking.visits.map(date => daycareVisitDetails(details, date)) : [details];
+  const times = booking.visits && !booking.ongoing ? booking.visits.map(date => daycareVisitDetails(details, date)) : [details];
   const events = times.flatMap((visit) => {
     if (!visit) throw new Error("Invalid booking handoff");
     return (["dropoff", "pickup"] as const).flatMap(kind => {
@@ -52,8 +66,8 @@ export function bookingCalendarFile(booking: BookingRequest) {
         "BEGIN:VEVENT",
         "UID:" + booking.id + "-" + visitKey + "-" + kind + "@omahadogden.com",
         "DTSTAMP:" + stamp(new Date(booking.confirmationEmail?.approvedAt ?? booking.createdAt).toISOString()),
-        "DTSTART:" + stamp(start),
-        "DTEND:" + stamp(end),
+        ...(booking.ongoing ? ["DTSTART;TZID=" + omahaTimeZone + ":" + localStamp(start), "DURATION:PT1H",
+          weeklyHandoffRule(booking.ongoing, visit[kind], start)] : ["DTSTART:" + stamp(start), "DTEND:" + stamp(end)]),
         "SEQUENCE:" + (booking.confirmationEmail?.version ?? 0),
         "SUMMARY:Omaha Dog Den " + (kind === "dropoff" ? "Drop-Off" : "Pickup"),
         "DESCRIPTION:" + serviceLabel[booking.service] + "\\nHandoff window at Omaha Dog Den in Elkhorn.",
@@ -63,5 +77,5 @@ export function bookingCalendarFile(booking: BookingRequest) {
     });
   });
   return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Omaha Dog Den//Booking Handoffs//EN",
-    "CALSCALE:GREGORIAN", ...events, "END:VCALENDAR", ""].map(fold).join("\r\n");
+    "CALSCALE:GREGORIAN", ...(booking.ongoing ? omahaCalendarZone : []), ...events, "END:VCALENDAR", ""].map(fold).join("\r\n");
 }

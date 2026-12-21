@@ -7,7 +7,7 @@ export type DailySlots =
   | { shared: number }
   | { daycare?: number; boarding?: number };
 export type CareService = "daycare" | "boarding";
-export type BookingStay = { service: CareService; first: string; last: string; visits?: string[]; dogs?: number };
+export type BookingStay = { service: CareService; first: string; last: string; visits?: string[]; ongoing?: number[]; dogs?: number };
 export type BookingConflict = { date: string; reason: "full" | "unknown" } |
   { date: string; reason: "insufficient"; available: number };
 export const weeklyDaycareLimit = 56;
@@ -110,6 +110,9 @@ export function stayLength(stay: BookingStay, today: string): number | null {
   // Google needs a representable exclusive end date for all-day booking events.
   if (stay.last >= finalCalendarDate) return null;
   if (stay.dogs !== undefined && !validDogCount(stay.dogs)) return null;
+  if (stay.ongoing !== undefined && (stay.service !== "daycare" || !isCalendarDay(stay.first) ||
+      !validRecurringWeekdays(stay.ongoing) || !Array.isArray(stay.visits) ||
+      weeklyVisitDates(stay.first, advanceBookingDate(stay.first, weeklyDaycareLimit - 1), stay.ongoing).join() !== stay.visits?.join())) return null;
   if (stay.visits !== undefined) {
     return stay.service === "daycare" && validDaycareVisits(stay.visits, today) &&
       stay.visits[0] === stay.first && stay.visits.at(-1) === stay.last ? stay.visits.length : null;
@@ -118,6 +121,38 @@ export function stayLength(stay: BookingStay, today: string): number | null {
   if (!days) return null;
   const length = days - (stay.service === "boarding" ? 1 : 0);
   return length >= 1 && length <= 92 ? length : null;
+}
+
+export function bookingWeekday(date: string) {
+  return new Date(date + "T00:00:00Z").getUTCDay();
+}
+
+export function validRecurringWeekdays(value: unknown): value is number[] {
+  return Array.isArray(value) && value.length >= 1 && value.length <= 7 &&
+    value.every((day, i) => Number.isInteger(day) && day >= 0 && day <= 6 && (i === 0 || day > value[i - 1]));
+}
+
+export function weeklyVisitDates(first: string, last: string, weekdays: number[]) {
+  return datesInRange(first, last, first).filter(date => date < finalCalendarDate && weekdays.includes(bookingWeekday(date)));
+}
+
+export function bookingOccursOn(stay: BookingStay, date: string) {
+  return date >= stay.first && (stay.ongoing ? stay.ongoing.includes(bookingWeekday(date)) :
+    stay.visits ? stay.visits.includes(date) : date <= stay.last);
+}
+
+export function bookingHasFuture(stay: BookingStay, day: string) {
+  return Boolean(stay.ongoing) || stay.last >= day;
+}
+
+export function weeklyRule(weekdays: number[], shift = 0) {
+  const codes = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+  return "RRULE:FREQ=WEEKLY;BYDAY=" + weekdays.map(day => codes[(day + shift + 7) % 7]).join(",");
+}
+
+export function recurringWeekdayNames(weekdays: number[]) {
+  const names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  return weekdays.map(day => names[day]).join(", ");
 }
 
 export function validDaycareVisits(value: unknown, today: string): value is string[] {

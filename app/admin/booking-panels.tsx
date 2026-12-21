@@ -6,7 +6,7 @@ import { readBookingRequests, type BookingRequest } from "@/lib/booking-requests
 import { bookingChannelLabel, bookingReference } from "@/lib/booking-channels";
 import { bookingDogNames, bookingDogs, confirmationWindow, describeLocalTime } from "@/lib/booking-details";
 import { serviceLabel } from "@/lib/google-bookings";
-import { bookingDateWithYear, omahaToday, type BookingStay } from "@/lib/availability";
+import { bookingDateWithYear, bookingHasFuture, omahaToday, recurringWeekdayNames, type BookingStay } from "@/lib/availability";
 import { configuredChannels, readAlertSettings } from "@/lib/owner-alerts";
 import { gmailPilotConfigured, readGmailPilotRuns } from "@/lib/gmail-booking-pilot";
 import { googleServiceEmail, readGoogleSettings } from "@/lib/google-calendar";
@@ -61,7 +61,8 @@ function replyTo(email: string) {
 function BookingDateSummary({ booking }: { booking: BookingStay }) {
   if (booking.visits) return (
     <details className="booking-visit-list" open>
-      <summary>{booking.visits.length} Weekly Daycare Visits</summary>
+      <summary>{booking.ongoing ? "Never Ends · " + recurringWeekdayNames(booking.ongoing) : booking.visits.length + " Weekly Daycare Visits"}</summary>
+      {booking.ongoing && <p>Approval checks one year of calendar availability and later website commitments and capacity overrides. The schedule repeats until cancelled.</p>}
       <p>{booking.visits.map(bookingDateWithYear).join(" · ")}</p>
     </details>
   );
@@ -177,7 +178,7 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
   const pending = requests.filter(request => request.status === "pending" && (!requestId || request.id === requestId));
   const snapshot = selected?.status === "pending" ? await readBookingReviewAvailability(selected, today) : null;
   const calendar = selected && availabilityCopy(snapshot, selected.dogs, selected.includeDateYear);
-  const upcoming = requests.filter(request => request.status === "approved" && (!requestId || request.id === requestId) && (request.last >= today || change?.id === request.id));
+  const upcoming = requests.filter(request => request.status === "approved" && (!requestId || request.id === requestId) && (bookingHasFuture(request, today) || change?.id === request.id));
   const decided = requests.filter(request => request.status === "declined" || request.status === "cancelled" ||
     request.status === "approved" && !upcoming.includes(request));
   return (
@@ -222,7 +223,7 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
             {request.details && (!approval || approval.id === request.id) && <details>
               <summary>Preview Customer Confirmation</summary>
               <p><strong>Booking Confirmed for {bookingDogNames(request.details)}</strong></p>
-              {request.visits && <p>The same times apply to each listed visit.</p>}
+              {request.visits && <p>The same times apply to each visit.</p>}
               <p>Drop-off · {confirmationWindow(request.details.dropoff)} Omaha time</p>
               <p>Pickup · {confirmationWindow(request.details.pickup)} Omaha time</p>
               <p>The email includes an Add to Calendar button and a reply address.</p>

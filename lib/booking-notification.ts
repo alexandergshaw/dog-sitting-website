@@ -1,5 +1,5 @@
 import { bookingDogNames, bookingDogs, confirmationWindow, describeLocalTime, handoffWindow, omahaTimeZone } from "./booking-details";
-import { bookingDateText, bookingDateWithYear, omahaToday } from "./availability";
+import { bookingDateText, bookingDateWithYear, omahaToday, recurringWeekdayNames } from "./availability";
 import { availabilityCopy, bookingAvailability, type BookingAvailability } from "./booking-availability";
 import { bookingCalendarFile, bookingCalendarUrl } from "./booking-calendar-file";
 import { bookingEmail } from "./booking-email-template";
@@ -42,7 +42,8 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest, snapshot?:
     "",
     "Service: " + serviceLabel[request.service],
     ...(request.includeDateYear ? ["Dates: " + bookingDateSummary(request)] : []),
-    ...(request.visits ? ["Weekly daycare dates: " + request.visits.map(bookingDateFormat(request)).join("; "),
+    ...(request.ongoing ? ["Availability checked for the first eight weeks. Review the ongoing schedule before approval."] :
+      request.visits ? ["Weekly daycare dates: " + request.visits.map(bookingDateFormat(request)).join("; "),
       "The same handoff times apply to each listed date."] : []),
     ...bookingDogs(details).flatMap(dog => [
       "Dog: " + dog.dogName,
@@ -96,6 +97,7 @@ function bookingDateFormat(request: BookingRequest) {
 
 function bookingDateSummary(request: BookingRequest) {
   const dateText = bookingDateFormat(request);
+  if (request.ongoing) return recurringWeekdayNames(request.ongoing) + " weekly · Starts " + dateText(request.first) + " · Never Ends";
   if (request.visits) return request.visits.length + " weekly visits · " +
     dateText(request.first) + " – " + dateText(request.last);
   return dateText(request.first) + (request.first === request.last ? "" : " – " + dateText(request.last));
@@ -109,7 +111,7 @@ function handoffLines(request: BookingRequest, details: NonNullable<BookingReque
       return times.formatRange(new Date(start), new Date(end));
     };
     return [
-      "Visits · " + request.visits.map(bookingDateFormat(request)).join(" · "),
+      request.ongoing ? bookingDateSummary(request) : "Visits · " + request.visits.map(bookingDateFormat(request)).join(" · "),
       "Drop-off each visit · " + window(details.dropoff),
       "Pickup each visit · " + window(details.pickup),
       "All times are Omaha time.",
@@ -136,13 +138,15 @@ export async function notifyGuestOfApproval(id: string) {
     "Your booking for " + bookingDogNames(details) + " is confirmed.",
     "",
     serviceLabel[request.service],
-    ...(request.visits ? ["Weekly daycare dates: " + request.visits.map(bookingDateFormat(request)).join("; "),
+    ...(request.ongoing ? [bookingDateSummary(request), "The same handoff windows apply to each visit."] :
+      request.visits ? ["Weekly daycare dates: " + request.visits.map(bookingDateFormat(request)).join("; "),
       "The same handoff windows apply to each listed date."] : []),
     "Drop-off window: " + confirmationWindow(details.dropoff),
     "Pickup window: " + confirmationWindow(details.pickup),
     "All times are Omaha time.",
     "",
-    "Alex and Sarah will follow up by email with the final total and payment arrangements.",
+    request.ongoing ? "Alex and Sarah will follow up by email with your rate and payment arrangements." :
+      "Alex and Sarah will follow up by email with the final total and payment arrangements.",
     "Reply to this email if you need to change your plans.",
     "Alex and Sarah · Omaha Dog Den",
   ].join("\n");
@@ -164,11 +168,12 @@ export async function notifyGuestOfApproval(id: string) {
         [{ heading: "Your Handoff Windows", lines: handoffLines(request, details) }]),
       ...(email.note ? [{ heading: "A Note From Alex and Sarah", lines: [email.note] }] : []),
     ],
-    action: calendarUrl ? { label: request.visits ? "Add All Visits to Calendar" : "Add to Calendar", url: calendarUrl } :
+    action: calendarUrl ? { label: request.ongoing ? "Add Weekly Schedule to Calendar" : request.visits ? "Add All Visits to Calendar" : "Add to Calendar", url: calendarUrl } :
       declined ? { label: "Check Other Dates", url: siteUrl + "/#availability" } : undefined,
     note: cancelled || declined ? "Reply if you’d like to arrange different dates." : email.change === "updated" ?
       "If you already saved the previous handoff times, replace them with the updated times here." :
-      "We’ll follow up by email with your final total and payment arrangements. Reply if you need to change your plans.",
+      request.ongoing ? "We’ll follow up by email with your rate and payment arrangements. Reply if you need to change your plans." :
+        "We’ll follow up by email with your final total and payment arrangements. Reply if you need to change your plans.",
   }) : { text: approvedText };
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",

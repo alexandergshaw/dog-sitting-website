@@ -261,7 +261,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-date-fields:disabled, .booking-inputs:disabled { opacity: .75; }
 .booking-service-options, .booking-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .booking-service-options button { min-height: 56px; text-align: left; border: 1px solid var(--control-border); border-radius: .3rem; background: var(--white); padding: .55rem .65rem; cursor: pointer; }
-.booking-service-options button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.booking-service-options button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
 .booking-service-options small, .booking-dates small { display: block; color: var(--muted); }
 .booking-dates label { display: grid; min-width: 0; gap: .25rem; font-weight: 650; }
 .booking-dates input { min-height: 44px; padding-inline: .45rem; }

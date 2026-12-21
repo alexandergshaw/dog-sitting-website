@@ -45,6 +45,8 @@ export default async function HomePage() {
     ),
     availability: (
       <section id="availability" tabIndex={-1} className="availability-band" aria-labelledby="availability-title">
+        <div id="availability-daycare" className="booking-service-target" />
+        <div id="availability-boarding" className="booking-service-target" />
         <div className="site-wrap content-section public-columns booking-layout">
           <div>
             <h2 id="availability-title">Check Availability</h2>

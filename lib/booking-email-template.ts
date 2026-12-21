@@ -7,21 +7,26 @@ function escapeHtml(value: string) {
   })[character]!);
 }
 
-export type EmailBlock = { heading?: string; lines: string[] };
+type EmailAction = { label: string; url: string };
+export type EmailBlock = { heading?: string; lines: string[]; action?: EmailAction };
+
+function actionMarkup(action: EmailAction, color = "#234e3d", margin = "20px 0") {
+  return `<p style="margin:${margin};"><a href="${escapeHtml(action.url)}" style="display:inline-block;background:${color};color:#fffefa;border:1px solid ${color};text-decoration:none;font-weight:700;font-size:16px;line-height:1.35;padding:12px 18px;mso-padding-alt:0;text-underline-color:${color};"><!--[if mso]><i style="mso-font-width:150%;mso-text-raise:18pt" hidden>&emsp;</i><![endif]--><span style="mso-text-raise:9pt;">${escapeHtml(action.label)}</span><!--[if mso]><i style="mso-font-width:150%" hidden>&emsp;&#8203;</i><![endif]--></a></p>`;
+}
 
 export function bookingEmail({ title, preview, blocks, action, note }: {
   title: string;
   preview: string;
   blocks: EmailBlock[];
-  action?: { label: string; url: string };
+  action?: EmailAction;
   note?: string;
 }) {
   const paragraph = "margin:0 0 8px;font-size:16px;line-height:1.55;overflow-wrap:anywhere;";
   const format = (line: string) => escapeHtml(line).replace(/\r?\n/g, "<br>");
-  const blockMarkup = blocks.map(({ heading, lines }) => `
+  const blockMarkup = blocks.map(({ heading, lines, action }) => `
     <div style="margin:18px 0;padding:16px;background:#e7eee5;border:1px solid #d6dbd0;">
       ${heading ? `<h2 style="margin:0 0 8px;font-size:17px;line-height:1.4;">${escapeHtml(heading)}</h2>` : ""}
-      ${lines.map(line => `<p style="${paragraph}">${format(line)}</p>`).join("")}
+      ${lines.map(line => `<p style="${paragraph}">${format(line)}</p>`).join("")}${action ? actionMarkup(action, "#15538a", "14px 0 0") : ""}
     </div>`).join("");
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;padding:0;background:#f7f4ec;color:#242d27;font-family:Arial,Helvetica,sans-serif;">
@@ -37,14 +42,15 @@ export function bookingEmail({ title, preview, blocks, action, note }: {
   <h1 style="margin:0 0 12px;font:700 28px/1.24 Georgia,serif;">${escapeHtml(title)}</h1>
   <p style="${paragraph}">${escapeHtml(preview)}</p>
   ${blockMarkup}
-  ${action ? `<p style="margin:20px 0;"><a href="${escapeHtml(action.url)}" style="display:inline-block;background:#234e3d;color:#fffefa;border:1px solid #234e3d;text-decoration:none;font-weight:700;font-size:16px;line-height:1.35;padding:12px 18px;mso-padding-alt:0;text-underline-color:#234e3d;"><!--[if mso]><i style="mso-font-width:150%;mso-text-raise:18pt" hidden>&emsp;</i><![endif]--><span style="mso-text-raise:9pt;">${escapeHtml(action.label)}</span><!--[if mso]><i style="mso-font-width:150%" hidden>&emsp;&#8203;</i><![endif]--></a></p>` : ""}
+  ${action ? actionMarkup(action) : ""}
   ${note ? `<p style="${paragraph}">${format(note)}</p>` : ""}
 </td></tr>
 <tr><td style="padding:16px 22px;border-top:1px solid #d6dbd0;font-size:14px;line-height:1.5;color:#4d5b52;">Alex and Sarah · Omaha Dog Den<br>Elkhorn, Nebraska</td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr></table></body></html>`;
-  const text = [title, preview, ...blocks.flatMap(({ heading, lines }) => ["", ...(heading ? [heading] : []), ...lines]),
+  const text = [title, preview, ...blocks.flatMap(({ heading, lines, action }) => ["", ...(heading ? [heading] : []), ...lines,
+    ...(action ? ["", action.label, action.url] : [])]),
     ...(action ? ["", action.label, action.url] : []), ...(note ? ["", note] : []),
     "", "Alex and Sarah · Omaha Dog Den", "Elkhorn, Nebraska"].join("\n");
   return { html, text };

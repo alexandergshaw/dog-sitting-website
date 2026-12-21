@@ -62,6 +62,7 @@ const notices: Record<string, string> = {
   "visit-elapsed": "Choose a visit and drop-off time that are still upcoming.",
   "visit-series-times": "Use the Care Calendar to adjust visit times in a series with individual changes.",
   "invalid-confirmation-note": "Use up to 500 characters for your note to the customer.",
+  "invalid-payment-total": "Enter a dollar amount with up to two decimal places, or leave it blank for follow-up.",
   "invalid-handoff": "Choose valid Omaha drop-off and pickup times. Pickup must be after drop-off.",
   "gmail-unavailable": "The Gmail calendar preview pilot isn’t configured.",
   "gmail-test-first": "Send the inbox preview first and verify that Gmail shows the live panel.",

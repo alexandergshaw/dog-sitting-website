@@ -26,7 +26,7 @@ export type BookingRequest = CalendarBooking & {
   requestEmail?: { attempts: number; lastAttempt: number; nextAttempt: number; availability?: BookingAvailability };
   confirmationEmail?: {
     approvedAt: number; nextAttempt: number; details?: BookingDetails; sentAt?: number; sendingUntil?: number; version?: number;
-    branded?: boolean; note?: string; change?: "updated" | "cancelled" | "declined";
+    branded?: boolean; note?: string; totalCents?: number; change?: "updated" | "cancelled" | "declined";
   };
   alerts?: AlertAttempt[];
 };
@@ -34,7 +34,7 @@ export type BookingRequest = CalendarBooking & {
 type VisitChange = { original: string; from: VisitTimes; to: VisitTimes | null; instances?: VisitInstances; prepared?: boolean };
 type Queue = {
   requests: BookingRequest[];
-  approval?: { id: string; calendarId: string; attempt: string; expires: number; note?: string };
+  approval?: { id: string; calendarId: string; attempt: string; expires: number; note?: string; totalCents?: number };
   edit?: { attempt: string; expires: number };
   change?: { id: string; calendarId: string; attempt: string; expires: number; details: BookingDetails | null; visit?: VisitChange };
   quota?: { day: string; sources: Record<string, number> };
@@ -233,7 +233,7 @@ export function markGuestConfirmed(id: string, version: number) {
   });
 }
 
-export function claimApproval(id: string, calendarId: string, note = "") {
+export function claimApproval(id: string, calendarId: string, note = "", totalCents?: number) {
   return editQueue<{ status: "missing" | "approving" | "already-approved" } |
     { status: "claimed"; booking: BookingRequest; attempt: string; calendarId: string }>((queue) => {
     const booking = queue.requests.find((item) => item.id === id);
@@ -245,7 +245,8 @@ export function claimApproval(id: string, calendarId: string, note = "") {
       return { value: { status: "approving" } };
     }
     const approval = { id, calendarId: queue.approval?.calendarId ?? calendarId, attempt: randomUUID(), expires: now + approvalMs,
-      note: queue.approval ? queue.approval.note : note || undefined };
+      note: queue.approval ? queue.approval.note : note || undefined,
+      totalCents: queue.approval ? queue.approval.totalCents : totalCents };
     return {
       next: { ...queue, approval },
       value: { status: "claimed", booking, attempt: approval.attempt, calendarId: approval.calendarId },
@@ -263,7 +264,9 @@ export function finishApproval(attempt: string, status: BookingRequest["status"]
         approval: undefined,
         requests: queue.requests.map((item) => item.id === id ? { ...item, status,
           ...((status === "approved" || status === "declined") && item.details && {
-            confirmationEmail: decisionEmail(status, status === "approved" ? queue.approval?.note : undefined),
+            confirmationEmail: status === "approved"
+              ? decisionEmail(status, queue.approval?.note, queue.approval?.totalCents)
+              : decisionEmail(status),
           }),
         } : item),
       },
@@ -307,8 +310,8 @@ export async function stillCalendarEditing(attempt: string) {
   return edit?.attempt === attempt && edit.expires >= Date.now() + 8_000;
 }
 
-function decisionEmail(status: "approved" | "declined", note?: string): NonNullable<BookingRequest["confirmationEmail"]> {
-  return { approvedAt: Date.now(), nextAttempt: 0, branded: true, note,
+function decisionEmail(status: "approved" | "declined", note?: string, totalCents?: number): NonNullable<BookingRequest["confirmationEmail"]> {
+  return { approvedAt: Date.now(), nextAttempt: 0, branded: true, note, totalCents,
     ...(status === "declined" && { change: "declined" }) };
 }
 
@@ -410,7 +413,10 @@ export function finishBookingChange(attempt: string) {
         item.details.pickup !== change.details.pickup);
       const confirmationEmail = hasNewTimes ? {
         approvedAt: Date.now(), nextAttempt: 0, branded: true, version: (email?.version ?? 0) + 1,
-        ...(email?.sentAt || email?.sendingUntil ? { change: "updated" as const } : { note: email?.note }),
+          // An expired send lease alone does not mean the provider accepted the confirmation.
+          totalCents: email?.sentAt ? undefined : email?.totalCents,
+          ...(email?.sentAt || email?.sendingUntil || email?.change === "updated"
+            ? { change: "updated" as const } : { note: email?.note }),
       } : email;
       return { ...item, details: change.details, confirmationEmail };
     });

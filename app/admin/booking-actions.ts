@@ -7,6 +7,7 @@ import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
 import { advanceBookingDate, bookingHasFuture, isCalendarDay, omahaToday, publicSlots, weeklyVisitDates } from "@/lib/availability";
 import { daycareVisitDetails, omahaTimestamp, ongoingHandoffTimeAllowed, retimedDetails, type BookingDetails } from "@/lib/booking-details";
 import { bookingPhone } from "@/lib/booking-phone";
+import { parsePaymentTotal } from "@/lib/booking-payment";
 import { sendGmailPilot } from "@/lib/gmail-booking-pilot";
 import { notifyGuestOfApproval } from "@/lib/booking-notification";
 import { alertSettingsFromForm, alertSettingsPath, readAlertSettings } from "@/lib/owner-alerts";
@@ -132,6 +133,8 @@ export async function decideBooking(form: FormData) {
   if (intent !== "decline" && intent !== "approve" && intent !== "cancel") result("bookings", "missing");
 
   const note = value(form, "confirmationNote");
+  const total = intent === "approve" ? parsePaymentTotal(value(form, "paymentTotal")) : undefined;
+  if (total === null) result("bookings", "invalid-payment-total");
   if (intent !== "cancel" && (note.length > 500 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(note))) {
     result("bookings", "invalid-confirmation-note");
   }
@@ -141,7 +144,7 @@ export async function decideBooking(form: FormData) {
     if (intent === "decline") {
       status = await declineRequest(id, note);
     } else {
-      status = await approveBooking(id, intent === "cancel", note);
+      status = await approveBooking(id, intent === "cancel", note, total);
     }
   } catch {
     // An ambiguous Google write stays reserved for a safe retry with the same event ID.
@@ -309,10 +312,10 @@ async function syncOngoingVisit(id: string, original: string, next: { expected: 
   }
 }
 
-async function approveBooking(id: string, cancel: boolean, note: string) {
+async function approveBooking(id: string, cancel: boolean, note: string, totalCents?: number) {
   const { data: initialSettings } = await readGoogleSettings();
   if (!initialSettings.bookingCalendarId || !googleServiceEmail()) return "connect-google";
-  const claim = await claimApproval(id, initialSettings.bookingCalendarId, note);
+  const claim = await claimApproval(id, initialSettings.bookingCalendarId, note, totalCents);
   if (claim.status !== "claimed") return claim.status === "already-approved" ? "approved" : claim.status;
   const { data: settings } = await readGoogleSettings();
   if (claim.calendarId !== settings.bookingCalendarId) {

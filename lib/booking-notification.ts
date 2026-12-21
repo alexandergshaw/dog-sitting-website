@@ -3,6 +3,7 @@ import { bookingDateText, bookingDateWithYear, omahaToday, recurringWeekdayNames
 import { availabilityCopy, bookingAvailability, type BookingAvailability } from "./booking-availability";
 import { bookingCalendarFile, bookingCalendarUrl } from "./booking-calendar-file";
 import { bookingEmail } from "./booking-email-template";
+import { paymentBlock } from "./booking-payment";
 import { bookingChannelLabel, bookingReference } from "./booking-channels";
 import { siteAvailability } from "./site-content";
 import {
@@ -154,6 +155,8 @@ export async function notifyGuestOfApproval(id: string) {
   const cancelled = email?.change === "cancelled";
   const declined = email?.change === "declined";
   const hasCalendar = email?.branded && !cancelled && !declined;
+  const payment = request.status === "approved" && !declined && !cancelled
+    ? paymentBlock(email?.totalCents, Boolean(request.ongoing), email?.change === "updated") : undefined;
   const calendarUrl = hasCalendar ? bookingCalendarUrl(request.id) : null;
   const calendar = hasCalendar ? bookingCalendarFile({ ...request, details }) : null;
   const subject = declined ? "Booking Request Declined" : cancelled ? "Booking Cancelled" :
@@ -167,11 +170,13 @@ export async function notifyGuestOfApproval(id: string) {
       ...(declined ? [] : cancelled ? [{ heading: "Calendar Update", lines: ["If you added the handoffs to your calendar, remove those events."] }] :
         [{ heading: "Your Handoff Windows", lines: handoffLines(request, details) }]),
       ...(email.note ? [{ heading: "A Note From Alex and Sarah", lines: [email.note] }] : []),
+      ...(payment ? [payment] : []),
     ],
     action: calendarUrl ? { label: request.ongoing ? "Add Weekly Schedule to Calendar" : request.visits ? "Add All Visits to Calendar" : "Add to Calendar", url: calendarUrl } :
       declined ? { label: "Check Other Dates", url: siteUrl + "/#availability" } : undefined,
     note: cancelled || declined ? "Reply if you’d like to arrange different dates." : email.change === "updated" ?
       "If you already saved the previous handoff times, replace them with the updated times here." :
+      payment ? "Reply to this email if you have questions or need to change your plans." :
       request.ongoing ? "We’ll follow up by email with your rate and payment arrangements. Reply if you need to change your plans." :
         "We’ll follow up by email with your final total and payment arrangements. Reply if you need to change your plans.",
   }) : { text: approvedText };

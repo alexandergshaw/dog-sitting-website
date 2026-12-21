@@ -3,6 +3,19 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Venmo in booking confirmations
+
+- The focused Vitest run for booking-payment, booking-requests and
+  booking-calendar-email passed all 31 cases. It checks the approved dollar
+  amount in both email formats, calendar attachment, recipient, calendar
+  retries, selected daycare dates, boarding nights and ongoing weekly totals.
+- A time change after an accepted confirmation leaves out the payment button.
+  A failed initial send followed by a time change preserves the amount and
+  cautions against paying twice. Declines and cancellations omit the link.
+- A desktop browser opened the correct Venmo business profile but dropped
+  the price at sign-in. The email displays the amount and handle as a fallback.
+  Native Venmo prefill and payment completion were not tested.
+
 ## Single visits in ongoing daycare
 
 - The focused Vitest run for admin-schedule, booking-requests, google-calendar,

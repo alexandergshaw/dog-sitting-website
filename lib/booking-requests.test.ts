@@ -194,6 +194,7 @@ describe("private booking request queue", () => {
     const [[url, first], [, second]] = send.mock.calls;
     expect(url).toBe("https://api.resend.com/emails");
     expect(first.body).toBe(second.body);
+    expect(first.body).not.toContain("Venmo");
     expect(first.headers["Idempotency-Key"]).toBe(second.headers["Idempotency-Key"]);
     const body = JSON.parse(String(first.body));
     expect(body.subject).toContain("Booking Request Declined");
@@ -289,6 +290,7 @@ describe("private booking request queue", () => {
   });
 
   it("sends a guest confirmation only after approval and retries with an identical payload", async () => {
+    vi.stubEnv("DOG_DEN_ADMIN_ACCESS_KEY", "fixture");
     vi.stubEnv("RESEND_API_KEY", "fixture");
     vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
     const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
@@ -299,7 +301,7 @@ describe("private booking request queue", () => {
     } }, day, "source");
     await notifyGuestOfApproval("1");
     expect(fetchMock).not.toHaveBeenCalled();
-    const claim = await claimApproval("1", calendarId, "<A note for Basil>");
+    const claim = await claimApproval("1", calendarId, "<A note for Basil>", 3519);
     if (claim.status !== "claimed") throw new Error("Expected approval claim");
     expect(await finishApproval(claim.attempt, "approved")).toBe(true);
     await Promise.all([notifyGuestOfApproval("1"), notifyGuestOfApproval("1")]);
@@ -315,25 +317,57 @@ describe("private booking request queue", () => {
       html: expect.stringContaining("&lt;A note for Basil&gt;"),
       attachments: [{ filename: "Omaha-Dog-Den-Booking.ics", content_type: "text/calendar", content: expect.any(String) }],
     });
+    const url = "https://venmo.com/u/omahadogden?txn=pay&amount=35.19&note=Omaha%20Dog%20Den";
+    expect(payload.text).toContain("Pay with Venmo\n" + url + "\n");
+    expect(payload.html).toContain('href="' + url.replaceAll("&", "&amp;") + '"');
+    for (const body of [payload.html, payload.text]) {
+      expect(body).toContain("Booking Total · $35.19");
+      expect(body).toContain("@omahadogden");
+      expect(body).toContain("Add to Calendar");
+      expect(body).not.toContain("payment arrangements");
+    }
     const calendar = Buffer.from(payload.attachments[0].content, "base64").toString();
+    expect(calendar).not.toContain("Venmo");
     expect(calendar).toContain("DTSTART:20261215T183000Z");
     expect(fetchMock.mock.calls[1][1].body).toBe(options.body);
   });
 
-  it("uses the revised handoff window when an unconfirmed email is retried after retiming", async () => {
+  it("keeps the amount when retimed before first send and drops it on cancellation", async () => {
     vi.stubEnv("RESEND_API_KEY", "fixture");
     vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
-    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", send);
+    const details = { dogName: "Basil", weight: 12, crateTrained: true, dropoff: day + "T13:00", pickup: day + "T17:00" };
+    await queueRequest({ ...booking(1), details }, day, "source");
+    const approval = await claimApproval("1", calendarId, "", 2025);
+    if (approval.status !== "claimed") throw new Error("Expected approval claim");
+    await finishApproval(approval.attempt, "approved");
+    for (const next of [{ ...details, pickup: day + "T18:00" }, null]) {
+      const change = await claimBookingChange("1", calendarId, next);
+      if (change.status !== "claimed") throw new Error("Expected change claim");
+      expect(await finishBookingChange(change.attempt)).toBe(true);
+      await notifyGuestOfApproval("1");
+    }
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[0][1].body).toContain("amount=20.25");
+    expect(send.mock.calls[1][1].body).toContain("Booking Cancelled");
+    expect(send.mock.calls[1][1].body).not.toContain("Venmo");
+  });
+
+  it.each([200, 503])("only carries a payment forward when the prior email was unconfirmed (HTTP %i)", async (status) => {
+    vi.stubEnv("RESEND_API_KEY", "fixture");
+    vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status }))
       .mockResolvedValue(new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const details = { dogName: "Basil", weight: 12, crateTrained: true, dropoff: day + "T13:00", pickup: day + "T17:00" };
     await queueRequest({ ...booking(1), details }, day, "source");
-    const approval = await claimApproval("1", calendarId);
+    const approval = await claimApproval("1", calendarId, "", 2000);
     if (approval.status !== "claimed") throw new Error("Expected approval claim");
     await finishApproval(approval.attempt, "approved");
     await notifyGuestOfApproval("1");
     const revised = { ...details, pickup: day + "T19:00" };
-    expect((await claimBookingChange("1", calendarId, revised)).status).toBe("busy");
+    if (status === 503) expect((await claimBookingChange("1", calendarId, revised)).status).toBe("busy");
     vi.setSystemTime(Date.now() + 26_000);
     const change = await claimBookingChange("1", calendarId, revised);
     if (change.status !== "claimed") throw new Error("Expected change claim");
@@ -343,6 +377,12 @@ describe("private booking request queue", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const options = fetchMock.mock.calls[1][1];
     expect(options.headers["Idempotency-Key"]).toBe("omaha-guest-confirmation/1/1");
+    expect(fetchMock.mock.calls[0][1].body).toContain("Pay with Venmo");
+    if (status === 200) expect(options.body).not.toContain("Venmo");
+    else {
+      expect(options.body).toContain("amount=20.00");
+      expect(options.body).toContain("If you’ve already paid");
+    }
     expect(JSON.parse(options.body).text).toMatch(/Pickup window:.*6:30.*7:30/);
   });
 
@@ -365,14 +405,15 @@ describe("private booking request queue", () => {
     expect(await stillCalendarEditing(edit)).toBe(true);
     expect(await claimApproval("1", calendarId)).toEqual({ status: "approving" });
     expect(await finishCalendarEdit(edit)).toBe(true);
-    const first = await claimApproval("1", calendarId);
+    const first = await claimApproval("1", calendarId, "", 4312);
     if (first.status !== "claimed") throw new Error("Expected booking approval lock");
     expect(await beginCalendarEdit()).toBeNull();
     vi.setSystemTime(Date.now() + 61_000);
     expect(await stillApproving(first.attempt)).toBe(false);
     expect(await claimApproval("2", calendarId)).toEqual({ status: "approving" });
-    const retry = await claimApproval("1", "different@example.com");
+    const retry = await claimApproval("1", "different@example.com", "", 9999);
     if (retry.status !== "claimed") throw new Error("Expected recovery");
+    expect((await readBookingRequests()).data.approval?.totalCents).toBe(4312);
     expect(retry.calendarId).toBe(calendarId);
     expect(await finishApproval(first.attempt, "approved")).toBe(false);
     expect(await finishApproval(retry.attempt, "approved")).toBe(true);

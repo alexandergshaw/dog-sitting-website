@@ -2,6 +2,8 @@ import Link from "next/link";
 import { CopyBookingMessage } from "@/components/copy-booking-message";
 import { availabilityCopy, bookingAvailability } from "@/lib/booking-availability";
 import { siteAvailability } from "@/lib/site-content";
+import { readRates } from "@/lib/site-editor";
+import { dollarAmount, suggestedTotal } from "@/lib/booking-payment";
 import { readBookingRequests, type BookingRequest } from "@/lib/booking-requests";
 import { bookingChannelLabel, bookingReference } from "@/lib/booking-channels";
 import { bookingDogNames, bookingDogs, confirmationWindow, describeLocalTime } from "@/lib/booking-details";
@@ -176,6 +178,7 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
   const today = omahaToday();
   const selected = requests.find(request => request.id === requestId);
   const pending = requests.filter(request => request.status === "pending" && (!requestId || request.id === requestId));
+  const rates = pending.length ? await readRates().then(result => result.data).catch(() => null) : null;
   const snapshot = selected?.status === "pending" ? await readBookingReviewAvailability(selected, today) : null;
   const calendar = selected && availabilityCopy(snapshot, selected.dogs, selected.includeDateYear);
   const upcoming = requests.filter(request => request.status === "approved" && (!requestId || request.id === requestId) && (bookingHasFuture(request, today) || change?.id === request.id));
@@ -229,6 +232,16 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
               <p>The email includes an Add to Calendar button and a reply address.</p>
               {approval?.id === request.id && approval.note && <p>{approval.note}</p>}
             </details>}
+            {request.details && (!approval || approval.id === request.id) && (
+              <label>{request.ongoing ? "Weekly Total" : "Booking Total"} ($)
+                <input name="paymentTotal" inputMode="decimal" pattern="[0-9]{1,8}([.][0-9]{1,2})?"
+                  title="Enter a dollar amount like 40.50" placeholder="Quote later"
+                  readOnly={approval?.id === request.id}
+                  defaultValue={dollarAmount(approval ? approval.totalCents : suggestedTotal(request, rates))} />
+                <span className="admin-help">{approval ? "The original total is saved for this retry." :
+                  "Approval includes a Pay with Venmo button. Leave blank to quote later or enter 0 for free care."}</span>
+              </label>
+            )}
             {approval?.id !== request.id &&
               <label>Personal Note (Optional)<textarea name="confirmationNote" rows={3} maxLength={500} /></label>}
             <input type="hidden" name="id" value={request.id} />
@@ -237,7 +250,7 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
             </button>
             {approval?.id === request.id
               ? <button className="admin-secondary" type="submit" name="intent" value="cancel">Resolve as Declined if No Calendar Event Remains</button>
-              : <button className="admin-secondary" type="submit" name="intent" value="decline">Decline &amp; Email Customer</button>}
+              : <button className="admin-secondary" type="submit" name="intent" value="decline" formNoValidate>Decline &amp; Email Customer</button>}
           </form>
         </article>
       ))}

@@ -1,7 +1,7 @@
 import { siteName, siteUrl } from "./site";
 import { defaultMark } from "./site-brand";
 
-function escapeHtml(value: string) {
+export function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, character => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[character]!);

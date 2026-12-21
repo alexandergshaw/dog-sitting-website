@@ -9,7 +9,7 @@ const today = "2026-12-20";
 const invalidFields: Record<string, string>[] = [
   { date: "2027-03-14", start: "02:15", end: "03:30" },
   { date: "2027-02-29" },
-  { date: "2040-01-01" },
+  { date: "10000-01-01" },
   { end: "13:00" },
   { start: "" },
   { title: " " },
@@ -52,6 +52,12 @@ describe("private schedule obligations", () => {
     await updateScheduleObligation(input({ title: "A note", start: "", end: "" }), today);
     await updateScheduleObligation(input({ title: "Morning Drive", kind: "Drive", start: "08:00", end: "" }), today);
     expect((await loadScheduleObligations()).items.map(item => item.title)).toEqual(["Morning Drive", "Meet Milo", "A note"]);
+  });
+
+  it("saves an obligation on a far-future calendar date", async () => {
+    const date = "2040-01-01";
+    expect(await updateScheduleObligation(input({ date }), today)).toEqual({ status: "obligation-saved", date });
+    expect(items[0]).toMatchObject({ date, title: "Meet Milo" });
   });
 
   it("moves an obligation and rejects deletion from a stale tab", async () => {

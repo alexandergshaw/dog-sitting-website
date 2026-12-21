@@ -193,10 +193,10 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .calendar-open[data-range-position="inside"]:enabled { background: var(--range-fill); color: var(--accent-dark); }
 .calendar-open:is([data-range-position="start"], [data-range-position="end"]):enabled { background: var(--accent-dark); border-color: var(--accent-dark); }
 .calendar-open[data-range-position]:disabled { border-style: dashed; }
-.calendar-open[data-range-before] { border-start-start-radius: 0; border-end-start-radius: 0; }
-.calendar-open[data-range-after] { border-start-end-radius: 0; border-end-end-radius: 0; }
+.calendar-open[data-range-before] { border-inline-start-color: transparent; border-start-start-radius: 0; border-end-start-radius: 0; }
+.calendar-open[data-range-after] { border-inline-end-color: transparent; border-start-end-radius: 0; border-end-end-radius: 0; }
 .calendar-open[data-range-after]::after { content: ""; position: absolute; inset-block: -1px;
-  inset-inline-start: calc(100% + 1px); inline-size: calc(var(--calendar-gap) + .05px);
+  inset-inline-start: 100%; inline-size: calc(var(--calendar-gap) + 2px);
   border-block: 1px solid var(--accent); background: var(--range-fill); pointer-events: none; }
 .calendar-open:focus-visible { z-index: 1; outline: 2px solid var(--focus); outline-offset: 2px; }
 .calendar-past { color: var(--muted); background: transparent; font-size: .78rem; }

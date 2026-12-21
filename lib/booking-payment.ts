@@ -39,6 +39,6 @@ export function paymentBlock(cents: number | undefined, weekly: boolean, revised
       ...(weekly ? ["This payment covers one week of care."] : []),
       "Check the amount and @" + venmoHandle + " before sending.",
     ],
-    action: { label: "Pay with Venmo", url },
+    action: { label: "Pay with Venmo", url, icon: "venmo" },
   };
 }

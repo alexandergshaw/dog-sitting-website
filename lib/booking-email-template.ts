@@ -7,11 +7,17 @@ function escapeHtml(value: string) {
   })[character]!);
 }
 
-type EmailAction = { label: string; url: string };
+type EmailAction = { label: string; url: string; icon?: "google-calendar" | "venmo" };
 export type EmailBlock = { heading?: string; lines: string[]; action?: EmailAction };
 
-function actionMarkup(action: EmailAction, color = "#234e3d", margin = "20px 0") {
-  return `<p style="margin:${margin};"><a href="${escapeHtml(action.url)}" style="display:inline-block;background:${color};color:#fffefa;border:1px solid ${color};text-decoration:none;font-weight:700;font-size:16px;line-height:1.35;padding:12px 18px;mso-padding-alt:0;text-underline-color:${color};"><!--[if mso]><i style="mso-font-width:150%;mso-text-raise:18pt" hidden>&emsp;</i><![endif]--><span style="mso-text-raise:9pt;">${escapeHtml(action.label)}</span><!--[if mso]><i style="mso-font-width:150%" hidden>&emsp;&#8203;</i><![endif]--></a></p>`;
+function actionMarkup(action: EmailAction, margin = "20px 0") {
+  const color = action.icon === "venmo" ? "#15538a" : "#234e3d";
+  const icon = action.icon
+    ? `<img src="${siteUrl}/email/${action.icon}.png" width="22" height="22" alt="" style="display:inline-block;vertical-align:middle;background:#fff;padding:3px;border-radius:5px;margin-right:9px;border:0;">`
+    : "";
+  const padding = action.icon ? "10px 14px" : "12px 18px";
+  const labelStyle = action.icon ? "display:inline-block;vertical-align:middle;max-width:calc(100% - 37px);" : "";
+  return `<p style="margin:${margin};"><a href="${escapeHtml(action.url)}" style="display:inline-block;max-width:100%;box-sizing:border-box;background:${color};color:#fffefa;border:1px solid ${color};text-decoration:none;font-weight:700;font-size:16px;line-height:1.35;padding:${padding};mso-padding-alt:0;text-underline-color:${color};"><!--[if mso]><i style="mso-font-width:150%;mso-text-raise:18pt" hidden>&emsp;</i><![endif]-->${icon}<span style="${labelStyle}mso-text-raise:9pt;">${escapeHtml(action.label)}</span><!--[if mso]><i style="mso-font-width:150%" hidden>&emsp;&#8203;</i><![endif]--></a></p>`;
 }
 
 export function bookingEmail({ title, preview, blocks, action, note }: {
@@ -26,7 +32,7 @@ export function bookingEmail({ title, preview, blocks, action, note }: {
   const blockMarkup = blocks.map(({ heading, lines, action }) => `
     <div style="margin:18px 0;padding:16px;background:#e7eee5;border:1px solid #d6dbd0;">
       ${heading ? `<h2 style="margin:0 0 8px;font-size:17px;line-height:1.4;">${escapeHtml(heading)}</h2>` : ""}
-      ${lines.map(line => `<p style="${paragraph}">${format(line)}</p>`).join("")}${action ? actionMarkup(action, "#15538a", "14px 0 0") : ""}
+      ${lines.map(line => `<p style="${paragraph}">${format(line)}</p>`).join("")}${action ? actionMarkup(action, "14px 0 0") : ""}
     </div>`).join("");
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;padding:0;background:#f7f4ec;color:#242d27;font-family:Arial,Helvetica,sans-serif;">

@@ -8,6 +8,7 @@ import {
 } from "./booking-requests";
 import { bookingVoiceLink } from "../app/admin/booking-voice-link";
 import { bookingFollowUp, bookingReference } from "./booking-channels";
+import { bookingCalendarUrl } from "./booking-calendar-file";
 import { advanceBookingDate, weeklyVisitDates } from "./availability";
 
 vi.mock("./site-content", () => ({ siteAvailability: async () => ({ canRequest: false, slots: {} }) }));
@@ -31,6 +32,20 @@ const booking = (number: number): BookingRequest => ({
   id: String(number), status: "pending", service: "daycare", email: `request${number}@example.com`,
   first: day, last: day, dogs: 1, createdAt: Date.now(),
 });
+
+function expectGuestButton({ html, text }: { html: string; text: string }, heading: string,
+  label: string, url: string, icon: "google-calendar" | "venmo") {
+  const block = html.split(`>${heading}</h2>`)[1]?.split("</div>")[0] ?? "";
+  const link = block.match(/<a\b[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
+  expect(link).toContain(`href="${url.replaceAll("&", "&amp;")}"`);
+  expect(link).toContain(label);
+  const image = link.match(/<img\b[^>]*>/)?.[0] ?? "";
+  expect(image).toContain(`src="https://omahadogden.com/email/${icon}.png"`);
+  expect(image).toContain('alt=""');
+  expect(html.split(label)).toHaveLength(2);
+  expect(text.split(label)).toHaveLength(2);
+  expect(text).toContain(label + "\n" + url + "\n");
+}
 
 beforeEach(() => {
   store.value = undefined;
@@ -200,6 +215,8 @@ describe("private booking request queue", () => {
     expect(body.subject).toContain("Booking Request Declined");
     expect(body.text).toContain("Try next week");
     expect(body.text).not.toContain("Add to Calendar");
+    expect(body.html).toContain("Check Other Dates");
+    expect(body.html).not.toMatch(/\/email\/(google-calendar|venmo)\.png/);
     expect(body.attachments).toBeUndefined();
     expect(JSON.stringify(body)).not.toContain(request.customerPhone);
   });
@@ -296,7 +313,7 @@ describe("private booking request queue", () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockResolvedValue(new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    await queueRequest({ ...booking(1), details: {
+    await queueRequest({ ...booking(1), includeDateYear: true, details: {
       dogName: "Basil", weight: 12, crateTrained: true, dropoff: day + "T13:00", pickup: day + "T17:00",
     } }, day, "source");
     await notifyGuestOfApproval("1");
@@ -318,8 +335,9 @@ describe("private booking request queue", () => {
       attachments: [{ filename: "Omaha-Dog-Den-Booking.ics", content_type: "text/calendar", content: expect.any(String) }],
     });
     const url = "https://venmo.com/u/omahadogden?txn=pay&amount=35.19&note=Omaha%20Dog%20Den";
-    expect(payload.text).toContain("Pay with Venmo\n" + url + "\n");
-    expect(payload.html).toContain('href="' + url.replaceAll("&", "&amp;") + '"');
+    expectGuestButton(payload, "Your Handoff Windows", "Add to Calendar", bookingCalendarUrl("1")!, "google-calendar");
+    expectGuestButton(payload, "Booking Total · $35.19", "Pay with Venmo", url, "venmo");
+    expect(payload.text).toMatch(/Dates: .*\n[\s\S]*Add to Calendar[\s\S]*A Note From Alex and Sarah/);
     for (const body of [payload.html, payload.text]) {
       expect(body).toContain("Booking Total · $35.19");
       expect(body).toContain("@omahadogden");
@@ -332,7 +350,32 @@ describe("private booking request queue", () => {
     expect(fetchMock.mock.calls[1][1].body).toBe(options.body);
   });
 
+  it.each([
+    { ongoing: undefined, label: "Add All Visits to Calendar" },
+    { ongoing: [2], label: "Add Weekly Schedule to Calendar" },
+  ])("keeps one $label button with the handoffs without a payment request", async ({ ongoing, label }) => {
+    vi.stubEnv("DOG_DEN_ADMIN_ACCESS_KEY", "fixture");
+    vi.stubEnv("RESEND_API_KEY", "fixture");
+    vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", send);
+    const visits = weeklyVisitDates(day, advanceBookingDate(day, ongoing ? 55 : 7), [2]);
+    await queueRequest({ ...booking(1), visits, ongoing, last: visits.at(-1)!, details: {
+      dogName: "Ash", weight: 12, crateTrained: true, dropoff: day + "T13:00", pickup: day + "T17:00",
+    } }, day, "source");
+    const approval = await claimApproval("1", calendarId);
+    if (approval.status !== "claimed") throw new Error("Expected approval claim");
+    await finishApproval(approval.attempt, "approved");
+    await notifyGuestOfApproval("1");
+    expect(send).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(send.mock.calls[0][1].body);
+    expectGuestButton(payload, "Your Handoff Windows", label, bookingCalendarUrl("1")!, "google-calendar");
+    expect(payload.html).not.toMatch(/venmo/i);
+    expect(payload.text).not.toMatch(/venmo/i);
+  });
+
   it("keeps the amount when retimed before first send and drops it on cancellation", async () => {
+    vi.stubEnv("DOG_DEN_ADMIN_ACCESS_KEY", "fixture");
     vi.stubEnv("RESEND_API_KEY", "fixture");
     vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
     const send = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
@@ -350,8 +393,13 @@ describe("private booking request queue", () => {
     }
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[0][1].body).toContain("amount=20.25");
+    const updated = JSON.parse(send.mock.calls[0][1].body);
+    expectGuestButton(updated, "Your Handoff Windows", "Add to Calendar", bookingCalendarUrl("1")!, "google-calendar");
+    expectGuestButton(updated, "Booking Total · $20.25", "Pay with Venmo",
+      "https://venmo.com/u/omahadogden?txn=pay&amount=20.25&note=Omaha%20Dog%20Den", "venmo");
     expect(send.mock.calls[1][1].body).toContain("Booking Cancelled");
     expect(send.mock.calls[1][1].body).not.toContain("Venmo");
+    expect(send.mock.calls[1][1].body).not.toContain("/email/google-calendar.png");
   });
 
   it.each([200, 503])("only carries a payment forward when the prior email was unconfirmed (HTTP %i)", async (status) => {

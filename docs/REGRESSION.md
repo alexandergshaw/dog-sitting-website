@@ -3,6 +3,24 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Booking reply buttons
+
+- The booking-requests, booking-payment and booking-calendar-email suites
+  passed 33 tests. The calendar link stays with the handoff dates and the
+  Venmo link stays with the approved amount. Each clickable label includes
+  its own decorative PNG. Both plain-text links and the calendar attachment
+  retain their original destinations and content.
+- Rendered mock confirmations for boarding, multiple visits and weekly care
+  passed keyboard and layout checks at 320, 390 and 640 CSS pixels. Short
+  labels wrapped unnecessarily on the first pass. The corrected text width
+  accounts for the icon, padding and gap. Long weekly labels can still wrap.
+- The calendar button downloads the signed calendar file. The Google Calendar
+  icon does not change the destination. No customer email or payment was sent.
+  Inbox behavior in native email clients remains unverified.
+- Source artwork is the [Google Calendar product icon](https://www.gstatic.com/images/branding/product/2x/calendar_2020q4_48dp.png)
+  and [Venmo brand icon](https://www.paypalobjects.com/venmocmsnodeweb/brand-assets/favicons/favicon_64x64.png).
+  Both images are served from the site's public email directory.
+
 ## Venmo in booking confirmations
 
 - The focused Vitest run for booking-payment, booking-requests and

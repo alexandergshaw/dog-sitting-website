@@ -6,7 +6,9 @@ import { checkBookingStay, loadBookingMonth, type StayCheck } from "@/app/reques
 import { advanceBookingDate, bookingDateText as dateText, bookingDateWithYear, bookingWeekday as weekday, datesInRange, finalCalendarDate, initialAvailabilityRange, isCalendarDay, maxCapacity, slotsForService, stayLength, weeklyDaycareLimit, weeklyVisitDates, type BookingStay, type CareService, type DailySlots } from "@/lib/availability";
 import { BookingPriceSummary } from "./booking-price-summary";
 import { BookingRequestForm } from "./booking-request-form";
-import { takeHandoffDraft, type HandoffDraft } from "@/lib/booking-handoff";
+import { BookingTimeFields } from "./booking-time-fields";
+import { allowedTimes, bookingTimeIssue, emptyTimes, takeHandoffDraft,
+  type BookingChannel, type HandoffDraft, type HandoffTimes } from "@/lib/booking-handoff";
 
 const monthLabel = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
 const compactRange = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
@@ -44,6 +46,9 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const [loadedMonth, setLoadedMonth] = useState<{ key: string; canRequest: boolean; slots: Record<string, DailySlots> }>();
   const [stay, setStay] = useState<BookingStay>({ service: "boarding", first: "", last: "" });
   const [checkedStay, setCheckedStay] = useState<BookingStay | null>(null);
+  const [times, setTimes] = useState(emptyTimes);
+  const [timeIssue, setTimeIssue] = useState<ReturnType<typeof bookingTimeIssue>>(null);
+  const [channel, setChannel] = useState<BookingChannel>("website");
   const [weekly, setWeekly] = useState(false);
   const [neverEnds, setNeverEnds] = useState(false);
   const [daysSelected, setDaysSelected] = useState<number[]>([]);
@@ -60,12 +65,13 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const [expiredSnapshot, setExpiredSnapshot] = useState<number>();
   const [refreshing, refreshInTransition] = useTransition();
   const datesHeading = useRef<HTMLHeadingElement>(null);
+  const dateForm = useRef<HTMLFormElement>(null);
   const checkResult = useRef<HTMLDivElement>(null);
   const editFocus = useRef(false);
   const requestSending = useRef(false);
   const requestReceived = useRef(false);
   const checkInFlight = useRef(false);
-  const departingStay = useRef<BookingStay | null>(null);
+  const departingStay = useRef<{ stay: BookingStay; times: HandoffTimes } | null>(null);
   const expired = expiredSnapshot === publishedAt;
   const first = new Date(Date.UTC(year, month - 1 + offset, 1));
   const visibleMonth = first.toISOString().slice(0, 7);
@@ -93,6 +99,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     service: "daycare", first: visits[0] ?? "", last: visits.at(-1) ?? "", visits, dogs, ...(ongoing && { ongoing }),
   } : stay;
   const length = stayLength(selection, today);
+  const selectedTimes = allowedTimes(ongoing, times);
 
   useEffect(() => {
     if (initialMonth) return;
@@ -120,12 +127,20 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   }, [publishedAt]);
 
   useEffect(() => {
-    function chooseService(event: Event) {
-      const service = (event as CustomEvent<CareService>).detail;
-      if (checkInFlight.current || requestSending.current || (service !== "daycare" && service !== "boarding")) return;
+    function chooseService() {
+      const service = window.location.hash === "#availability-daycare" ? "daycare" :
+        window.location.hash === "#availability-boarding" ? "boarding" : null;
+      if (!service) return;
+      // Let Next update its own URL too. Reusing its internal history state
+      // can restore the service hash after hydration and swallow a repeat click.
+      window.history.replaceState(null, "", "#availability");
+      document.getElementById("availability")?.focus({ preventScroll: true });
+      if (checkInFlight.current || requestSending.current) return;
       if (requestReceived.current) {
         requestReceived.current = false;
         setRestored(null);
+        setTimes(emptyTimes);
+        setChannel("website");
         setDraftKey(key => key + 1);
       }
       if (step === "details") {
@@ -133,13 +148,19 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
         setStep("dates");
       }
       setStay(previous => ({ ...previous, service }));
+      setTimeIssue(null);
       setCheck(null);
       setDogCountStatus("");
       setChanged(false);
       setSkipped([]);
     }
-    window.addEventListener("booking-service", chooseService);
-    return () => window.removeEventListener("booking-service", chooseService);
+    // Native links also work when the visitor clicks before React is ready.
+    const initialLink = window.setTimeout(chooseService, 0);
+    window.addEventListener("hashchange", chooseService);
+    return () => {
+      window.clearTimeout(initialLink);
+      window.removeEventListener("hashchange", chooseService);
+    };
   }, [step]);
 
   useEffect(() => {
@@ -153,8 +174,15 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     if (check) checkResult.current?.focus();
   }, [check]);
 
+  useEffect(() => {
+    if (step === "dates" && timeIssue && !checking) {
+      dateForm.current?.querySelector<HTMLSelectElement>(`select[name="${timeIssue.field}"]`)?.focus();
+    }
+  }, [timeIssue, step, checking]);
+
   function updateStay(next: BookingStay) {
     setStay(next);
+    setTimeIssue(null);
     setCheck(null);
     setChanged(false);
     setSkipped([]);
@@ -174,15 +202,20 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     setPickEnd(Boolean(date));
   }
 
-  const checkDates = useCallback(async (selected: BookingStay) => {
+  const checkDates = useCallback(async (selected: BookingStay, schedule: HandoffTimes, method: BookingChannel) => {
     if (checkInFlight.current) return;
+    const issue = bookingTimeIssue(selected, schedule, method);
+    setTimeIssue(issue);
+    if (issue) return;
     checkInFlight.current = true;
+    setChannel(method);
     setChecking(true);
     setCheck(null);
     setChanged(false);
     try {
       const result = await verifyStay(selected);
       if (result.status === "available") {
+        setTimes(schedule);
         setCheckedStay(selected);
         setStep("details");
       } else setCheck(result);
@@ -193,17 +226,20 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   }, []);
 
   useEffect(() => {
-    function restoreHandoff(returnedStay?: BookingStay | null) {
+    function restoreHandoff(returnedStay?: typeof departingStay.current) {
       if (checkInFlight.current) return;
       const draft = takeHandoffDraft(today);
       if (!draft) {
         if (returnedStay) {
           setStep("dates");
-          void checkDates(returnedStay);
+          void checkDates(returnedStay.stay, returnedStay.times, "rover");
         }
         return;
       }
       const selected = draft.stay;
+      const schedule = allowedTimes(selected.ongoing, draft.times);
+      setTimes(schedule);
+      setChannel(draft.channel);
       const selectedDays = [...new Set(selected.visits?.map(weekday))];
       setRestored(draft);
       setDraftKey(key => key + 1);
@@ -215,7 +251,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
         .filter(date => selectedDays.includes(weekday(date)) && !selected.visits?.includes(date)) : []);
       setStep("dates");
       setCheckedStay(null);
-      void checkDates(selected);
+      void checkDates(selected, schedule, draft.channel);
     }
 
     const restoreTimer = window.setTimeout(() => restoreHandoff(), 0);
@@ -297,10 +333,13 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   return (
     <>
       {step === "dates" && <div className="availability-calendar">
-        <h3 ref={datesHeading} tabIndex={-1}>Choose Care and Dates</h3>
-        <form className="booking-date-form" onSubmit={event => { event.preventDefault(); if (length) void checkDates(selection); }}>
+        <h3 ref={datesHeading} tabIndex={-1}>Choose Care, Dates and Times</h3>
+        <form ref={dateForm} className="booking-date-form" onSubmit={event => {
+          event.preventDefault();
+          if (length) void checkDates(selection, selectedTimes, channel);
+        }}>
           <fieldset disabled={checking} className="booking-date-fields">
-            <legend className="sr-only">Service and Dates</legend>
+            <legend className="sr-only">Service, Dates and Times</legend>
             <div className="booking-preferences">
               <div className="booking-service-options" role="group" aria-label="Care Service">
                 {(Object.keys(labels) as CareService[]).map(service => (
@@ -340,6 +379,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                   {weekdayNames.map((name, index) => <label key={name}>
                     <input type="checkbox" checked={daysSelected.includes(index)} onChange={event => {
                       setDaysSelected(event.target.checked ? [...daysSelected, index] : daysSelected.filter(day => day !== index));
+                      setTimeIssue(null);
                       setSkipped([]);
                       setCheck(null);
                       setChanged(false);
@@ -352,8 +392,12 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                   setPickEnd(false);
                   updateStay(stay);
                 }} /><span>Never Ends</span></label>
-                <small>{ongoing ? "We check the first eight weeks. After approval, care repeats until cancelled." : "Up to eight weeks. Same times each visit."}</small>
+                <small>{ongoing ? "We check the first eight weeks. After approval, care repeats until cancelled." : "Up to eight weeks."}</small>
               </fieldset>}
+              <BookingTimeFields times={selectedTimes} ongoing={ongoing} weekly={weeklyMode} issue={timeIssue}
+                onChange={next => { setTimes(next); setTimeIssue(null); }}
+                onRover={length && !selectedTimes.dropoffTime && !selectedTimes.pickupTime
+                  ? () => void checkDates(selection, selectedTimes, "rover") : undefined} />
             </div>
             <div className="booking-month-panel">
               <div className="calendar-heading">
@@ -425,7 +469,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
           </details>}
           {weeklyMode && visits.length === 1 && <p className="calendar-note">Pick at least two visits, or choose One-Time.</p>}
           {skipped.length > 0 && weeklyMode && <p className="calendar-note">Skipped {skipped.map(dateText).join(", ")}.{" "}
-            <button type="button" className="text-link" disabled={checking} onClick={() => { setSkipped([]); setCheck(null); }}>
+            <button type="button" className="text-link" disabled={checking} onClick={() => { setSkipped([]); setCheck(null); setTimeIssue(null); }}>
               Include Skipped Dates
             </button>
           </p>}
@@ -453,7 +497,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
             </div>
           </div>}
           {check?.status === "blocked" && check.next && <button className="text-link booking-alt" type="button"
-            disabled={checking} onClick={() => { if (check.next) { updateStay(check.next); void checkDates(check.next); } }}>
+            disabled={checking} onClick={() => { if (check.next) { updateStay(check.next); void checkDates(check.next, selectedTimes, channel); } }}>
             Check {stayText(check.next, today)} Instead
           </button>}
           {weeklyMode && !ongoing && check?.status === "blocked" && visits.length - check.conflicts.length >= 2 &&
@@ -461,7 +505,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
               const conflicts = check.conflicts.map(item => item.date);
               const remaining = visits.filter(date => !conflicts.includes(date));
               setSkipped([...skipped, ...conflicts]);
-              void checkDates({ service: "daycare", first: remaining[0], last: remaining.at(-1)!, visits: remaining, dogs });
+              void checkDates({ service: "daycare", first: remaining[0], last: remaining.at(-1)!, visits: remaining, dogs }, selectedTimes, channel);
             }}>Skip These Dates and Check Again</button>}
           <div className="booking-check" data-ready={Boolean(length && !check && !changed) || undefined}>
             <div className="booking-check-summary" role="status" aria-atomic="true">
@@ -475,13 +519,26 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
         </form>
       </div>}
       <BookingRequestForm key={draftKey} stay={step === "details" ? checkedStay : null} restored={restored}
+        times={times} channel={channel} onChannelChange={method => {
+          setChannel(method);
+          if (method !== "rover" && (!times.dropoffTime || !times.pickupTime)) {
+            editDates();
+            setTimeIssue({ field: "dropoffTime", message: "Choose drop-off and pickup times to request here." });
+          }
+        }}
         duration={checkedStay ? stayLength(checkedStay, today) ?? 1 : 1}
         price={prices[step === "details" && checkedStay ? checkedStay.service : stay.service]} onEditDates={editDates}
-        onDepart={selected => { departingStay.current = selected; }}
+        onDepart={selected => { departingStay.current = { stay: selected, times }; }}
         checkingDogCount={checkingDogCount} dogCountStatus={dogCountStatus} onDogCountChange={verifyDogCount}
         onClearDogCountStatus={() => setDogCountStatus("")}
         onPending={pending => { requestSending.current = pending; }}
-        onReceipt={received => { requestReceived.current = received; }} />
+        onReceipt={received => {
+          requestReceived.current = received;
+          if (!received) {
+            setTimes(emptyTimes);
+            setChannel("website");
+          }
+        }} />
     </>
   );
 }

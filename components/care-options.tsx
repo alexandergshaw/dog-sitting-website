@@ -1,5 +1,3 @@
-"use client";
-
 import { careOptions } from "@/lib/site";
 import type { CareService } from "@/lib/availability";
 
@@ -14,9 +12,7 @@ export function CareOptions({ rates }: { rates: Record<CareService, string> }) {
             <span className="mobile-copy">{care.service === "daycare" ? "One-time or weekly." : "In-home overnight care."}</span>
           </p>
           <dl className="care-rate"><dt>Per Dog</dt><dd>{rates[care.service]}</dd></dl>
-          <a className="text-link" href="#availability" onClick={() => window.dispatchEvent(new CustomEvent("booking-service", {
-            detail: care.service,
-          }))}>
+          <a className="text-link" href={`#availability-${care.service}`}>
             {care.service === "daycare" ? "Check Daycare Dates" : "Check Boarding Dates"}
           </a>
         </article>

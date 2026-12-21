@@ -4,9 +4,8 @@ import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { requestBooking } from "@/app/request-actions";
 import { bookingDateText, bookingDateWithYear, maxCapacity, recurringWeekdayNames, type BookingStay } from "@/lib/availability";
-import { ongoingHandoffTimeAllowed } from "@/lib/booking-details";
-import { blankDog, bookingHandoffs, bookingHandoffMessage, serviceLabel, storeHandoffDraft,
-  type BookingChannel, type DogDraft, type HandoffDraft } from "@/lib/booking-handoff";
+import { blankDog, bookingTimeIssue, bookingHandoffMessage, serviceLabel, storeHandoffDraft,
+  type BookingChannel, type DogDraft, type HandoffDraft, type HandoffTimes } from "@/lib/booking-handoff";
 import { bookingFollowUp } from "@/lib/booking-channels";
 import { contactPhone, nextdoorUrl, roverUrl } from "@/lib/site";
 import { BookingPriceSummary } from "./booking-price-summary";
@@ -14,24 +13,14 @@ import { SavedBookingDetails } from "./saved-booking-details";
 import { emptyDog } from "@/lib/saved-booking-details";
 import { bookingPhone, bookingPhoneError, bookingPhoneExample } from "@/lib/booking-phone";
 import { CopyBookingMessage } from "./copy-booking-message";
+import { timeLabel } from "./booking-time-fields";
 
 const dogNamesFormat = new Intl.ListFormat("en-US", { type: "conjunction" });
-const handoffOptions = Array.from({ length: 96 }, (_, index) => {
-  const hour = Math.floor(index / 4);
-  const minutes = String((index % 4) * 15).padStart(2, "0");
-  return {
-    value: `${String(hour).padStart(2, "0")}:${minutes}`,
-    label: `${hour % 12 || 12}:${minutes} ${hour < 12 ? "AM" : "PM"}`,
-  };
-});
 const messages: Record<string, string> = {
   invalid: "Check your dog’s details, email, and handoff times. Pickup must be after drop-off.",
   "queue-full": "We can’t take another online request right now. Please use Contact to ask about your dates.",
   unavailable: "We couldn’t save your request. Your details are still here. Please try again.",
 };
-
-const blankDraft = { dropoffTime: "", pickupTime: "", email: "" };
-type Draft = typeof blankDraft;
 
 const channels = [
   { id: "website", label: "Request by Email", description: "Request here and get the decision by email.", icon: "/booking-channels/gmail.png" },
@@ -47,12 +36,15 @@ const guestFollowUp = {
 } as const;
 type Receipt = { status: "requested" | "already-requested"; reference?: string };
 
-export function BookingRequestForm({ stay, duration, price, restored, onEditDates, onDepart, checkingDogCount, dogCountStatus,
+export function BookingRequestForm({ stay, duration, price, restored, times, channel, onChannelChange, onEditDates, onDepart, checkingDogCount, dogCountStatus,
   onDogCountChange, onClearDogCountStatus, onPending, onReceipt }: {
   stay: BookingStay | null;
   duration: number;
   price: number | null;
   restored: HandoffDraft | null;
+  times: HandoffTimes;
+  channel: BookingChannel;
+  onChannelChange: (channel: BookingChannel) => void;
   onEditDates: (recheck?: boolean) => void;
   onDepart: (stay: BookingStay) => void;
   checkingDogCount: boolean;
@@ -62,10 +54,9 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
   onPending: (pending: boolean) => void;
   onReceipt: (received: boolean) => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => ({ ...blankDraft, ...restored?.times }));
+  const [email, setEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [dogDrafts, setDogDrafts] = useState<DogDraft[]>(() => restored?.dogs ?? []);
-  const [channel, setChannel] = useState<BookingChannel>(restored?.channel ?? "website");
   const [message, setMessage] = useState("");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [pending, startTransition] = useTransition();
@@ -114,14 +105,12 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
   const label = serviceLabel(stay);
   const dates = stay.ongoing ? recurringWeekdayNames(stay.ongoing) + " · Starts " + bookingDateWithYear(stay.first) + " · Never Ends" :
     bookingDateWithYear(stay.first) + (stay.first === stay.last ? "" : " – " + bookingDateWithYear(stay.last));
-  const selectedTimes = {
-    dropoffTime: ongoingHandoffTimeAllowed(stay.ongoing, draft.dropoffTime) ? draft.dropoffTime : "",
-    pickupTime: ongoingHandoffTimeAllowed(stay.ongoing, draft.pickupTime) ? draft.pickupTime : "",
-  };
-  const { dropoff, pickup, pickupDay, valid: handoffsValid } = bookingHandoffs(stay, selectedTimes);
+  const schedule = times.dropoffTime && times.pickupTime
+    ? `Drop-off ${timeLabel(times.dropoffTime)} · Pickup ${timeLabel(times.pickupTime)}`
+    : "Set times on Rover";
   const destination = channel === "rover" ? roverDestination : null;
   const followUp = channel === "text" || channel === "nextdoor" ? guestFollowUp[channel] : null;
-  const platformMessage = channel === "rover" ? bookingHandoffMessage("rover", stay, selectedTimes, selectedDogs) : "";
+  const platformMessage = channel === "rover" ? bookingHandoffMessage("rover", stay, times, selectedDogs) : "";
   const busy = copyingStay === stay;
 
   function resetCopy() {
@@ -151,7 +140,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
       await navigator.clipboard.writeText(platformMessage);
       if (copyAttempt.current !== attempt) return;
       setCopyResult("copied");
-      if (storeHandoffDraft({ channel: "rover", stay: checked, times: selectedTimes, dogs: selectedDogs })) {
+      if (storeHandoffDraft({ channel: "rover", stay: checked, times, dogs: selectedDogs })) {
         onDepart(checked);
         window.location.assign(roverDestination.url);
         departing = true;
@@ -169,12 +158,6 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
         setCopyingStay(null);
       }
     }
-  }
-
-  function update(field: keyof Draft, value: string) {
-    setDraft(previous => ({ ...previous, [field]: value }));
-    setMessage("");
-    resetCopy();
   }
 
   function updateDog(index: number, field: keyof DogDraft, value: string) {
@@ -216,8 +199,8 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
       </div>}
       {receipt.reference && <p className="booking-reference">Reference <strong>{receipt.reference}</strong></p>}
       {receipt.status === "already-requested" ? <p>Check your email for a decision, or contact us with your reference.</p> :
-        <p>The request for {names} is pending. We’ll email the decision to <strong>{draft.email}</strong>.
-          If approved, the email will include your handoff windows and a calendar link.</p>}
+        <p>The request for {names} is pending. We’ll email the decision to <strong>{email}</strong>.
+          If approved, the email will include your times and a calendar link.</p>}
       {receipt.reference && followUp && <div className="booking-receipt-follow-up">
         <h4>Follow Up {channel === "text" ? "by Text" : "on Nextdoor"}</h4>
         <p>{followUp.help}</p>
@@ -228,10 +211,9 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
       <button className="text-link" type="button" onClick={() => {
         setReceipt(null);
         onReceipt(false);
-        setDraft(blankDraft);
+        setEmail("");
         setCustomerPhone("");
         setDogDrafts([]);
-        setChannel("website");
         onEditDates();
       }}>Request Another Booking</button>
     </section>
@@ -244,9 +226,10 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
         <div>
           <strong>{stay.visits ? "Weekly Daycare Series" : label}</strong>
           <p>{dates}{stay.visits && !stay.ongoing && ` · ${stay.visits.length} visits`}{dogs > 1 && ` · ${dogs} dogs`}</p>
+          <p>{schedule}</p>
         </div>
         <button className="text-link" type="button" disabled={pending || checkingDogCount}
-          onClick={() => { setMessage(""); resetCopy(); onEditDates(); }}>Edit Dates</button>
+          onClick={() => { setMessage(""); resetCopy(); onEditDates(); }}>Edit Dates &amp; Times</button>
       </div>
       <fieldset className="booking-channels" disabled={pending || checkingDogCount}>
         <legend>How Would You Like to Request?</legend>
@@ -258,7 +241,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
                   resetCopy();
                   setMessage("");
                   if (option.id === "rover") onClearDogCountStatus();
-                  setChannel(option.id);
+                  onChannelChange(option.id);
                 }} />
               {option.icon && <Image className="booking-channel-icon" src={option.icon} width={24} height={24} alt="" unoptimized />}
               <span>{option.label}</span>
@@ -279,10 +262,13 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
           setMessage(bookingPhoneError);
           return;
         }
-        if (!handoffsValid) {
-          setMessage(messages.invalid);
+        const timeIssue = bookingTimeIssue(stay, times, channel);
+        if (timeIssue) {
+          setMessage(timeIssue.message + " Use Edit Dates & Times to update your stay.");
           return;
         }
+        data.set("dropoffTime", times.dropoffTime);
+        data.set("pickupTime", times.pickupTime);
         data.set("service", stay.service);
         data.set("channel", channel);
         data.set("first", stay.first);
@@ -308,21 +294,17 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
           }
         });
       }}>
-        <SavedBookingDetails current={{ ...draft, ...selectedTimes, dogs: channel === "rover" ? [] : selectedDogs }}
+        {times.dropoffTime && <SavedBookingDetails current={{ email, ...times, dogs: channel === "rover" ? [] : selectedDogs }}
           reuseDogs={channel !== "rover"} useEmail={channel === "website"} disabled={pending || busy} onUse={saved => {
             let next = 0;
             const filled = selectedDogs.map(dog => emptyDog(dog) && next < saved.dogs.length ? saved.dogs[next++] : dog);
             if (channel !== "rover" && next > 0) setDogDrafts([...filled, ...dogDrafts.slice(dogs)]);
-            setDraft(previous => ({
-              dropoffTime: selectedTimes.dropoffTime || saved.dropoffTime,
-              pickupTime: selectedTimes.pickupTime || saved.pickupTime,
-              email: previous.email || (channel === "website" ? saved.email : ""),
-            }));
+            if (!email && channel === "website") setEmail(saved.email);
             resetCopy();
             setMessage("");
-          }} />
+          }} />}
         <fieldset disabled={pending} className="booking-inputs">
-          <legend className="sr-only">Dog and Handoff Details</legend>
+          <legend className="sr-only">Dog and Contact Details</legend>
           {channel !== "rover" && selectedDogs.map((dog, index) => {
             const dogName = dog.dogName.trim();
             const dogLabel = dogName || `Dog ${index + 1}`;
@@ -354,23 +336,9 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
             Add Another Dog
           </button>}
           {channel !== "rover" && dogCountStatus && <p role="status">{dogCountStatus}</p>}
-          {dogs > 1 && <p className="calendar-note"><span className="desktop-copy">Same drop-off and pickup times for all dogs.</span><span className="mobile-copy">All dogs share these times.</span></p>}
-          {channel === "rover" && <p className="calendar-note"><span className="desktop-copy">Add times if you’d like to include them in the draft.</span><span className="mobile-copy">Times are optional.</span></p>}
-          <div className="booking-dates">
-            {([["dropoffTime", "Drop-Off Time", stay.first], ["pickupTime", "Pickup Time", pickupDay]] as const).map(([field, label, date]) => (
-              <label key={field}>{label} <small>{stay.visits ? "Each visit" : bookingDateText(date)} · Omaha time</small>
-                <select name={field} required={channel !== "rover"} value={selectedTimes[field]} onChange={event => update(field, event.target.value)}>
-                  <option value="">Select a time</option>
-                  {handoffOptions.map(option => <option key={option.value} value={option.value}
-                    disabled={!ongoingHandoffTimeAllowed(stay.ongoing, option.value)}>{option.label}</option>)}
-                </select>
-              </label>
-            ))}
-          </div>
-          {stay.ongoing?.includes(0) && <p className="calendar-note">Sunday series skip the 1:00–3:15 AM time choices due to clock changes.</p>}
           {channel !== "rover" && <>
             <label>Your Email<input name="email" type="email" autoComplete="email" maxLength={254} required
-              value={draft.email} onChange={event => update("email", event.target.value)} /></label>
+              value={email} onChange={event => { setEmail(event.target.value); setMessage(""); }} /></label>
             <label>Mobile Number (Optional)<input name="customerPhone" type="tel" autoComplete="tel" maxLength={32}
               placeholder={bookingPhoneExample} value={customerPhone} aria-describedby="booking-mobile-help"
               onChange={event => { setCustomerPhone(event.target.value); setMessage(""); }} /></label>
@@ -384,9 +352,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
           {stay.visits && <details className="booking-visit-list" open>
             <summary>{stay.ongoing ? "First Eight Weeks" : `Weekly Daycare Series · ${stay.visits.length} visits`}</summary><p>{seriesDates}</p>
           </details>}
-          {dropoff && <p>Drop-off window {dropoff}</p>}
-          {pickup && <p>Pickup window {pickup}</p>}
-          {(dropoff || pickup) && <p className="calendar-note">{stay.visits ? "These windows repeat on every visit. " : ""}All times are Omaha time.</p>}
+          <p>{schedule}</p>
           {channel !== "rover" && <BookingPriceSummary count={stay.ongoing?.length ?? duration} dogs={dogs} price={price} nights={stay.service === "boarding"} weekly={Boolean(stay.ongoing)} />}
           {channel !== "rover" && <p>
             <span className="desktop-copy">We’ll email our decision. Once approved, we’ll send your calendar details and arrange payment.

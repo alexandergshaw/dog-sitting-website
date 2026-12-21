@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bookingHandoffMessage, storeHandoffDraft, takeHandoffDraft, type HandoffDraft } from "./booking-handoff";
+import { allowedTimes, bookingHandoffMessage, bookingTimeIssue, emptyTimes,
+  storeHandoffDraft, takeHandoffDraft, type HandoffDraft } from "./booking-handoff";
 import { forgetBookingDetails, readSavedBookingDetails, saveBookingDetails } from "./saved-booking-details";
 import type { BookingStay } from "./availability";
 
@@ -23,6 +24,45 @@ const dates = ["2027-04-06", "2027-04-20"];
 const weekly: BookingStay = { service: "daycare", first: dates[0], last: dates[1], visits: dates, dogs: 2 };
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("dates and times step", () => {
+  const beforeVisit = Date.parse("2027-04-05T12:00:00Z");
+  const morningPickup = { dropoffTime: "17:45", pickupTime: "08:15" };
+  const single: BookingStay = { service: "daycare", first: dates[0], last: dates[0] };
+
+  it.each(["website", "nextdoor", "text"] as const)("requires both times before %s requests", channel => {
+    expect(bookingTimeIssue(single, emptyTimes, channel, beforeVisit)?.field).toBe("dropoffTime");
+    expect(bookingTimeIssue(single, { ...times, pickupTime: "" }, channel, beforeVisit)?.field).toBe("pickupTime");
+    expect(bookingTimeIssue(single, times, channel, beforeVisit)).toBeNull();
+  });
+
+  it("allows a date-only Rover handoff but rejects a partial time", () => {
+    expect(bookingTimeIssue(single, emptyTimes, "rover", beforeVisit)).toBeNull();
+    expect(bookingTimeIssue(single, { ...times, dropoffTime: "" }, "rover", beforeVisit)?.field).toBe("dropoffTime");
+  });
+
+  it("allows a morning pickup after an overnight stay and checks the order for each visit", () => {
+    expect(bookingTimeIssue({ ...single, service: "boarding", last: "2027-04-07" }, morningPickup, "website", beforeVisit)).toBeNull();
+    for (const stay of [single, weekly, { ...weekly, ongoing: [2] }]) {
+      expect(bookingTimeIssue(stay, morningPickup, "website", beforeVisit)?.field).toBe("pickupTime");
+      expect(bookingTimeIssue(stay, { ...times, pickupTime: times.dropoffTime }, "website", beforeVisit)?.field).toBe("pickupTime");
+    }
+  });
+
+  it("checks Omaha local time and the quarter-hour grid", () => {
+    expect(bookingTimeIssue(single, times, "website", Date.parse("2027-04-06T12:00:01Z"))?.field).toBe("dropoffTime");
+    expect(bookingTimeIssue(single, { ...times, pickupTime: "14:10" }, "website", beforeVisit)).not.toBeNull();
+  });
+
+  it("excludes unsafe Sunday times and checks clock changes on later visits", () => {
+    const early = { dropoffTime: "02:15", pickupTime: "16:45" };
+    const series = { ...weekly, visits: ["2027-03-07", "2027-03-14"], first: "2027-03-07", last: "2027-03-14" };
+    expect(allowedTimes([0], early)).toEqual({ ...early, dropoffTime: "" });
+    expect(allowedTimes([1], early)).toEqual(early);
+    expect(bookingTimeIssue(series, early, "website", 0)).not.toBeNull();
+    expect(bookingTimeIssue(series, times, "website", 0)).toBeNull();
+  });
+});
 
 describe("booking handoff", () => {
   it("includes only the selected weekly visits, both windows and every dog for Nextdoor", () => {

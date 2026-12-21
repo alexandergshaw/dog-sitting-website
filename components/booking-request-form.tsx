@@ -194,7 +194,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
       </h3>
       <p>{label} · {dates}{dogs > 1 && ` · ${dogs} dogs`}</p>
       {stay.visits && <p>{stay.visits.length} visits · {stay.visits.map(bookingDateText).join(" · ")}</p>}
-      {receipt.reference && <p>Reference <strong>{receipt.reference}</strong></p>}
+      {receipt.reference && <p className="booking-reference">Reference <strong>{receipt.reference}</strong></p>}
       {receipt.status === "already-requested" ? <p>Check your email for a decision, or contact us with your reference.</p> :
         <p>The request for {names} is pending. We’ll email the decision to <strong>{draft.email}</strong>.
           If approved, the email will include your handoff windows and a calendar link.</p>}

@@ -293,86 +293,90 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
         <form className="booking-date-form" onSubmit={event => { event.preventDefault(); if (length) void checkDates(selection); }}>
           <fieldset disabled={checking} className="booking-date-fields">
             <legend className="sr-only">Service and Dates</legend>
-            <div className="booking-service-options" role="group" aria-label="Care Service">
-              {(Object.keys(labels) as CareService[]).map(service => (
-                <button key={service} type="button" aria-pressed={stay.service === service}
-                  onClick={() => updateStay({ ...stay, service })}>
-                  <strong>{labels[service]}</strong><small>{rates[service]}</small>
-                </button>
-              ))}
-            </div>
-            {stay.service === "daycare" && <div className="booking-frequency" role="group" aria-label="Daycare Frequency">
-              <button type="button" aria-pressed={!weeklyMode} onClick={() => chooseFrequency(false)}>One-Time</button>
-              <button type="button" aria-pressed={weeklyMode} onClick={() => chooseFrequency(true)}>Repeat Weekly</button>
-            </div>}
-            <div className="booking-dog-count" role="group" aria-label="Number of Dogs">
-              <strong>Number of Dogs</strong>
-              <button type="button" aria-label="Remove a Dog" disabled={dogs === 1} onClick={() => changeDogCount(dogs - 1)}>−</button>
-              <span role="status" aria-atomic="true">{dogs} {dogs === 1 ? "dog" : "dogs"}</span>
-              <button type="button" aria-label="Add a Dog" disabled={dogs === maxCapacity} onClick={() => changeDogCount(dogs + 1)}>+</button>
-            </div>
-            <div className="booking-dates">
-              <label>{weeklyMode ? "Starts On" : stay.service === "boarding" ? "Drop-Off Date" : "First Day"}
-                <input type="date" min={today} required value={stay.first}
-                  onChange={event => startDate(event.target.value)} />
-              </label>
-              <label>{weeklyMode ? "Repeats Through" : stay.service === "boarding" ? "Pickup Date" : "Last Day"}
-                <input type="date" min={stay.first || today} max={weeklyMode ? weeklyThrough : undefined} required value={stay.last}
-                  onChange={event => { updateStay({ ...stay, last: event.target.value }); showDateMonth(event.target.value); setPickEnd(false); }} />
-              </label>
-            </div>
-            {weeklyMode && <fieldset className="booking-weekdays">
-              <legend>Which Days Each Week?</legend>
-              <div>
-                {weekdayNames.map((name, index) => <label key={name}>
-                  <input type="checkbox" checked={daysSelected.includes(index)} onChange={event => {
-                    setDaysSelected(event.target.checked ? [...daysSelected, index] : daysSelected.filter(day => day !== index));
-                    setSkipped([]);
-                    setCheck(null);
-                    setChanged(false);
-                  }} />
-                  <span className="sr-only">{name}</span><span aria-hidden="true">{weekdays[index]}</span>
-                </label>)}
+            <div className="booking-preferences">
+              <div className="booking-service-options" role="group" aria-label="Care Service">
+                {(Object.keys(labels) as CareService[]).map(service => (
+                  <button key={service} type="button" aria-pressed={stay.service === service}
+                    onClick={() => updateStay({ ...stay, service })}>
+                    <strong>{labels[service]}</strong><small>{rates[service]}</small>
+                  </button>
+                ))}
               </div>
-              <small>Up to eight weeks. Same times each visit.</small>
-            </fieldset>}
-            <div className="calendar-heading">
-              <button type="button" onClick={() => setOffset(offset - 1)} disabled={offset === 0} aria-label="Previous Month">‹</button>
-              <h4 aria-live="polite">{monthLabel.format(first)}</h4>
-              <button type="button" onClick={() => setOffset(offset + 1)} disabled={visibleMonth === finalCalendarDate.slice(0, 7)} aria-label="Next Month">›</button>
+              {stay.service === "daycare" && <div className="booking-frequency" role="group" aria-label="Daycare Frequency">
+                <button type="button" aria-pressed={!weeklyMode} onClick={() => chooseFrequency(false)}>One-Time</button>
+                <button type="button" aria-pressed={weeklyMode} onClick={() => chooseFrequency(true)}>Repeat Weekly</button>
+              </div>}
+              <div className="booking-dog-count" role="group" aria-label="Number of Dogs">
+                <strong>Number of Dogs</strong>
+                <button type="button" aria-label="Remove a Dog" disabled={dogs === 1} onClick={() => changeDogCount(dogs - 1)}>−</button>
+                <span role="status" aria-atomic="true">{dogs} {dogs === 1 ? "dog" : "dogs"}</span>
+                <button type="button" aria-label="Add a Dog" disabled={dogs === maxCapacity} onClick={() => changeDogCount(dogs + 1)}>+</button>
+              </div>
+              <div className="booking-dates">
+                <label>{weeklyMode ? "Starts On" : stay.service === "boarding" ? "Drop-Off Date" : "First Day"}
+                  <input type="date" min={today} required value={stay.first}
+                    onChange={event => startDate(event.target.value)} />
+                </label>
+                <label>{weeklyMode ? "Repeats Through" : stay.service === "boarding" ? "Pickup Date" : "Last Day"}
+                  <input type="date" min={stay.first || today} max={weeklyMode ? weeklyThrough : undefined} required value={stay.last}
+                    onChange={event => { updateStay({ ...stay, last: event.target.value }); showDateMonth(event.target.value); setPickEnd(false); }} />
+                </label>
+              </div>
+              {weeklyMode && <fieldset className="booking-weekdays">
+                <legend>Which Days Each Week?</legend>
+                <div>
+                  {weekdayNames.map((name, index) => <label key={name}>
+                    <input type="checkbox" checked={daysSelected.includes(index)} onChange={event => {
+                      setDaysSelected(event.target.checked ? [...daysSelected, index] : daysSelected.filter(day => day !== index));
+                      setSkipped([]);
+                      setCheck(null);
+                      setChanged(false);
+                    }} />
+                    <span className="sr-only">{name}</span><span aria-hidden="true">{weekdays[index]}</span>
+                  </label>)}
+                </div>
+                <small>Up to eight weeks. Same times each visit.</small>
+              </fieldset>}
             </div>
-            <p id="calendar-availability-help" className="calendar-note calendar-key">
-              Each date shows open spots for the selected service.
-            </p>
-            <div className="calendar-grid" role="group" aria-label="Day-by-Day Availability" aria-describedby="calendar-availability-help">
-              {weekdays.map(day => <span className="calendar-weekday" key={day}>{day}</span>)}
-              {cells.map((date, index) => {
-                if (!date) return <span aria-hidden="true" key={`blank-${index}`} />;
-                const past = date < today;
-                const count = past || !availabilityReady ? undefined : slotsForService(monthSlots?.[date], stay.service);
-                const range = weeklyMode ? visits.includes(date) : stay.last && date >= stay.first && date <= stay.last;
-                const edge = weeklyMode ? visits.includes(date) : date === stay.first || date === stay.last;
-                const day = Number(date.slice(-2));
-                const slotText = !availabilityReady ? "—" : count === undefined ? "Closed" :
-                  count === 0 ? "Full" : `${count} open`;
-                const extra = !availabilityReady ? ", availability unavailable" :
-                  count && count < dogs ? `, too few for ${dogs} dogs` : "";
-                // Keep the visible day and status separate for label matching as well as layout.
-                const content = <><time dateTime={date}>{day}</time>
-                  {!past && <>{" "}<small>{slotText}</small></>}</>;
-                return past ? <span className="calendar-day calendar-past" key={date}>{content}</span> :
-                  <button className="calendar-day calendar-open" key={date} type="button"
-                    disabled={!count} data-availability={!availabilityReady ? "unknown" :
-                      count === undefined ? "closed" : count === 0 ? "full" : "open"}
-                    data-in-range={range ? "true" : undefined} aria-pressed={edge}
-                    aria-label={`${day} ${slotText}, ${bookingDateWithYear(date)}${extra}`}
-                    onClick={() => {
-                      if (pickEnd && date >= stay.first) {
-                        updateStay({ ...stay, last: date });
-                        setPickEnd(false);
-                      } else startDate(date);
-                    }}>{content}</button>;
-              })}
+            <div className="booking-month-panel">
+              <div className="calendar-heading">
+                <button type="button" onClick={() => setOffset(offset - 1)} disabled={offset === 0} aria-label="Previous Month">‹</button>
+                <h4 aria-live="polite">{monthLabel.format(first)}</h4>
+                <button type="button" onClick={() => setOffset(offset + 1)} disabled={visibleMonth === finalCalendarDate.slice(0, 7)} aria-label="Next Month">›</button>
+              </div>
+              <p id="calendar-availability-help" className="calendar-note calendar-key">
+                Each date shows open spots for the selected service.
+              </p>
+              <div className="calendar-grid" role="group" aria-label="Day-by-Day Availability" aria-describedby="calendar-availability-help">
+                {weekdays.map(day => <span className="calendar-weekday" key={day}>{day}</span>)}
+                {cells.map((date, index) => {
+                  if (!date) return <span aria-hidden="true" key={`blank-${index}`} />;
+                  const past = date < today;
+                  const count = past || !availabilityReady ? undefined : slotsForService(monthSlots?.[date], stay.service);
+                  const range = weeklyMode ? visits.includes(date) : stay.last && date >= stay.first && date <= stay.last;
+                  const edge = weeklyMode ? visits.includes(date) : date === stay.first || date === stay.last;
+                  const day = Number(date.slice(-2));
+                  const slotText = !availabilityReady ? "—" : count === undefined ? "Closed" :
+                    count === 0 ? "Full" : `${count} open`;
+                  const extra = !availabilityReady ? ", availability unavailable" :
+                    count && count < dogs ? `, too few for ${dogs} dogs` : "";
+                  // Keep the visible day and status separate for label matching as well as layout.
+                  const content = <><time dateTime={date}>{day}</time>
+                    {!past && <>{" "}<small>{slotText}</small></>}</>;
+                  return past ? <span className="calendar-day calendar-past" key={date}>{content}</span> :
+                    <button className="calendar-day calendar-open" key={date} type="button"
+                      disabled={!count} data-availability={!availabilityReady ? "unknown" :
+                        count === undefined ? "closed" : count === 0 ? "full" : "open"}
+                      data-in-range={range ? "true" : undefined} aria-pressed={edge}
+                      aria-label={`${day} ${slotText}, ${bookingDateWithYear(date)}${extra}`}
+                      onClick={() => {
+                        if (pickEnd && date >= stay.first) {
+                          updateStay({ ...stay, last: date });
+                          setPickEnd(false);
+                        } else startDate(date);
+                      }}>{content}</button>;
+                })}
+              </div>
             </div>
           </fieldset>
           {weeklyMode && visits.length > 0 && <details className="booking-visit-list" open>

@@ -3,6 +3,18 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Calendar and Venmo buttons in guest email
+
+- The focused Vitest run for booking-requests, booking-calendar-email and
+  booking-payment passed all 32 tests. TypeScript and scoped ESLint passed.
+  The calendar link appears inside the handoff block before payment. Both
+  buttons retain their destinations and plain-text labels. Declines and
+  cancellations have neither logo. A retry from before the rollout keeps its
+  original layout for the same email delivery key.
+- The site serves Google's [Calendar icon](https://www.gstatic.com/images/branding/product/2x/calendar_2020q4_48dp.png)
+  and the white wordmark from [Venmo's brand kit](https://venmo.com/about/brand)
+  from the public email directory. Confirmation tests use simulated delivery.
+
 ## Venmo in booking confirmations
 
 - The focused Vitest run for booking-payment, booking-requests and

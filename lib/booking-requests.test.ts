@@ -200,6 +200,8 @@ describe("private booking request queue", () => {
     expect(body.subject).toContain("Booking Request Declined");
     expect(body.text).toContain("Try next week");
     expect(body.text).not.toContain("Add to Calendar");
+    expect(body.html).not.toContain("/email/google-calendar.png");
+    expect(body.html).toContain("Check Other Dates");
     expect(body.attachments).toBeUndefined();
     expect(JSON.stringify(body)).not.toContain(request.customerPhone);
   });
@@ -320,6 +322,13 @@ describe("private booking request queue", () => {
     const url = "https://venmo.com/u/omahadogden?txn=pay&amount=35.19&note=Omaha%20Dog%20Den";
     expect(payload.text).toContain("Pay with Venmo\n" + url + "\n");
     expect(payload.html).toContain('href="' + url.replaceAll("&", "&amp;") + '"');
+    const handoff = payload.html.split("Your Handoff Windows")[1].split("</div>")[0];
+    const total = payload.html.split("Booking Total · $35.19")[1].split("</div>")[0];
+    expect(handoff).toMatch(/Pickup window:[\s\S]*<a href="https:\/\/omahadogden\.com\/api\/booking-calendar\/1\?key=[^"]+"[^>]*><img src="https:\/\/omahadogden\.com\/email\/google-calendar\.png"[^>]*alt=""[^>]*>.*Add to Calendar.*<\/a>/);
+    expect(total).toMatch(/<a href="https:\/\/venmo\.com\/u\/omahadogden[^"]*" aria-label="Pay with Venmo"[^>]*>Pay with <img src="https:\/\/omahadogden\.com\/email\/venmo-white\.png"[^>]*alt="Venmo"[^>]*><\/a>/);
+    expect(payload.html.match(/<a href=/g)).toHaveLength(2);
+    expect(payload.text).toMatch(/Your Handoff Windows[\s\S]*Add to Calendar\nhttps:\/\/omahadogden\.com\/api\/booking-calendar\/1\?key=.*\n\nA Note From Alex and Sarah[\s\S]*Booking Total[\s\S]*Pay with Venmo/);
+    expect(payload.text).not.toContain(".png");
     for (const body of [payload.html, payload.text]) {
       expect(body).toContain("Booking Total · $35.19");
       expect(body).toContain("@omahadogden");
@@ -330,6 +339,25 @@ describe("private booking request queue", () => {
     expect(calendar).not.toContain("Venmo");
     expect(calendar).toContain("DTSTART:20261215T183000Z");
     expect(fetchMock.mock.calls[1][1].body).toBe(options.body);
+  });
+
+  it("keeps the previous button layout for a confirmation first attempted before the logo rollout", async () => {
+    vi.stubEnv("DOG_DEN_ADMIN_ACCESS_KEY", "fixture");
+    vi.stubEnv("RESEND_API_KEY", "fixture");
+    vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", send);
+    const details = { dogName: "Nell", weight: 12, crateTrained: true, dropoff: day + "T13:00", pickup: day + "T17:00" };
+    store.value = { requests: [{ ...booking(1), details, status: "approved", confirmationEmail: {
+      approvedAt: Date.now() - 300_000, nextAttempt: Date.now(), sendingUntil: Date.now() - 275_000,
+      details, branded: true, totalCents: 2000,
+    } }] };
+    await retryGuestConfirmations();
+    const message = JSON.parse(send.mock.calls[0][1].body);
+    expect(message.html).not.toContain("/email/");
+    for (const body of [message.html, message.text]) {
+      expect(body).toMatch(/Pay with Venmo[\s\S]*Add to Calendar/);
+    }
   });
 
   it("keeps the amount when retimed before first send and drops it on cancellation", async () => {
@@ -352,9 +380,11 @@ describe("private booking request queue", () => {
     expect(send.mock.calls[0][1].body).toContain("amount=20.25");
     expect(send.mock.calls[1][1].body).toContain("Booking Cancelled");
     expect(send.mock.calls[1][1].body).not.toContain("Venmo");
+    expect(send.mock.calls[1][1].body).not.toContain("google-calendar.png");
   });
 
   it.each([200, 503])("only carries a payment forward when the prior email was unconfirmed (HTTP %i)", async (status) => {
+    vi.stubEnv("DOG_DEN_ADMIN_ACCESS_KEY", "fixture");
     vi.stubEnv("RESEND_API_KEY", "fixture");
     vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
     const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status }))
@@ -377,6 +407,7 @@ describe("private booking request queue", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const options = fetchMock.mock.calls[1][1];
     expect(options.headers["Idempotency-Key"]).toBe("omaha-guest-confirmation/1/1");
+    expect(options.body).toContain("google-calendar.png");
     expect(fetchMock.mock.calls[0][1].body).toContain("Pay with Venmo");
     if (status === 200) expect(options.body).not.toContain("Venmo");
     else {

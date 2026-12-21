@@ -158,6 +158,11 @@ export async function notifyGuestOfApproval(id: string) {
   const payment = request.status === "approved" && !declined && !cancelled
     ? paymentBlock(email?.totalCents, Boolean(request.ongoing), email?.change === "updated") : undefined;
   const calendarUrl = hasCalendar ? bookingCalendarUrl(request.id) : null;
+  const calendarAction = calendarUrl ? {
+    label: request.ongoing ? "Add Weekly Schedule to Calendar" : request.visits ? "Add All Visits to Calendar" : "Add to Calendar",
+    url: calendarUrl,
+  } : undefined;
+  if (payment?.action && email?.inlineButtons) payment.action.logo = "venmo";
   const calendar = hasCalendar ? bookingCalendarFile({ ...request, details }) : null;
   const subject = declined ? "Booking Request Declined" : cancelled ? "Booking Cancelled" :
     email?.change === "updated" ? "Booking Updated" : "Booking Confirmed";
@@ -168,12 +173,13 @@ export async function notifyGuestOfApproval(id: string) {
       ...(request.channel || declined ? [{ heading: "Request " + bookingReference(request.id), lines: declined ?
         ["We couldn’t accept this request for " + bookingDateSummary(request) + "."] : [] }] : []),
       ...(declined ? [] : cancelled ? [{ heading: "Calendar Update", lines: ["If you added the handoffs to your calendar, remove those events."] }] :
-        [{ heading: "Your Handoff Windows", lines: handoffLines(request, details) }]),
+        [{ heading: "Your Handoff Windows", lines: handoffLines(request, details),
+          action: email.inlineButtons && calendarAction ? { ...calendarAction, logo: "google-calendar" as const } : undefined }]),
       ...(email.note ? [{ heading: "A Note From Alex and Sarah", lines: [email.note] }] : []),
       ...(payment ? [payment] : []),
     ],
-    action: calendarUrl ? { label: request.ongoing ? "Add Weekly Schedule to Calendar" : request.visits ? "Add All Visits to Calendar" : "Add to Calendar", url: calendarUrl } :
-      declined ? { label: "Check Other Dates", url: siteUrl + "/#availability" } : undefined,
+    action: declined ? { label: "Check Other Dates", url: siteUrl + "/#availability" } :
+      email.inlineButtons ? undefined : calendarAction,
     note: cancelled || declined ? "Reply if you’d like to arrange different dates." : email.change === "updated" ?
       "If you already saved the previous handoff times, replace them with the updated times here." :
       payment ? "Reply to this email if you have questions or need to change your plans." :

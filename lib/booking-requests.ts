@@ -26,7 +26,7 @@ export type BookingRequest = CalendarBooking & {
   requestEmail?: { attempts: number; lastAttempt: number; nextAttempt: number; availability?: BookingAvailability };
   confirmationEmail?: {
     approvedAt: number; nextAttempt: number; details?: BookingDetails; sentAt?: number; sendingUntil?: number; version?: number;
-    branded?: boolean; note?: string; totalCents?: number; change?: "updated" | "cancelled" | "declined";
+    branded?: boolean; inlineButtons?: boolean; note?: string; totalCents?: number; change?: "updated" | "cancelled" | "declined";
   };
   alerts?: AlertAttempt[];
 };
@@ -215,8 +215,10 @@ export function claimGuestConfirmation(id: string) {
     const request = queue.requests.find(item => item.id === id);
     const now = Date.now();
     if (!request?.confirmationEmail || queue.change?.id === id || !canSendGuestConfirmation(request, now)) return { value: null };
-    const claimed = { ...request.confirmationEmail, nextAttempt: now + 5 * 60_000, sendingUntil: now + alertLeaseMs,
-      details: request.confirmationEmail.details ?? request.details };
+    const email = request.confirmationEmail;
+    // A retry with the same Resend idempotency key must keep the first attempt's layout.
+    const claimed = { ...email, nextAttempt: now + 5 * 60_000, sendingUntil: now + alertLeaseMs,
+      inlineButtons: email.inlineButtons ?? !email.sendingUntil, details: email.details ?? request.details };
     const next = { ...request, confirmationEmail: claimed };
     return { next: { ...queue, requests: queue.requests.map(item => item.id === id ? next : item) }, value: next };
   });

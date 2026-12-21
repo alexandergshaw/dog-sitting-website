@@ -7,10 +7,21 @@ function escapeHtml(value: string) {
   })[character]!);
 }
 
-type EmailAction = { label: string; url: string };
+type EmailAction = { label: string; url: string; logo?: "google-calendar" | "venmo" };
 export type EmailBlock = { heading?: string; lines: string[]; action?: EmailAction };
 
+function logoButton({ label, url, logo }: EmailAction) {
+  const venmo = logo === "venmo";
+  const colors = venmo ? "background:#15538a;border:1px solid #15538a;color:#ffffff;" :
+    "background:#ffffff;border:1px solid #a7b9c8;color:#173959;";
+  const content = venmo
+    ? `Pay with <img src="${siteUrl}/email/venmo-white.png" width="85" height="16" alt="Venmo" style="vertical-align:middle;margin-left:4px;border:0;color:#ffffff;font:700 15px Arial,sans-serif;">`
+    : `<img src="${siteUrl}/email/google-calendar.png" width="24" height="24" alt="" style="vertical-align:middle;margin-right:8px;border:0;"><span style="vertical-align:middle;">${escapeHtml(label)}</span>`;
+  return `<p style="margin:14px 0 0;max-width:312px;"><a href="${escapeHtml(url)}" aria-label="${escapeHtml(label)}" style="display:block;${colors}border-radius:6px;text-align:center;text-decoration:none;font-weight:700;font-size:16px;line-height:24px;padding:11px 12px;mso-padding-alt:11px 12px;">${content}</a></p>`;
+}
+
 function actionMarkup(action: EmailAction, color = "#234e3d", margin = "20px 0") {
+  if (action.logo) return logoButton(action);
   return `<p style="margin:${margin};"><a href="${escapeHtml(action.url)}" style="display:inline-block;background:${color};color:#fffefa;border:1px solid ${color};text-decoration:none;font-weight:700;font-size:16px;line-height:1.35;padding:12px 18px;mso-padding-alt:0;text-underline-color:${color};"><!--[if mso]><i style="mso-font-width:150%;mso-text-raise:18pt" hidden>&emsp;</i><![endif]--><span style="mso-text-raise:9pt;">${escapeHtml(action.label)}</span><!--[if mso]><i style="mso-font-width:150%" hidden>&emsp;&#8203;</i><![endif]--></a></p>`;
 }
 

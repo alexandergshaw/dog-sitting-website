@@ -14,6 +14,39 @@ const request: BookingRequest = {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("booking calendar email", () => {
+  it("excludes skipped handoffs and uses their original recurring IDs when a visit moves", () => {
+    const refs = (day: string) => ({
+      stay: { id: "stay", originalStart: day },
+      dropoff: { id: "dropoff", originalStart: day + "T13:30:00Z" },
+      pickup: { id: "pickup", originalStart: day + "T21:30:00Z" },
+    });
+    const file = bookingCalendarFile({ ...request, ongoing: [5], visitExceptions: {
+      "2027-03-19": { times: null, instances: refs("2027-03-19") },
+      "2027-03-26": { times: { dropoff: "2027-03-27T10:15", pickup: "2027-03-27T18:00" },
+        instances: refs("2027-03-26"), version: 2 },
+    } })!;
+    expect(file.match(/BEGIN:VEVENT/g)).toHaveLength(4);
+    expect(file.match(/RRULE:FREQ=WEEKLY/g)).toHaveLength(2);
+    expect(file.match(/SEQUENCE:3/g)).toHaveLength(4);
+    expect(file).toContain("EXDATE;TZID=America/Chicago:20270319T083000");
+    expect(file).toContain("EXDATE;TZID=America/Chicago:20270319T163000");
+    expect(file).toContain("RECURRENCE-ID;TZID=America/Chicago:20270326T083000");
+    expect(file).toContain("RECURRENCE-ID;TZID=America/Chicago:20270326T163000");
+    expect(file).toContain("DTSTART:20270327T144500Z");
+    expect(file).toContain("DTSTART:20270327T223000Z");
+    expect(file).not.toContain("COUNT=");
+  });
+  it("preserves the second 1:45 AM during Omaha's fall-back hour when a visit moves", () => {
+    const file = bookingCalendarFile({ ...request, ongoing: [5], visitExceptions: {
+      "2027-11-05": { times: { dropoff: "2027-11-07T02:15", pickup: "2027-11-07T12:00" }, instances: {
+        stay: { id: "stay", originalStart: "2027-11-05" },
+        dropoff: { id: "drop", originalStart: "2027-11-05T13:30:00Z" },
+        pickup: { id: "pick", originalStart: "2027-11-05T21:30:00Z" },
+      } },
+    } })!;
+    expect(file).toContain("RECURRENCE-ID;TZID=America/Chicago:20271105T083000");
+    expect(file).toContain("DTSTART:20271107T074500Z");
+  });
   it("exports recurring Omaha time windows without embedding a finite visit list", () => {
     const file = bookingCalendarFile({ ...request, ongoing: [5], details: { ...details, dropoff: "2027-03-12T00:15" } })!;
     expect(file.match(/BEGIN:VEVENT/g)).toHaveLength(2);

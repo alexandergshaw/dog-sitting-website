@@ -506,6 +506,9 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .schedule-obligation { padding: .45rem .6rem; border: 1px solid var(--line); overflow-wrap: anywhere; }
 .schedule-obligation summary, .schedule-booking-controls summary { min-height: 44px; align-content: center; cursor: pointer; font-weight: 650; }
 .schedule-booking-controls > :empty { display: none; }
+.schedule-visit-controls { flex-basis: 100%; min-width: 0; }
+.schedule-visit-controls summary { min-height: 44px; align-content: center; cursor: pointer; }
+.schedule-visit-controls > .admin-form { margin-bottom: .4rem; }
 .schedule-obligation-form { margin: .35rem 0 .65rem; }
 .schedule-obligation-form :is(input, select) { min-width: 0; }
 @media (max-width: 620px) {

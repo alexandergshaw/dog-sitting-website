@@ -2,11 +2,13 @@ import { createHash } from "node:crypto";
 import { bookingHasFuture, bookingOccursOn, finalCalendarDate, isCalendarDay, omahaToday, type CareService } from "./availability";
 import { bookingDogNames, confirmationWindow, handoffWindow, omahaTimeZone, omahaTimestamp } from "./booking-details";
 import type { BookingRequest } from "./booking-requests";
+import { ongoingVisitOn, type VisitTimes } from "./booking-visit";
 import { bookingOccupancy, googleEventRange, googleEventTimestamp, projectRoverHandoffs, roverUnpairedRange, shiftDay, type GoogleEvent, type GoogleSettings } from "./google-bookings";
 
 export type ScheduleStay = {
   id: string; name: string; dogs?: number; service: CareService; source: "Website" | "Rover";
   dates?: { first: string; last: string; occupiedThrough?: string };
+  occurrence?: { original: string; times: VisitTimes; version: number };
 };
 type HandoffKind = "dropoff" | "pickup";
 export type ScheduleHandoff = { id: string; legacyDriveId?: string; stay: ScheduleStay; kind: HandoffKind; time?: number; label?: string };
@@ -61,22 +63,31 @@ export function buildSchedule(
     const day = days.get(date);
     if (!day) return;
     const handoffId = (role: HandoffKind) => createHash("sha256")
-      .update(JSON.stringify([stay.source, roverEventId ?? stay.id, date, role])).digest("hex");
+      .update(JSON.stringify([stay.source, roverEventId ?? stay.id, stay.occurrence?.original ?? date, role])).digest("hex");
     const legacyDriveId = roverEventId ? handoffId(kind === "dropoff" ? "pickup" : "dropoff") : undefined;
     day.handoffs.push({ id: handoffId(kind), legacyDriveId, stay, kind, ...when });
   }
 
   for (const booking of requests) {
     if (booking.status !== "approved" || !isCalendarDay(booking.first) || !isCalendarDay(booking.last) ||
-        booking.first > dates.at(-1)! || !bookingHasFuture(booking, dates[0])) continue;
+        (!booking.ongoing && booking.first > dates.at(-1)!) || !bookingHasFuture(booking, dates[0])) continue;
     const stay: ScheduleStay = {
       id: booking.id, name: booking.details ? bookingDogNames(booking.details) : "Dog name unavailable",
       dogs: booking.dogs, source: "Website", service: booking.service,
       dates: { first: booking.first, last: booking.last },
     };
     for (const [date, day] of days) {
+      if (booking.ongoing) {
+        const occurrence = ongoingVisitOn(booking, date);
+        if (!occurrence) continue;
+        const care = { ...stay, occurrence, dates: { first: date, last: date } };
+        day.stays.push(care);
+        handoff(care, date, "dropoff", websiteTime(occurrence.times.dropoff));
+        handoff(care, date, "pickup", websiteTime(occurrence.times.pickup));
+        continue;
+      }
       const visit = bookingOccursOn(booking, date);
-      if (visit) day.stays.push(booking.ongoing ? { ...stay, dates: { first: date, last: date } } : stay);
+      if (visit) day.stays.push(stay);
       if (booking.visits ? visit : date === booking.first) {
         handoff(stay, date, "dropoff", websiteTime(booking.details && date + booking.details.dropoff.slice(10)));
       }

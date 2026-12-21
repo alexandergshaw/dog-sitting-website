@@ -22,6 +22,23 @@ const weekly: BookingRequest = {
 };
 
 describe("owner schedule", () => {
+  it("follows a moved visit with the same drive IDs and omits only a skipped visit", () => {
+    const series = { ...weekly, ongoing: [1, 5] };
+    const week = ["2027-04-05", "2027-04-06", "2027-04-09", "2027-04-12"];
+    const before = buildSchedule(week, [series], []).days;
+    const ref = { id: "fixture", originalStart: "2027-04-05" };
+    const instances = { stay: ref, pickup: ref, dropoff: ref };
+    const times = { dropoff: "2027-04-06T10:15", pickup: "2027-04-06T18:30" };
+    const after = buildSchedule(week, [{ ...series, visitExceptions: {
+      "2027-04-05": { times, instances }, "2027-04-09": { times: null, instances },
+    } }], []).days;
+    expect(after.map(day => day.stays.length)).toEqual([0, 1, 0, 1]);
+    expect(after.map(day => day.handoffs.length)).toEqual([0, 2, 0, 2]);
+    expect(after[1].stays[0].occurrence).toEqual({ original: week[0], times, version: 1 });
+    expect(after[1].handoffs.map(item => item.id)).toEqual(before[0].handoffs.map(item => item.id));
+    expect(after[1].handoffs[0].label).toMatch(/9:45.*10:45/);
+    expect(after[3]).toEqual(before[3]);
+  });
   it("keeps an ongoing series and its paired handoffs visible beyond its initial window", () => {
     const later = ["2027-04-05", "2027-04-06", "2027-04-09"];
     const { days } = buildSchedule(later, [{ ...weekly, ongoing: [1, 5] }], []);

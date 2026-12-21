@@ -3,6 +3,16 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Single visits in ongoing daycare
+
+- The focused Vitest run for admin-schedule, booking-requests, google-calendar,
+  booking-calendar-email and owner-alerts passed all 52 tests. The Next.js
+  production build and nonincremental TypeScript check also passed locally.
+- The provider fixture checks instance identity, concurrent changes, partial
+  failure and retry, and cancellation after a move. Schedule tests cover drive
+  assignments, reminders, subsequent visits and a fall-back time change.
+  These checks use synthetic Google events and send no customer messages.
+
 ## Omaha Dog Den public site refresh
 
 - The production build passed. A local HTTP smoke check verified the home,

@@ -9,7 +9,7 @@ import { loadScheduleObligations, scheduleDate } from "@/lib/schedule-obligation
 import { siteAvailability } from "@/lib/site-content";
 import { saveScheduleDrive } from "./schedule-actions";
 import { BoardingTimeline, EditCapacityLink, OpenSpots } from "./boarding-timeline";
-import { BookingChangeControls } from "./booking-change-controls";
+import { BookingChangeControls, OngoingVisitControls } from "./booking-change-controls";
 import { AddObligation, Obligation, obligationTime } from "./schedule-obligation-controls";
 
 const dateRange = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -161,7 +161,11 @@ export async function CareCalendar({ date, notice, capacity, sources }: {
                         <h4>Dogs in Care</h4>
                         {daycare.length > 0 && <>
                           <h5>Daycare</h5>
-                          <ul>{daycare.map(stay => <li key={stay.source + stay.id} className="schedule-stay"><StayLabel stay={stay} /></li>)}</ul>
+                          <ul>{daycare.map(stay => <li key={stay.source + stay.id} className="schedule-stay">
+                            <StayLabel stay={stay} />
+                            {stay.occurrence && <OngoingVisitControls id={stay.id} dog={stay.name} date={day.date} today={today}
+                              {...stay.occurrence} change={change} approval={approval} />}
+                          </li>)}</ul>
                         </>}
                         {boarding.length > 0 && <>
                           <h5>Boarding</h5>

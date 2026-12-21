@@ -2,8 +2,9 @@ import { getVercelOidcToken } from "@vercel/oidc";
 import { Temporal } from "@js-temporal/polyfill";
 import { type AuthClient, IdentityPoolClient, JWT } from "google-auth-library";
 import { unstable_cache } from "next/cache";
-import { advanceBookingDate, datesInRange, finalCalendarDate, type BookingStay, initialAvailabilityRange, weeklyRule } from "./availability";
+import { advanceBookingDate, datesInRange, finalCalendarDate, initialAvailabilityRange, weeklyRule } from "./availability";
 import { daycareVisitDetails, handoffWindow, omahaTimeZone, weeklyHandoffRule, type BookingDetails } from "./booking-details";
+import type { VisitInstances, VisitSchedule, VisitTimes } from "./booking-visit";
 import { readAdminDocument } from "./admin-store";
 import { type GoogleEvent, type GoogleSettings, indexGoogleBookings, roverHandoffLookaroundDays, serviceLabel, shiftDay } from "./google-bookings";
 
@@ -180,7 +181,7 @@ export async function recentGoogleBookings(settings: GoogleSettings, today: stri
   }
 }
 
-export type CalendarBooking = BookingStay & {
+export type CalendarBooking = VisitSchedule & {
   id: string;
   dogs: number;
   details?: BookingDetails;
@@ -325,6 +326,93 @@ function googleEvent(url: string, signal?: AbortSignal) {
     if (error instanceof GoogleCalendarError && (error.status === 404 || error.status === 410)) return null;
     throw error;
   });
+}
+
+const visitParts = ["stay", "dropoff", "pickup"] as const;
+type VisitPart = typeof visitParts[number];
+
+function visitMaster(id: string, part: VisitPart) {
+  return eventId(id) + (part === "stay" ? "" : part === "dropoff" ? "d" : "p");
+}
+
+function visitEventTimes(part: VisitPart, times: VisitTimes) {
+  if (part === "stay") {
+    const date = times.dropoff.slice(0, 10);
+    return { start: { date }, end: { date: shiftDay(date, 1) } };
+  }
+  const { start, end } = handoffWindow(times[part]);
+  return { start: { dateTime: start, timeZone: omahaTimeZone }, end: { dateTime: end, timeZone: omahaTimeZone } };
+}
+
+function matchingDate(actual: GoogleEvent["start"], expected: GoogleEvent["start"]) {
+  return Boolean(actual && expected && (expected.date ? actual.date === expected.date :
+    actual.dateTime && expected.dateTime && Date.parse(actual.dateTime) === Date.parse(expected.dateTime)));
+}
+
+export async function findGoogleVisitInstances(calendarId: string, booking: CalendarBooking, original: string): Promise<VisitInstances> {
+  const base = booking.details && daycareVisitDetails(booking.details, original);
+  if (!booking.ongoing || !base) throw new Error("The original visit could not be identified");
+  const signal = AbortSignal.timeout(16_000);
+  const find = async (part: VisitPart) => {
+    const master = visitMaster(booking.id, part);
+    const expected = visitEventTimes(part, base).start;
+    const query = new URLSearchParams({
+      timeMin: shiftDay(original, -2) + "T00:00:00Z",
+      timeMax: advanceBookingDate(original, 3) + "T23:59:59Z",
+      showDeleted: "true",
+      fields: "nextPageToken,items(id,recurringEventId,originalStartTime)",
+    });
+    const result = await authorized<{ items?: GoogleEvent[]; nextPageToken?: string }>(
+      eventsUrl(calendarId) + "/" + master + "/instances?" + query, undefined, signal);
+    const matches = result.items?.filter(event => event.recurringEventId === master &&
+      matchingDate(event.originalStartTime, expected));
+    if (result.nextPageToken || matches?.length !== 1 || !matches[0].id || matches[0].id === master) {
+      throw new Error("The original Google visit was not uniquely identified");
+    }
+    return { id: matches[0].id, originalStart: expected.date ?? expected.dateTime! };
+  };
+  const [stay, dropoff, pickup] = await Promise.all(visitParts.map(find));
+  return { stay, dropoff, pickup };
+}
+
+export async function syncGoogleVisit(calendarId: string, booking: CalendarBooking, instances: VisitInstances,
+  from: VisitTimes, to: VisitTimes | null, beforeWrite: () => Promise<boolean>) {
+  const signal = AbortSignal.timeout(22_000);
+  const changes = await Promise.all(visitParts.map(async part => {
+    const saved = instances[part];
+    const master = visitMaster(booking.id, part);
+    if (saved.id === master) throw new Error("The visit identifier points to the series");
+    const url = eventsUrl(calendarId) + "/" + encodeURIComponent(saved.id);
+    const original = part === "stay" ? { date: saved.originalStart } : { dateTime: saved.originalStart };
+    const current = await googleEvent(url, signal);
+    const matches = (event: GoogleEvent | null) => Boolean(event?.id === saved.id && event.recurringEventId === master &&
+      matchingDate(event.originalStartTime, original));
+    const next = to ? visitEventTimes(part, to) : null;
+    const reached = (event: GoogleEvent | null) => matches(event) && (next ?
+      event?.status !== "cancelled" && matchingDate(event?.start, next.start) && matchingDate(event?.end, next.end) :
+      event?.status === "cancelled");
+    if (reached(current)) return;
+    const previous = visitEventTimes(part, from);
+    if (!matches(current) || !current?.etag || current.status === "cancelled" ||
+        !matchingDate(current.start, previous.start) || !matchingDate(current.end, previous.end)) {
+      throw new Error("The Google visit was changed outside the Care Calendar");
+    }
+    return { url, etag: current.etag, body: next ?? { status: "cancelled" }, reached };
+  }));
+  // A first attempt can still release the booking lock if any source was missing or changed.
+  // From this point on an interrupted request must resume the same provider instances.
+  if (!await beforeWrite()) throw new Error("The visit change is no longer reserved");
+  await Promise.all(changes.map(async change => {
+    if (!change) return;
+    try {
+      const saved = await authorized<GoogleEvent>(change.url + "?sendUpdates=none", change.body, signal,
+        { method: "PATCH", etag: change.etag });
+      if (change.reached(saved)) return;
+    } catch {
+      // A response may be lost after Google saves the instance.
+    }
+    if (!change.reached(await googleEvent(change.url, signal))) throw new Error("Google visit sync is incomplete");
+  }));
 }
 
 export async function writeGoogleHandoffs(calendarId: string, booking: CalendarBooking, reschedule = false) {

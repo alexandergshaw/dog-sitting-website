@@ -19,6 +19,8 @@ export type GoogleEvent = {
   start?: GoogleEventDate;
   end?: GoogleEventDate;
   recurrence?: string[];
+  recurringEventId?: string;
+  originalStartTime?: GoogleEventDate;
   extendedProperties?: { private?: Record<string, string> };
 };
 type GoogleEventDate = { date?: string; dateTime?: string; timeZone?: string };

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { googleBookings, googleServiceEmail, recentGoogleBookings, removeGoogleBooking, writeGoogleBooking, writeGoogleHandoffs, type CalendarBooking } from "./google-calendar";
 import type { GoogleEvent, GoogleSettings } from "./google-bookings";
+import { findGoogleVisitInstances, syncGoogleVisit } from "./google-calendar";
 
 const mocks = vi.hoisted(() => ({
   oidcToken: vi.fn(async () => "vercel-identity"),
@@ -49,6 +50,91 @@ afterEach(() => {
   mocks.cached.mockReset();
   vi.restoreAllMocks();
   vi.clearAllMocks();
+});
+
+describe("ongoing daycare visit sync", () => {
+  const original = "2027-04-06";
+  const from = { dropoff: original + "T08:15", pickup: original + "T17:45" };
+  const to = { dropoff: "2027-04-07T10:15", pickup: "2027-04-07T18:00" };
+  const booking: CalendarBooking = {
+    id: "1234", dogs: 1, service: "daycare", first: original, last: original, ongoing: [2, 4],
+    details: { ...from, dogName: "Fern", weight: 12, crateTrained: true },
+  };
+  const calendar = settings.bookingCalendarId;
+  function setup() {
+    configure(audience, email);
+    const events = new Map<string, GoogleEvent>();
+    const writes: { id: string; body: GoogleEvent; etag: string | null; updates: string | null }[] = [];
+    for (const [part, start, end] of [
+      ["", { date: original }, { date: "2027-04-07" }],
+      ["d", { dateTime: original + "T12:45:00Z" }, { dateTime: original + "T13:45:00Z" }],
+      ["p", { dateTime: original + "T22:15:00Z" }, { dateTime: original + "T23:15:00Z" }],
+    ] as const) {
+      const parent = "dogden1234" + part;
+      const id = parent + "_original";
+      events.set(id, { id, etag: "v1", status: "confirmed", recurringEventId: parent, originalStartTime: start, start, end });
+    }
+    let failPickup = true;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit) => {
+      const url = new URL(input);
+      const [id, action] = url.pathname.split("/events/")[1].split("/");
+      if (action === "instances") {
+        const current = events.get(id + "_original")!;
+        const other = { ...current, id: id + "_other", originalStartTime: { date: "2027-04-08" } };
+        return Response.json({ items: [other, current] });
+      }
+      const event = events.get(id);
+      if (!event) return new Response(null, { status: 404 });
+      if (init.method === "GET") return Response.json(event);
+      if (init.method !== "PATCH") throw new Error("Unexpected mutation");
+      const body = JSON.parse(String(init.body));
+      writes.push({ id, body, etag: new Headers(init.headers).get("if-match"), updates: url.searchParams.get("sendUpdates") });
+      if (failPickup && id === "dogden1234p_original") {
+        failPickup = false;
+        return new Response(null, { status: 503 });
+      }
+      const saved = body.status === "cancelled" ? { id, status: "cancelled", recurringEventId: event.recurringEventId,
+        originalStartTime: event.originalStartTime } : { ...event, ...body, etag: "v2" };
+      events.set(id, saved);
+      if (id === "dogden1234d_original") throw new Error("Lost response");
+      return Response.json(saved);
+    }));
+    return { events, writes };
+  }
+
+  it("retries only an unfinished instance, then skips that same moved visit without touching its series", async () => {
+    const { events, writes } = setup();
+    const ids = await findGoogleVisitInstances(calendar, booking, original);
+    expect(ids.stay.id).toBe("dogden1234_original");
+    const prepare = vi.fn(async () => true);
+    await expect(syncGoogleVisit(calendar, booking, ids, from, to, prepare)).rejects.toThrow(/incomplete/);
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(writes.map(write => write.id).sort()).toEqual([...events.keys()].sort());
+    expect(writes.every(write => write.etag === "v1" && write.updates === "none")).toBe(true);
+    expect(events.get(ids.stay.id)).toMatchObject({ start: { date: "2027-04-07" }, end: { date: "2027-04-08" } });
+    expect(events.get(ids.dropoff.id)?.start?.dateTime).toBe("2027-04-07T14:45:00Z");
+    await syncGoogleVisit(calendar, booking, ids, from, to, prepare);
+    expect(writes.slice(3).map(write => write.id)).toEqual([ids.pickup.id]);
+    expect(events.get(ids.pickup.id)?.end?.dateTime).toBe("2027-04-07T23:30:00Z");
+    await syncGoogleVisit(calendar, booking, ids, to, null, prepare);
+    await syncGoogleVisit(calendar, booking, ids, to, null, prepare);
+    expect(writes).toHaveLength(7);
+    expect(writes.slice(4).map(write => write.id).sort()).toEqual([...events.keys()].sort());
+    expect(writes.slice(4).every(write => write.etag === "v2" && write.body.status === "cancelled")).toBe(true);
+  });
+
+  it("refuses to overwrite an externally changed handoff or a series master", async () => {
+    const { events, writes } = setup();
+    const ids = await findGoogleVisitInstances(calendar, booking, original);
+    await expect(syncGoogleVisit(calendar, booking, ids, from, null, async () => false)).rejects.toThrow(/reserved/);
+    const prepare = vi.fn(async () => true);
+    events.get(ids.pickup.id)!.end = { dateTime: original + "T23:45:00Z" };
+    await expect(syncGoogleVisit(calendar, booking, ids, from, null, prepare)).rejects.toThrow(/outside/);
+    await expect(syncGoogleVisit(calendar, booking,
+      { ...ids, stay: { ...ids.stay, id: "dogden1234" } }, from, to, prepare)).rejects.toThrow(/series/);
+    expect(prepare).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+  });
 });
 
 describe("public Google Calendar recovery", () => {

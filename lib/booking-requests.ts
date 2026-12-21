@@ -7,6 +7,7 @@ import { bookingDogs, daycareVisitDetails, ongoingHandoffTimeAllowed, requestDet
 import { bookingPhone } from "./booking-phone";
 import type { DirectBookingChannel } from "./booking-channels";
 import type { CalendarBooking } from "./google-calendar";
+import { ongoingVisit, ongoingVisitOn, visitRevision, type VisitInstances, type VisitTimes } from "./booking-visit";
 
 type AlertState = "reserved" | "sending" | "sent" | "retry" | "failed" | "unconfirmed";
 type AlertAttempt = { key: string; state: AlertState; attempt: string; at: number; startedAt?: number; providerId?: string };
@@ -30,11 +31,12 @@ export type BookingRequest = CalendarBooking & {
   alerts?: AlertAttempt[];
 };
 
+type VisitChange = { original: string; from: VisitTimes; to: VisitTimes | null; instances?: VisitInstances; prepared?: boolean };
 type Queue = {
   requests: BookingRequest[];
   approval?: { id: string; calendarId: string; attempt: string; expires: number; note?: string };
   edit?: { attempt: string; expires: number };
-  change?: { id: string; calendarId: string; attempt: string; expires: number; details: BookingDetails | null };
+  change?: { id: string; calendarId: string; attempt: string; expires: number; details: BookingDetails | null; visit?: VisitChange };
   quota?: { day: string; sources: Record<string, number> };
 };
 const queuePath = "calendar/booking-requests-v1.json";
@@ -98,7 +100,8 @@ export function ongoingCapacityBeyond(booking: CalendarBooking, through: string,
   if (!weekdayRule || through >= finalCalendarDate) return true;
   const future = advanceBookingDate(through, 1);
   const approved = requests.filter(request => request.status === "approved" && request.id !== booking.id);
-  const countOn = (date: string) => approved.filter(request => bookingOccursOn(request, date));
+  const countOn = (date: string) => approved.filter(request =>
+    request.ongoing ? ongoingVisitOn(request, date) : bookingOccursOn(request, date));
   const steadyState = (date: string) => approved.filter(request => request.ongoing?.includes(bookingWeekday(date)));
   const canFit = (date: string, overrides: CalendarPlans, bookings: BookingRequest[]) => {
     const slots = publicSlots(overrides, future, { [date]: bookings }, dailyDefault, { first: date, last: date });
@@ -108,7 +111,8 @@ export function ongoingCapacityBeyond(booking: CalendarBooking, through: string,
   if (typicalWeek.some(date => date < finalCalendarDate && weekdayRule.includes(bookingWeekday(date)) &&
       !canFit(date, {}, steadyState(date)))) return false;
   const exceptions = new Set([...Object.keys(plans), ...approved.filter(request => !request.ongoing)
-    .flatMap(request => bookingDays(request, request.first))]);
+    .flatMap(request => bookingDays(request, request.first)), ...approved.flatMap(request =>
+    Object.values(request.visitExceptions ?? {}).flatMap(exception => exception.times ? [exception.times.dropoff.slice(0, 10)] : []))]);
   return [...exceptions].every(date => date < future || date >= finalCalendarDate || !bookingOccursOn(booking, date) ||
     canFit(date, plans, countOn(date)));
 }
@@ -321,9 +325,19 @@ export function declineRequest(id: string, note?: string) {
 }
 
 type BookingChange = { status: "busy" | "missing" | "different" } |
-  { status: "claimed"; booking: BookingRequest; attempt: string; calendarId: string };
+  { status: "claimed"; booking: BookingRequest; attempt: string; calendarId: string; visit?: VisitChange };
 
 export function claimBookingChange(id: string, calendarId: string, details: BookingDetails | null) {
+  return claimChange(id, calendarId, details);
+}
+
+export function claimOngoingVisitChange(id: string, calendarId: string, original: string,
+  next: { expected: string; times: VisitTimes | null } | null) {
+  return claimChange(id, calendarId, null, { original, next });
+}
+
+function claimChange(id: string, calendarId: string, details: BookingDetails | null,
+  visit?: { original: string; next: { expected: string; times: VisitTimes | null } | null }) {
   return editQueue<BookingChange>((queue) => {
     const booking = queue.requests.find(item => item.id === id && item.status === "approved");
     if (!booking) return { value: { status: "missing" } };
@@ -335,24 +349,55 @@ export function claimBookingChange(id: string, calendarId: string, details: Book
     const sendingConfirmation = confirmation && !confirmation.sentAt && (confirmation.sendingUntil ?? 0) > now;
     if (queue.approval || (queue.edit && queue.edit.expires > now) ||
       sendingAlert || sendingConfirmation || (prior && (prior.id !== id || prior.expires > now))) return { value: { status: "busy" } };
-    if (prior && (prior.calendarId !== calendarId || (details &&
+    if (prior && (prior.calendarId !== calendarId || Boolean(prior.visit) !== Boolean(visit) ||
+      (prior.visit && (prior.visit.original !== visit?.original || visit?.next)) || (details &&
       (prior.details?.dropoff !== details.dropoff || prior.details?.pickup !== details.pickup)))) {
       return { value: { status: "different" } };
     }
+    let occurrence = prior?.visit;
+    if (visit && !occurrence) {
+      const from = ongoingVisit(booking, visit.original);
+      if (!from || !visit.next) return { value: { status: "missing" } };
+      const previous = booking.visitExceptions?.[visit.original];
+      if (visitRevision(from, previous ? previous.version ?? 1 : 0) !== visit.next.expected) return { value: { status: "different" } };
+      occurrence = { original: visit.original, from, to: visit.next.times, instances: previous?.instances };
+    }
     const attempt = randomUUID();
     return {
-      next: { ...queue, change: { id, calendarId, details, attempt, expires: now + approvalMs } },
-      value: { status: "claimed", booking, attempt, calendarId },
+      next: { ...queue, change: { id, calendarId, details, attempt, expires: now + approvalMs, ...(occurrence && { visit: occurrence }) } },
+      value: { status: "claimed", booking, attempt, calendarId, visit: occurrence },
     };
+  });
+}
+
+export function prepareOngoingVisitChange(attempt: string, instances: VisitInstances) {
+  return editQueue((queue) => {
+    const change = queue.change;
+    if (!change?.visit || change.attempt !== attempt || change.expires <= Date.now()) return { value: false };
+    return { next: { ...queue, change: { ...change, expires: Date.now() + approvalMs,
+      visit: { ...change.visit, instances, prepared: true } } }, value: true };
+  });
+}
+
+export function abandonOngoingVisitChange(attempt: string) {
+  return editQueue((queue) => {
+    const change = queue.change;
+    if (!change?.visit || change.attempt !== attempt || change.visit.prepared) return { value: false };
+    return { next: { ...queue, change: undefined }, value: true };
   });
 }
 
 export function finishBookingChange(attempt: string) {
   return editQueue((queue) => {
     const change = queue.change;
-    if (!change || change.attempt !== attempt) return { value: false };
+    if (!change || change.attempt !== attempt || (change.visit && (!change.visit.prepared || !change.visit.instances))) return { value: false };
     const requests = queue.requests.map(item => {
       if (item.id !== change.id) return item;
+      if (change.visit?.instances) {
+        const { original, to: times, instances } = change.visit;
+        const version = (item.visitExceptions?.[original]?.version ?? 0) + 1;
+        return { ...item, visitExceptions: { ...item.visitExceptions, [original]: { times, instances, version } } };
+      }
       const email = item.confirmationEmail;
       if (!change.details) {
         const confirmationEmail = item.details ? {
@@ -399,14 +444,14 @@ export function bookingDropoffs(request: BookingRequest, first?: string, last?: 
   const scheduled = request.details?.dropoff;
   if (!scheduled) return [];
   if (request.ongoing && first && last) return datesInRange(first, last, first)
-    .filter(date => bookingOccursOn(request, date)).map(date => date + scheduled.slice(10));
+    .flatMap(date => ongoingVisitOn(request, date)?.times.dropoff ?? []);
   return request.visits ? request.visits.map(date => date + scheduled.slice(10)) : [scheduled];
 }
 
 function matchesDropoff(request: BookingRequest, dropoff: string) {
   if (!request.ongoing) return bookingDropoffs(request).includes(dropoff);
   const date = dropoff.slice(0, 10);
-  return isCalendarDay(date) && dropoff === date + request.details?.dropoff.slice(10) && bookingOccursOn(request, date);
+  return isCalendarDay(date) && dropoff === ongoingVisitOn(request, date)?.times.dropoff;
 }
 
 export function claimOwnerAlert(id: string, dropoff: string, key: string) {

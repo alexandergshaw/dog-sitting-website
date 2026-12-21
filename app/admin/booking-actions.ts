@@ -13,12 +13,14 @@ import { alertSettingsFromForm, alertSettingsPath, readAlertSettings } from "@/l
 import {
   beginCalendarEdit, claimApproval, declineRequest, finishApproval, finishCalendarEdit,
   hasCapacity, ongoingCapacityBeyond, readBookingRequests, stillCalendarEditing,
-  claimBookingChange, finishBookingChange, renewBookingApproval, renewBookingChange, updateBookingPhone,
+  abandonOngoingVisitChange, claimBookingChange, claimOngoingVisitChange, finishBookingChange, prepareOngoingVisitChange,
+  renewBookingApproval, renewBookingChange, updateBookingPhone,
 } from "@/lib/booking-requests";
 import {
-  googleBookingState, googleBookings, googleBookingsTag, googleServiceEmail,
-  googleSettingsPath, readGoogleSettings, removeGoogleBooking, writeGoogleBooking, writeGoogleHandoffs,
+  findGoogleVisitInstances, googleBookingState, googleBookings, googleBookingsTag, googleServiceEmail,
+  googleSettingsPath, readGoogleSettings, removeGoogleBooking, syncGoogleVisit, writeGoogleBooking, writeGoogleHandoffs,
 } from "@/lib/google-calendar";
+import { ongoingVisitOn, type VisitTimes } from "@/lib/booking-visit";
 import { readCalendarCapacity } from "@/lib/site-content";
 import { scheduleDate } from "@/lib/schedule-obligations";
 
@@ -196,6 +198,7 @@ async function updateApprovedBooking(id: string, intent: string, form: FormData)
     if (queue.change?.id !== id) return "missing";
     next = queue.change.details;
   } else if (intent === "reschedule") {
+    if (Object.keys(booking.visitExceptions ?? {}).length) return "visit-series-times";
     if (!booking.details) return "invalid-handoff";
     next = retimedDetails(form, booking.details, booking.first, booking.visits ? booking.first : booking.last);
     if (!next || booking.visits?.some(date => !daycareVisitDetails(next!, date)) ||
@@ -217,6 +220,93 @@ async function updateApprovedBooking(id: string, intent: string, form: FormData)
   }
   return await finishBookingChange(claim.attempt) ? (next ? "booking-rescheduled" : "booking-cancelled") :
     "booking-change-error";
+}
+
+export async function changeOngoingVisit(form: FormData) {
+  await verifyOwner();
+  const today = omahaToday();
+  const shown = scheduleDate(value(form, "scheduleDate"), today) ?? today;
+  const id = value(form, "id");
+  const original = value(form, "original");
+  const intent = value(form, "intent");
+  const date = value(form, "visitDate");
+  function finish(status: string, target = shown): never {
+    redirect("/admin?" + new URLSearchParams({ section: "calendar", date: target, status, focus: "day" }) + "#schedule-" + target);
+  }
+  if (!/^[a-f0-9-]{36}$/.test(id) || !isCalendarDay(original) || !["skip", "move", "retry-visit"].includes(intent)) finish("missing");
+  let times: VisitTimes | null = null;
+  if (intent === "move") {
+    const dropoff = value(form, "dropoffTime");
+    const pickup = value(form, "pickupTime");
+    const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    if (!scheduleDate(date, today) || date < today || !clock.test(dropoff) || !clock.test(pickup)) finish("invalid-handoff");
+    times = { dropoff: date + "T" + dropoff, pickup: date + "T" + pickup };
+    let valid = false;
+    try {
+      const start = omahaTimestamp(times.dropoff);
+      valid = start >= Date.now() && start < omahaTimestamp(times.pickup);
+    } catch { /* The requested Omaha local time is invalid or ambiguous. */ }
+    if (!valid) finish("invalid-handoff");
+  }
+  let status = "visit-sync-error";
+  let target = shown;
+  try {
+    const result = await syncOngoingVisit(id, original, intent === "retry-visit" ? null : { expected: value(form, "expected"), times });
+    status = result.status;
+    target = result.day ?? shown;
+  } catch {
+    // Retain the exact in-progress visit so a retry can resume the same three instances.
+  }
+  if (status === "visit-moved" || status === "visit-skipped") {
+    updateTag(googleBookingsTag);
+    revalidatePath("/");
+  }
+  finish(status, target);
+}
+
+async function syncOngoingVisit(id: string, original: string, next: { expected: string; times: VisitTimes | null } | null) {
+  const { data: settings } = await readGoogleSettings();
+  if (!settings.bookingCalendarId || !googleServiceEmail()) return { status: "connect-google" };
+  const claim = await claimOngoingVisitChange(id, settings.bookingCalendarId, original, next);
+  if (claim.status !== "claimed" || !claim.visit) return { status: claim.status === "busy" ? "calendar-busy" : "visit-changed" };
+  const visit = claim.visit;
+  const oldDate = visit.from.dropoff.slice(0, 10);
+  const newDate = visit.to?.dropoff.slice(0, 10);
+  let instances = visit.instances;
+  try {
+    if (!visit.prepared) {
+      const today = omahaToday();
+      const invalid = omahaTimestamp(visit.from.dropoff) < Date.now() || (visit.to && omahaTimestamp(visit.to.dropoff) < Date.now());
+      if (invalid || (visit.to?.dropoff === visit.from.dropoff && visit.to.pickup === visit.from.pickup)) {
+        await abandonOngoingVisitChange(claim.attempt);
+        return { status: invalid ? "visit-elapsed" : "visit-unchanged" };
+      }
+      if (newDate && newDate !== oldDate) {
+        if (ongoingVisitOn(claim.booking, newDate)) {
+          await abandonOngoingVisitChange(claim.attempt);
+          return { status: "visit-overlap" };
+        }
+        const [{ plans, dailyDefault }, { byDate }] = await Promise.all([
+          readCalendarCapacity(), googleBookings(settings, newDate, newDate),
+        ]);
+        const moved = { ...claim.booking, first: newDate, last: newDate, visits: [newDate], ongoing: undefined };
+        if (!hasCapacity(moved, today, publicSlots(plans, today, byDate, dailyDefault, moved))) {
+          await abandonOngoingVisitChange(claim.attempt);
+          return { status: "no-capacity" };
+        }
+      }
+      instances ??= await findGoogleVisitInstances(claim.calendarId, claim.booking, visit.original);
+    }
+    if (!instances || !await renewBookingChange(claim.attempt)) return { status: "calendar-busy" };
+    const saved = instances;
+    await syncGoogleVisit(claim.calendarId, claim.booking, saved, visit.from, visit.to,
+      () => visit.prepared ? renewBookingChange(claim.attempt) : prepareOngoingVisitChange(claim.attempt, saved));
+    if (!await finishBookingChange(claim.attempt)) return { status: "visit-sync-error" };
+    return { status: visit.to ? "visit-moved" : "visit-skipped", day: newDate ?? oldDate };
+  } catch {
+    await abandonOngoingVisitChange(claim.attempt);
+    return { status: "visit-sync-error" };
+  }
 }
 
 async function approveBooking(id: string, cancel: boolean, note: string) {

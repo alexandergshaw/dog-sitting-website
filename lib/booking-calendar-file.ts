@@ -57,22 +57,37 @@ export function bookingCalendarFile(booking: BookingRequest) {
   const details = booking.details;
   if (!details) return null;
   const times = booking.visits && !booking.ongoing ? booking.visits.map(date => daycareVisitDetails(details, date)) : [details];
+  const exceptions = Object.values(booking.visitExceptions ?? {});
+  const sequence = (booking.confirmationEmail?.version ?? 0) + exceptions.reduce((sum, exception) => sum + (exception.version ?? 1), 0);
   const events = times.flatMap((visit) => {
     if (!visit) throw new Error("Invalid booking handoff");
     return (["dropoff", "pickup"] as const).flatMap(kind => {
       const { start, end } = handoffWindow(visit[kind]);
       const visitKey = visit.dropoff.slice(0, 10);
-      return [
-        "BEGIN:VEVENT",
-        "UID:" + booking.id + "-" + visitKey + "-" + kind + "@omahadogden.com",
+      const uid = "UID:" + booking.id + "-" + visitKey + "-" + kind + "@omahadogden.com";
+      const common = [
+        uid,
         "DTSTAMP:" + stamp(new Date(booking.confirmationEmail?.approvedAt ?? booking.createdAt).toISOString()),
-        ...(booking.ongoing ? ["DTSTART;TZID=" + omahaTimeZone + ":" + localStamp(start), "DURATION:PT1H",
-          weeklyHandoffRule(booking.ongoing, visit[kind], start)] : ["DTSTART:" + stamp(start), "DTEND:" + stamp(end)]),
-        "SEQUENCE:" + (booking.confirmationEmail?.version ?? 0),
+        "SEQUENCE:" + sequence,
         "SUMMARY:Omaha Dog Den " + (kind === "dropoff" ? "Drop-Off" : "Pickup"),
         "DESCRIPTION:" + serviceLabel[booking.service] + "\\nHandoff window at Omaha Dog Den in Elkhorn.",
         "LOCATION:Omaha Dog Den\\, Elkhorn\\, Nebraska",
+      ];
+      return [
+        "BEGIN:VEVENT",
+        ...common,
+        ...(booking.ongoing ? ["DTSTART;TZID=" + omahaTimeZone + ":" + localStamp(start), "DURATION:PT1H",
+          weeklyHandoffRule(booking.ongoing, visit[kind], start),
+          ...exceptions.filter(exception => !exception.times).map(exception =>
+            "EXDATE;TZID=" + omahaTimeZone + ":" + localStamp(exception.instances[kind].originalStart)),
+        ] : ["DTSTART:" + stamp(start), "DTEND:" + stamp(end)]),
         "END:VEVENT",
+        ...(booking.ongoing ? exceptions.flatMap(exception => exception.times ? [
+          "BEGIN:VEVENT", ...common,
+          "RECURRENCE-ID;TZID=" + omahaTimeZone + ":" + localStamp(exception.instances[kind].originalStart),
+          "DTSTART:" + stamp(handoffWindow(exception.times[kind]).start),
+          "DURATION:PT1H", "END:VEVENT",
+        ] : []) : []),
       ];
     });
   });

@@ -4,6 +4,7 @@ import {
   type BookingRequest, beginCalendarEdit, bookingDropoffs, claimApproval, claimBookingChange, claimOwnerAlert, declineRequest, finishApproval,
   finishBookingChange, finishCalendarEdit, hasCapacity, markOwnerNotified, ongoingCapacityBeyond, queueRequest, readBookingRequests, requestFromForm,
   stillApproving, stillCalendarEditing, updateBookingPhone,
+  abandonOngoingVisitChange, claimOngoingVisitChange, prepareOngoingVisitChange,
 } from "./booking-requests";
 import { bookingVoiceLink } from "../app/admin/booking-voice-link";
 import { bookingFollowUp, bookingReference } from "./booking-channels";
@@ -44,6 +45,55 @@ afterEach(() => {
 });
 
 describe("private booking request queue", () => {
+  it("resumes exactly the prepared visit and updates only that visit's reminder", async () => {
+    const series: BookingRequest = { ...booking(1), status: "approved", ongoing: [2],
+      details: { dogName: "Poppy", weight: 12, crateTrained: true, dropoff: day + "T08:15", pickup: day + "T17:45" } };
+    store.value = { requests: [series] };
+    const original = "2027-04-06";
+    const target = { dropoff: "2027-04-07T10:15", pickup: "2027-04-07T18:00" };
+    const edit = { expected: original + "T08:15|" + original + "T17:45|0", times: target };
+    const refs = {
+      stay: { id: "a", originalStart: original }, dropoff: { id: "b", originalStart: original + "T12:45:00Z" },
+      pickup: { id: "c", originalStart: original + "T22:15:00Z" },
+    };
+    const start = (date: string, next: { expected: string; times: typeof target | null } | null) =>
+      claimOngoingVisitChange(series.id, calendarId, date, next);
+    expect(await start(original, { ...edit, expected: "stale" })).toMatchObject({ status: "different" });
+    expect(await start("2027-04-07", edit)).toMatchObject({ status: "missing" });
+    const claim = await start(original, edit);
+    if (claim.status !== "claimed") throw new Error("Expected a visit edit");
+    expect(await finishBookingChange(claim.attempt)).toBe(false);
+    expect(await prepareOngoingVisitChange(claim.attempt, refs)).toBe(true);
+    expect(await abandonOngoingVisitChange(claim.attempt)).toBe(false);
+    expect(await claimOwnerAlert(series.id, original + "T08:15", "held")).toBeNull();
+    vi.advanceTimersByTime(61_000);
+    expect(await claimBookingChange(series.id, calendarId, null)).toMatchObject({ status: "different" });
+    expect(await start("2027-04-13", null)).toMatchObject({ status: "different" });
+    expect(await start(original, { ...edit, times: null })).toMatchObject({ status: "different" });
+    const retry = await start(original, null);
+    if (retry.status !== "claimed") throw new Error("Expected a retry");
+    expect(retry.visit).toMatchObject({ original, instances: refs, to: target, prepared: true });
+    expect(await finishBookingChange(claim.attempt)).toBe(false);
+    expect(await finishBookingChange(retry.attempt)).toBe(true);
+    const updated = (await readBookingRequests()).data.requests[0];
+    expect(updated).toMatchObject(series);
+    expect(bookingDropoffs(updated, original, "2027-04-13")).toEqual([target.dropoff, "2027-04-13T08:15"]);
+    expect(await claimOwnerAlert(series.id, original + "T08:15", "old")).toBeNull();
+    expect(await start(original, edit)).toMatchObject({ status: "different" });
+    const revised = target.dropoff + "|" + target.pickup;
+    expect(await start(original, { expected: revised + "|0", times: null })).toMatchObject({ status: "different" });
+    const skip = await start(original, { expected: revised + "|1", times: null });
+    if (skip.status !== "claimed") throw new Error("Expected a skip");
+    expect(skip.visit).toMatchObject({ instances: refs, from: target, to: null });
+    expect(await prepareOngoingVisitChange(skip.attempt, refs)).toBe(true);
+    expect(await finishBookingChange(skip.attempt)).toBe(true);
+    const saved = (await readBookingRequests()).data.requests[0];
+    expect(saved.status).toBe("approved");
+    expect(saved.visitExceptions?.[original]).toMatchObject({ times: null, version: 2 });
+    expect(bookingDropoffs(saved, original, "2027-04-13")).toEqual(["2027-04-13T08:15"]);
+    expect(await claimOwnerAlert(series.id, target.dropoff, "skipped")).toBeNull();
+    expect(await claimOwnerAlert(series.id, "2027-04-13T08:15", "next")).toBeTruthy();
+  });
   it("protects ongoing capacity against later approved stays, default limits and dated overrides", () => {
     const first = "2026-12-21";
     const through = "2027-12-20";

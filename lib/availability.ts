@@ -185,7 +185,7 @@ export function publicSlots(
   const dates = datesInRange(first, range.last, today);
   for (const date of dates) {
     const plan = plans[date] ?? dailyDefault;
-    if (!isDayPlan(plan)) continue;
+    if (date === finalCalendarDate || !isDayPlan(plan)) continue;
     const visits = bookedByDate[date] ?? [];
     if (plan.mode === "shared") {
       const shared = remaining(plan.shared, visits);

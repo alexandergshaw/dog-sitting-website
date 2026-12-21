@@ -94,6 +94,8 @@ describe("website availability", () => {
     expect(stayLength(booking, today)).toBe(3);
     expect(stayLength({ ...booking, last: "2040-10-29" }, today)).toBeNull();
     expect(stayLength({ ...booking, last: "9999-12-31" }, today)).toBeNull();
+    expect(publicSlots({}, today, {}, shared, { first: "9999-12-30", last: "9999-12-31" }))
+      .toEqual({ "9999-12-30": { shared: 3 } });
     expect(validDaycareVisits(["2040-02-29", "2040-03-07"], today)).toBe(true);
     expect(validDaycareVisits(["2040-02-29", "2040-05-01"], today)).toBe(false);
     const slots = publicSlots({ "2040-02-29": separate }, today,

@@ -1,9 +1,10 @@
-import { bookingDogNames, bookingDogs, confirmationWindow, describeLocalTime, handoffWindow, omahaTimeZone } from "./booking-details";
+import { bookingDogNames, bookingDogs, confirmationHandoff, confirmationWindow, describeLocalTime, handoffWindow, omahaTimeZone } from "./booking-details";
 import { bookingDateText, bookingDateWithYear, omahaToday, recurringWeekdayNames } from "./availability";
 import { availabilityCopy, bookingAvailability, type BookingAvailability } from "./booking-availability";
 import { bookingCalendarFile, bookingCalendarUrl } from "./booking-calendar-file";
 import { bookingEmail, type EmailBlock } from "./booking-email-template";
 import { paymentBlock } from "./booking-payment";
+import { guestConfirmationHtml } from "./guest-confirmation-html";
 import { bookingChannelLabel, bookingReference } from "./booking-channels";
 import { siteAvailability } from "./site-content";
 import {
@@ -105,6 +106,18 @@ function bookingDateSummary(request: BookingRequest) {
 }
 
 function handoffLines(request: BookingRequest, details: NonNullable<BookingRequest["details"]>) {
+  if (request.confirmationEmail?.photoLayout) {
+    const lines = (label: string, time: string) => {
+      const { date, scheduled, window } = confirmationHandoff(time);
+      const day = !request.visits && request.first !== request.last ? bookingDateWithYear(date) + " · " : "";
+      return [label + (request.visits ? " each visit" : "") + " · " + day + scheduled, label + " window: " + window];
+    };
+    return [
+      request.ongoing ? bookingDateSummary(request) : request.visits ? "Visits · " + request.visits.map(bookingDateWithYear).join(" · ") :
+        "Dates: " + bookingDateSummary({ ...request, includeDateYear: true }),
+      ...lines("Drop-off", details.dropoff), ...lines("Pickup", details.pickup),
+    ];
+  }
   if (request.visits) {
     const times = new Intl.DateTimeFormat("en-US", { timeZone: omahaTimeZone, hour: "numeric", minute: "2-digit" });
     const window = (value: string) => {
@@ -184,6 +197,11 @@ export async function notifyGuestOfApproval(id: string) {
       request.ongoing ? "We’ll follow up by email with your rate and payment arrangements. Reply if you need to change your plans." :
         "We’ll follow up by email with your final total and payment arrangements. Reply if you need to change your plans.",
   }) : { text: approvedText };
+  if (hasCalendar && email?.photoLayout && "html" in formatted) {
+    formatted.html = guestConfirmationHtml({
+      request, details, calendarAction, payment, dates: bookingDateSummary({ ...request, includeDateYear: true }),
+    });
+  }
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {

@@ -3,6 +3,24 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Photo confirmations for approved stays
+
+- The 39 focused Vitest cases in booking-requests, booking-payment and
+  booking-calendar-email passed, along with TypeScript and scoped ESLint.
+  The guest HTML now shows George and Milo, separate handoff rows, a
+  full-width calendar action with the dates, and a Venmo wordmark beside the payment
+  prompt when a positive amount was approved. The payment recipient, amount,
+  calendar destination and attachment are unchanged. The HTML, plain text
+  and admin confirmation preview put the scheduled time before its one-hour
+  window without a separate time zone label. Check 15-minute appointments,
+  windows over noon and that calendar events keep their Omaha time zone.
+- Tests include overnight dates, recurring windows crossing midnight, escaped
+  dog names and owner notes, updates, and a retry that began on the preceding
+  layout. A decline or cancellation omits the photo. These are simulated
+  messages. Rendering in individual native inboxes can vary.
+- The photo banner uses the owner's approved George and Milo chair photo.
+  The white wordmark comes from the [Venmo brand kit](https://venmo.com/about/brand).
+
 ## Booking reply buttons
 
 - The booking-requests, booking-payment and booking-calendar-email suites

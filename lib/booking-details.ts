@@ -134,6 +134,24 @@ const confirmationWindowFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: omahaTimeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
 });
 
+const handoffClock = new Intl.DateTimeFormat("en-US", { timeZone: omahaTimeZone, hour: "numeric", minute: "2-digit" });
+
+export function confirmationHandoff(time: string) {
+  const range = handoffWindow(time);
+  const start = new Date(range.start);
+  const end = new Date(range.end);
+  const date = time.slice(0, 10);
+  const scheduled = handoffClock.format(omahaTimestamp(time));
+  let window = handoffClock.formatRange(start, end);
+  // Relative labels also work for every occurrence of a weekly booking.
+  if (omahaToday(start) !== omahaToday(end)) {
+    const from = handoffClock.format(start) + (omahaToday(start) < date ? " (previous day)" : "");
+    const to = handoffClock.format(end) + (omahaToday(end) > date ? " (next day)" : "");
+    window = from + " – " + to;
+  }
+  return { date, scheduled, window };
+}
+
 export function confirmationWindow(time: string) {
   const window = handoffWindow(time);
   return confirmationWindowFormat.formatRange(new Date(window.start), new Date(window.end));

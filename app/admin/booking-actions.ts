@@ -251,9 +251,16 @@ async function approveBooking(id: string, cancel: boolean, note: string) {
       const last = ongoing ? advanceBookingDate(claim.booking.first, 364) : claim.booking.last;
       const range = { first: claim.booking.first, last };
       const capacityStay = ongoing ? { ...claim.booking, ...range, visits: weeklyVisitDates(range.first, last, ongoing) } : claim.booking;
-      const [{ plans, dailyDefault }, { byDate }, queue] = await Promise.all([
-        readCalendarCapacity(), googleBookings(settings, range.first, last), ongoing ? readBookingRequests() : null,
+      // Keep the provider's per-query event limit workable for daily recurring schedules.
+      const starts = ongoing ? [...new Set([0, 92, 184, 276].map(days => advanceBookingDate(range.first, days)))] : [range.first];
+      const availability = Promise.all(starts.filter(date => date <= last).map(date => {
+        const end = ongoing ? advanceBookingDate(date, 91) : last;
+        return googleBookings(settings, date, end < last ? end : last);
+      }));
+      const [{ plans, dailyDefault }, windows, queue] = await Promise.all([
+        readCalendarCapacity(), availability, ongoing ? readBookingRequests() : null,
       ]);
+      const byDate = Object.assign({}, ...windows.map(window => window.byDate));
       if (!hasCapacity(capacityStay, today, publicSlots(plans, today, byDate, dailyDefault, range)) ||
           (queue && !ongoingCapacityBeyond(claim.booking, last, plans, dailyDefault, queue.data.requests))) {
         await finishApproval(claim.attempt, "pending");

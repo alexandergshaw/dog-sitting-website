@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { googleBookings, googleServiceEmail, recentGoogleBookings, removeGoogleBooking, writeGoogleBooking, writeGoogleHandoffs } from "./google-calendar";
+import { googleBookings, googleServiceEmail, recentGoogleBookings, removeGoogleBooking, writeGoogleBooking, writeGoogleHandoffs, type CalendarBooking } from "./google-calendar";
 import type { GoogleEvent, GoogleSettings } from "./google-bookings";
 
 const mocks = vi.hoisted(() => ({
@@ -198,7 +198,7 @@ describe("Google Calendar handoffs", () => {
       ...(kind === "ongoing" && { ongoing: [3] }), dogs: 1, details: {
       dogName: "Basil", weight: 12.5, crateTrained: false,
       dropoff: "2026-12-16T00:15", pickup: "2026-12-16T23:45",
-    } };
+    } } satisfies CalendarBooking;
     await writeGoogleHandoffs(settings.bookingCalendarId, booking);
     await writeGoogleHandoffs(settings.bookingCalendarId, booking);
     expect(writes).toHaveBeenCalledTimes(2);

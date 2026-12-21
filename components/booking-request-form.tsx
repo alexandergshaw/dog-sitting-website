@@ -15,9 +15,9 @@ import { bookingPhone, bookingPhoneError, bookingPhoneExample } from "@/lib/book
 import { CopyBookingMessage } from "./copy-booking-message";
 
 const dogNamesFormat = new Intl.ListFormat("en-US", { type: "conjunction" });
-const handoffOptions = Array.from({ length: 48 }, (_, index) => {
-  const hour = Math.floor(index / 2);
-  const minutes = index % 2 === 0 ? "00" : "30";
+const handoffOptions = Array.from({ length: 96 }, (_, index) => {
+  const hour = Math.floor(index / 4);
+  const minutes = String((index % 4) * 15).padStart(2, "0");
   return {
     value: `${String(hour).padStart(2, "0")}:${minutes}`,
     label: `${hour % 12 || 12}:${minutes} ${hour < 12 ? "AM" : "PM"}`,

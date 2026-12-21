@@ -288,12 +288,12 @@ describe("private booking request queue", () => {
     const form = new FormData();
     const input = {
       service: "boarding", first: "2026-12-21", duration: "2", dogName: "Basil",
-      dogWeight: "12.5", crateTrained: "no", dropoffTime: "18:30", pickupTime: "10:00", email: "owner@example.invalid",
+      dogWeight: "12.5", crateTrained: "no", dropoffTime: "18:15", pickupTime: "10:45", email: "owner@example.invalid",
     };
     for (const [field, value] of Object.entries(input)) form.set(field, value);
     const first = requestFromForm(form, day);
     expect(first).toMatchObject({ first: "2026-12-21", last: "2026-12-23", dogs: 1, details: {
-      dogName: "Basil", weight: 12.5, crateTrained: false, dropoff: "2026-12-21T18:30", pickup: "2026-12-23T10:00",
+      dogName: "Basil", weight: 12.5, crateTrained: false, dropoff: "2026-12-21T18:15", pickup: "2026-12-23T10:45",
     } });
     await queueRequest(first!, day, "fixture");
     await markOwnerNotified(first!.id);
@@ -305,10 +305,10 @@ describe("private booking request queue", () => {
     expect(requestFromForm(form, day)).toBeNull();
     form.set("pickupTime", "19:00");
     expect(requestFromForm(form, day)?.last).toBe(input.first);
-    form.set("dropoffTime", "18:15");
+    form.set("dropoffTime", "18:10");
     expect(requestFromForm(form, day)).toBeNull();
     form.set("dropoffTime", input.dropoffTime);
-    form.set("pickupTime", "19:45");
+    form.set("pickupTime", "19:50");
     expect(requestFromForm(form, day)).toBeNull();
     form.set("pickupTime", "19:00");
     form.delete("crateTrained");

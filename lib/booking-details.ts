@@ -2,7 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { datesInRange, finalCalendarDate, isCalendarDay, maxCapacity, validDogCount, type CareService } from "./availability";
 
 export const omahaTimeZone = "America/Chicago";
-export const bookingHandoffTimePattern = /^(?:[01]\d|2[0-3]):(?:00|30)$/;
+export const bookingHandoffTimePattern = /^(?:[01]\d|2[0-3]):(?:00|15|30|45)$/;
 type DogDetails = { dogName: string; weight: number; crateTrained: boolean };
 export type BookingDetails = DogDetails & { additionalDogs?: DogDetails[]; dropoff: string; pickup: string };
 

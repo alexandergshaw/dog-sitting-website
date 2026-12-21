@@ -42,7 +42,8 @@ describe("booking handoff", () => {
     expect(message).toContain("Dogs: 2");
     expect(message).not.toMatch(/Milo|George|window/);
     expect(bookingHandoffMessage("rover", weekly, times, [])).toContain("Pickup window");
-    expect(bookingHandoffMessage("rover", weekly, { ...times, pickupTime: "17:15" }, [])).toBe("");
+    expect(bookingHandoffMessage("rover", weekly, { ...times, pickupTime: "17:45" }, [])).toContain("Pickup window");
+    expect(bookingHandoffMessage("rover", weekly, { ...times, pickupTime: "17:10" }, [])).toBe("");
     expect(bookingHandoffMessage("rover", weekly, { ...noTimes, pickupTime: times.pickupTime }, [])).toBe("");
     const dst: BookingStay = { service: "daycare", first: "2027-03-07", last: "2027-03-14",
       visits: ["2027-03-07", "2027-03-14"] };
@@ -59,7 +60,7 @@ describe("booking handoff", () => {
     expect(storage.getItem(key)).not.toContain(form.email);
     expect(takeHandoffDraft(today, 1001)).toEqual({ ...draft, times });
     expect(takeHandoffDraft(today, 1002)).toBeNull();
-    storage.setItem(key, JSON.stringify({ ...draft, times: { ...times, dropoffTime: "07:15" }, savedAt: 1000 }));
+    storage.setItem(key, JSON.stringify({ ...draft, times: { ...times, dropoffTime: "07:10" }, savedAt: 1000 }));
     expect(takeHandoffDraft(today, 1001)).toEqual({ ...draft, times: { ...times, dropoffTime: "" } });
     storeHandoffDraft(draft, 1000);
     expect(takeHandoffDraft(today, 1000 + 30 * 60_000)).toBeNull();
@@ -99,11 +100,11 @@ describe("saved booking details", () => {
     expect(readSavedBookingDetails(storage, 1001)).toBeNull();
   });
 
-  it("keeps prior dogs and half-hour times when reading older saved details", () => {
+  it("keeps prior dogs and quarter-hour times when reading older saved details", () => {
     const storage = memoryStorage();
     saveBookingDetails(storage, { dogs: [milo], email: "", ...times }, false, 1000);
     const key = storage.key(0)!;
-    storage.setItem(key, JSON.stringify({ dogs: [milo], email: "", ...times, pickupTime: "17:15", savedAt: 1000 }));
-    expect(readSavedBookingDetails(storage, 1001)).toEqual({ dogs: [milo], email: "", ...times, pickupTime: "" });
+    storage.setItem(key, JSON.stringify({ dogs: [milo], email: "", dropoffTime: "07:15", pickupTime: "17:10", savedAt: 1000 }));
+    expect(readSavedBookingDetails(storage, 1001)).toEqual({ dogs: [milo], email: "", dropoffTime: "07:15", pickupTime: "" });
   });
 });

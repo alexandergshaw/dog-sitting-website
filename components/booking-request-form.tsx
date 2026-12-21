@@ -370,7 +370,7 @@ export function BookingRequestForm({ stay, duration, price, restored, onEditDate
           {channel !== "rover" && <p>
             <span className="desktop-copy">We’ll email our decision. Once approved, we’ll send your calendar details and arrange payment.
               {followUp && " You can send an optional message after saving your request."}</span>
-            <span className="mobile-copy">Decision by email. Payment after approval.</span>
+            <span className="mobile-copy">Decision by email. Pay after approval.{followUp && " Optional message after requesting."}</span>
           </p>}
           {channel === "rover" && <p>
             <span className="desktop-copy">Rover sends the decision, handles payment, and shows its own rates and fees.

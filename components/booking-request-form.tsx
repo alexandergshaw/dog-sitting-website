@@ -9,6 +9,7 @@ import { blankDog, bookingTimeIssue, bookingHandoffMessage, serviceLabel, storeH
 import { bookingFollowUp } from "@/lib/booking-channels";
 import { contactPhone, nextdoorUrl, roverUrl } from "@/lib/site";
 import { BookingPriceSummary } from "./booking-price-summary";
+import { BookingIcon } from "./booking-icon";
 import { SavedBookingDetails } from "./saved-booking-details";
 import { emptyDog } from "@/lib/saved-booking-details";
 import { bookingPhone, bookingPhoneError, bookingPhoneExample } from "@/lib/booking-phone";
@@ -23,18 +24,24 @@ const messages: Record<string, string> = {
 };
 
 const channels = [
-  { id: "website", label: "Request by Email", description: "Request here and get the decision by email.", icon: "/booking-channels/gmail.png" },
-  { id: "text", label: "Text Us", description: "Request here, then text us from your phone.", icon: null },
-  { id: "nextdoor", label: "Message on Nextdoor", description: "Request here, then open a private message.", icon: "/booking-channels/nextdoor.jpg" },
-  { id: "rover", label: "Message on Rover", description: "Request and confirm your stay on Rover.", icon: "/booking-channels/rover.jpg" },
+  { id: "text", name: "Text", label: "Text Us", description: "Send your request here, then text us from your phone.", icon: null },
+  { id: "website", name: "Email", label: "Request by Email", description: "Request here and get the decision by email.", icon: "/booking-channels/gmail.png" },
+  { id: "nextdoor", name: "Nextdoor", label: "Message on Nextdoor", description: "Send your request here, then message us on Nextdoor.", icon: "/booking-channels/nextdoor.jpg" },
+  { id: "rover", name: "Rover", label: "Message on Rover", description: "Request and confirm your stay on Rover.", icon: "/booking-channels/rover.jpg" },
 ] as const;
 const roverDestination = { name: "Rover", url: roverUrl, button: "Copy Details and Open Rover",
-  directions: "Choose Contact on our Rover profile and select your existing Rover pet profiles. Rover handles the decision and payment." };
+  directions: "Choose Contact on our Rover profile and select your existing Rover pet profiles." };
 const guestFollowUp = {
   text: { href: contactPhone.sms, label: "Open Text Messages", help: "Paste the reference message in your texting app and send it to " + contactPhone.display + "." },
   nextdoor: { href: nextdoorUrl, label: "Open Nextdoor", help: "Choose Message on our business page and paste the reference message in the private conversation." },
 } as const;
 type Receipt = { status: "requested" | "already-requested"; reference?: string };
+
+function StayDate({ date }: { date: string }) {
+  const label = bookingDateWithYear(date);
+  const [weekday, ...rest] = label.split(", ");
+  return <time dateTime={date} aria-label={label}><span className="stay-weekday">{weekday}, </span>{rest.join(", ")}</time>;
+}
 
 export function BookingRequestForm({ stay, duration, price, restored, times, channel, onChannelChange, onEditDates, onDepart, checkingDogCount, dogCountStatus,
   onDogCountChange, onClearDogCountStatus, onPending, onReceipt }: {
@@ -105,9 +112,7 @@ export function BookingRequestForm({ stay, duration, price, restored, times, cha
   const label = serviceLabel(stay);
   const dates = stay.ongoing ? recurringWeekdayNames(stay.ongoing) + " · Starts " + bookingDateWithYear(stay.first) + " · Never Ends" :
     bookingDateWithYear(stay.first) + (stay.first === stay.last ? "" : " – " + bookingDateWithYear(stay.last));
-  const schedule = times.dropoffTime && times.pickupTime
-    ? `Drop-off ${timeLabel(times.dropoffTime)} · Pickup ${timeLabel(times.pickupTime)}`
-    : "Set times on Rover";
+  const hasTimes = times.dropoffTime && times.pickupTime;
   const destination = channel === "rover" ? roverDestination : null;
   const followUp = channel === "text" || channel === "nextdoor" ? guestFollowUp[channel] : null;
   const platformMessage = channel === "rover" ? bookingHandoffMessage("rover", stay, times, selectedDogs) : "";
@@ -222,35 +227,7 @@ export function BookingRequestForm({ stay, duration, price, restored, times, cha
   return (
     <section className="booking-request" aria-labelledby="booking-request-title">
       <h3 ref={heading} tabIndex={-1} id="booking-request-title">Request Your Stay</h3>
-      <div className="booking-summary">
-        <div>
-          <strong>{stay.visits ? "Weekly Daycare Series" : label}</strong>
-          <p>{dates}{stay.visits && !stay.ongoing && ` · ${stay.visits.length} visits`}{dogs > 1 && ` · ${dogs} dogs`}</p>
-          <p>{schedule}</p>
-        </div>
-        <button className="text-link" type="button" disabled={pending || checkingDogCount}
-          onClick={() => { setMessage(""); resetCopy(); onEditDates(); }}>Edit Dates &amp; Times</button>
-      </div>
-      <fieldset className="booking-channels" disabled={pending || checkingDogCount}>
-        <legend>How Would You Like to Request?</legend>
-        <div className="booking-channel-list">{channels.map(option => (
-          <div className="booking-channel" key={option.id}>
-            <label>
-              <input type="radio" name="booking-channel" checked={channel === option.id}
-                aria-describedby={`booking-channel-${option.id}-help`} onChange={() => {
-                  resetCopy();
-                  setMessage("");
-                  if (option.id === "rover") onClearDogCountStatus();
-                  onChannelChange(option.id);
-                }} />
-              {option.icon && <Image className="booking-channel-icon" src={option.icon} width={24} height={24} alt="" unoptimized />}
-              <span>{option.label}</span>
-            </label>
-            <p id={`booking-channel-${option.id}-help`}>{option.description}</p>
-          </div>
-        ))}</div>
-      </fieldset>
-      <form className="admin-form booking-details-form" onSubmit={event => {
+      <form className="admin-form booking-details-form" data-channel={channel} onSubmit={event => {
         event.preventDefault();
         if (pending || checkingDogCount) return;
         if (channel === "rover") {
@@ -294,83 +271,138 @@ export function BookingRequestForm({ stay, duration, price, restored, times, cha
           }
         });
       }}>
-        {times.dropoffTime && <SavedBookingDetails current={{ email, ...times, dogs: channel === "rover" ? [] : selectedDogs }}
-          reuseDogs={channel !== "rover"} useEmail={channel === "website"} disabled={pending || busy} onUse={saved => {
-            let next = 0;
-            const filled = selectedDogs.map(dog => emptyDog(dog) && next < saved.dogs.length ? saved.dogs[next++] : dog);
-            if (channel !== "rover" && next > 0) setDogDrafts([...filled, ...dogDrafts.slice(dogs)]);
-            if (!email && channel === "website") setEmail(saved.email);
-            resetCopy();
-            setMessage("");
-          }} />}
-        <fieldset disabled={pending} className="booking-inputs">
-          <legend className="sr-only">Dog and Contact Details</legend>
-          {channel !== "rover" && selectedDogs.map((dog, index) => {
-            const dogName = dog.dogName.trim();
-            const dogLabel = dogName || `Dog ${index + 1}`;
-            return (
+        <div className="booking-summary">
+          <div className="booking-stay-heading">
+            <strong><BookingIcon name={stay.service} />{stay.visits ? "Weekly Daycare" : label}</strong>
+            <button type="button" className="text-link" disabled={pending || checkingDogCount}
+              aria-label="Edit Dates & Times" onClick={() => { setMessage(""); resetCopy(); onEditDates(); }}>
+              <BookingIcon name="edit" />Edit
+            </button>
+          </div>
+          {stay.visits && <p>{dates}</p>}
+          <div className="booking-stops">
+            <div>
+              <span>Drop-Off</span>
+              {!stay.visits && <StayDate date={stay.first} />}
+              {hasTimes && <time dateTime={times.dropoffTime}>{timeLabel(times.dropoffTime)}</time>}
+            </div>
+            <div>
+              <span>Pickup</span>
+              {!stay.visits && <StayDate date={stay.last} />}
+              {hasTimes && <time dateTime={times.pickupTime}>{timeLabel(times.pickupTime)}</time>}
+            </div>
+          </div>
+          {!hasTimes && <p>Set times on Rover</p>}
+          {stay.visits && <details className="booking-visit-list">
+            <summary>{stay.ongoing ? "First Eight Weeks" : `Weekly Daycare Series · ${stay.visits.length} visits`}</summary>
+            <p>{seriesDates}</p>
+          </details>}
+          {destination && <p>{dogs} {dogs === 1 ? "dog" : "dogs"}</p>}
+        </div>
+        <fieldset className="booking-channels" disabled={pending || checkingDogCount}>
+          <legend>Request Method</legend>
+          <div className="booking-channel-list">{channels.map(option => (
+            <label className="booking-channel" key={option.id}>
+              <input type="radio" name="booking-channel" value={option.id} checked={channel === option.id}
+                aria-label={option.label} aria-describedby={`booking-channel-${option.id}-help`} onChange={() => {
+                  resetCopy();
+                  setMessage("");
+                  if (option.id === "rover") onClearDogCountStatus();
+                  onChannelChange(option.id);
+                }} />
+              {option.icon ? <Image className="booking-channel-icon" src={option.icon} width={22} height={22} alt="" unoptimized /> :
+                <BookingIcon name="text" />}
+              <span>{option.name}</span>
+              {channel === option.id && <span className="booking-channel-check"><BookingIcon name="check" /></span>}
+              <span className="sr-only" id={`booking-channel-${option.id}-help`}>{option.description}</span>
+            </label>
+          ))}</div>
+          {followUp && <p className="booking-channel-note">{channels.find(option => option.id === channel)?.description}</p>}
+        </fieldset>
+        {(hasTimes || !destination) && <fieldset disabled={pending} className="booking-inputs">
+          <legend className="sr-only">{destination ? "Saved Times" : "Dog and Contact Details"}</legend>
+          <div className="booking-pet-heading">
+            {!destination && <h4>{dogs > 1 ? "Your Dogs" : "Your Dog"}</h4>}
+            {hasTimes && <SavedBookingDetails current={{ email, ...times, dogs: destination ? [] : selectedDogs }}
+              reuseDogs={!destination} useEmail={channel === "website"} disabled={pending || busy || checkingDogCount} onUse={saved => {
+                let next = 0;
+                const filled = selectedDogs.map(dog => emptyDog(dog) && next < saved.dogs.length ? saved.dogs[next++] : dog);
+                if (!destination && next > 0) setDogDrafts([...filled, ...dogDrafts.slice(dogs)]);
+                if (!email && channel === "website") setEmail(saved.email);
+                resetCopy();
+                setMessage("");
+              }} />}
+          </div>
+          {!destination && <>
+            {selectedDogs.map((dog, index) => {
+              const dogName = dog.dogName.trim();
+              const dogLabel = dogName || `Dog ${index + 1}`;
+              return (
                 <fieldset key={index} className="booking-dog">
-                  <legend className={dogs === 1 ? "sr-only" : undefined}>{dogLabel}</legend>
+                  <legend className="sr-only">{dogLabel}</legend>
+                  {dogs > 1 && <div className="booking-dog-heading">
+                    <strong>{dogLabel}</strong>
+                    <button type="button" className="text-link" aria-disabled={checkingDogCount || undefined}
+                      aria-label={dogName ? `Remove ${dogName} (Dog ${index + 1})` : `Remove ${dogLabel}`}
+                      onClick={() => changeDogs(index)}><BookingIcon name="remove" />Remove</button>
+                  </div>}
                   <div className="booking-dog-fields">
                     <label>Dog Name<input ref={input => { dogNameInputs.current[index] = input; }}
                       name={index === 0 ? "dogName" : undefined} maxLength={80} required value={dog.dogName}
                       onChange={event => updateDog(index, "dogName", event.target.value)} /></label>
-                    <label>Dog Weight (lb)<input name={index === 0 ? "dogWeight" : undefined} type="number" inputMode="decimal" min={0.1} max={999.9} step={0.1} required
-                      value={dog.dogWeight} onChange={event => updateDog(index, "dogWeight", event.target.value)} /></label>
+                    <label>Weight
+                      <span className="booking-weight">
+                        <input name={index === 0 ? "dogWeight" : undefined} type="number" inputMode="decimal" min={0.1} max={20} step={0.1} required
+                          placeholder="Max 20" aria-label="Dog Weight (lb)" value={dog.dogWeight}
+                          onChange={event => updateDog(index, "dogWeight", event.target.value)} />
+                        <span aria-hidden="true">lb</span>
+                      </span>
+                    </label>
                   </div>
-                  <fieldset className="booking-crate">
-                    <legend>Is Your Dog Crate-Trained?</legend>
-                    {["yes", "no"].map(value => <label key={value}>
-                      <input name={index === 0 ? "crateTrained" : `crateTrained-${index}`} type="radio" value={value} required checked={dog.crateTrained === value}
-                        onChange={() => updateDog(index, "crateTrained", value)} />{value === "yes" ? "Yes" : "No"}
-                    </label>)}
-                  </fieldset>
-                  {dogs > 1 && <button type="button" className="text-link" aria-disabled={checkingDogCount || undefined}
-                    aria-label={dogName ? `Remove ${dogName} (Dog ${index + 1})` : undefined}
-                    onClick={() => changeDogs(index)}>Remove {dogLabel}</button>}
+                  <div className="booking-crate" role="radiogroup" aria-label={`Is ${dogName || "your dog"} crate-trained?`}>
+                    <span>Crate-Trained?</span>
+                    <div>
+                      {["yes", "no"].map(value => <label key={value}>
+                        <input name={index === 0 ? "crateTrained" : `crateTrained-${index}`} type="radio" value={value} required checked={dog.crateTrained === value}
+                          onChange={() => updateDog(index, "crateTrained", value)} />
+                        {dog.crateTrained === value && <BookingIcon name="check" />}{value === "yes" ? "Yes" : "No"}
+                      </label>)}
+                    </div>
+                  </div>
                 </fieldset>
-            );
-          })}
-          {channel !== "rover" && dogs < maxCapacity && <button type="button" className="text-link" aria-disabled={checkingDogCount || undefined}
-            onClick={() => changeDogs()}>
-            Add Another Dog
-          </button>}
-          {channel !== "rover" && dogCountStatus && <p role="status">{dogCountStatus}</p>}
-          {channel !== "rover" && <>
-            <label>Your Email<input name="email" type="email" autoComplete="email" maxLength={254} required
-              value={email} onChange={event => { setEmail(event.target.value); setMessage(""); }} /></label>
-            <label>Mobile Number (Optional)<input name="customerPhone" type="tel" autoComplete="tel" maxLength={32}
-              placeholder={bookingPhoneExample} value={customerPhone} aria-describedby="booking-mobile-help"
-              onChange={event => { setCustomerPhone(event.target.value); setMessage(""); }} /></label>
-            <p id="booking-mobile-help" className="calendar-note"><span className="desktop-copy">Add your number if we can text you about this booking.</span><span className="mobile-copy">For texts about this booking.</span></p>
-            <div className="sr-only" aria-hidden="true"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
+              );
+            })}
+            {dogs < maxCapacity && <button type="button" className="text-link booking-add" aria-disabled={checkingDogCount || undefined}
+              onClick={() => changeDogs()}><BookingIcon name="add" />Add Another Dog</button>}
+            {dogCountStatus && <p role="status">{dogCountStatus}</p>}
+            <div className="booking-contact">
+              <h4>Contact Details</h4>
+              <label>Email Address<input name="email" type="email" autoComplete="email" maxLength={254} required
+                value={email} onChange={event => { setEmail(event.target.value); setMessage(""); }} /></label>
+              <label><span>Mobile Number <span className="booking-optional">(Optional)</span></span>
+                <input name="customerPhone" type="tel" autoComplete="tel" maxLength={32}
+                  placeholder={bookingPhoneExample} value={customerPhone} aria-describedby="booking-mobile-help"
+                  onChange={event => { setCustomerPhone(event.target.value); setMessage(""); }} /></label>
+              <p id="booking-mobile-help">For texts about this booking.</p>
+              <div className="sr-only" aria-hidden="true"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
+            </div>
           </>}
-        </fieldset>
+        </fieldset>}
         <div className="booking-review">
-          <h4>Review Your Request</h4>
-          <p>{channel !== "rover" && names && <strong>{names} · </strong>}{label} · {dates}</p>
-          {stay.visits && <details className="booking-visit-list" open>
-            <summary>{stay.ongoing ? "First Eight Weeks" : `Weekly Daycare Series · ${stay.visits.length} visits`}</summary><p>{seriesDates}</p>
-          </details>}
-          <p>{schedule}</p>
-          {channel !== "rover" && <BookingPriceSummary count={stay.ongoing?.length ?? duration} dogs={dogs} price={price} nights={stay.service === "boarding"} weekly={Boolean(stay.ongoing)} />}
-          {channel !== "rover" && <p>
-            <span className="desktop-copy">We’ll email our decision. Once approved, we’ll send your calendar details and arrange payment.
-              {followUp && " You can send an optional message after saving your request."}</span>
-            <span className="mobile-copy">Decision by email. Pay after approval.{followUp && " Optional message after requesting."}</span>
-          </p>}
-          {channel === "rover" && <p>
-            <span className="desktop-copy">Rover sends the decision, handles payment, and shows its own rates and fees.
-              {stay.ongoing ? " Choose Repeat Weekly on Rover." : stay.visits && " Use the listed dates for this series."}</span>
-            <span className="mobile-copy">Rover handles rates, payment, and confirmation.</span>
-          </p>}
-          {channel !== "rover" && <a className="text-link" href="#booking-request-title">Edit Details</a>}
+          {destination ? <>
+            <p>Rover handles rates, payment, and confirmation.
+              {stay.ongoing ? " Choose Repeat Weekly on Rover." : stay.visits && " Use the listed dates for this series."}</p>
+            <p>{destination.directions}</p>
+          </> : <>
+            <BookingPriceSummary count={stay.ongoing?.length ?? duration} dogs={dogs} price={price} nights={stay.service === "boarding"} weekly={Boolean(stay.ongoing)} />
+            <p>We’ll email our decision. Pay after approval.</p>
+          </>}
+          {message && <p ref={error} tabIndex={-1} role="alert">{message}</p>}
+          <button className="button" type="submit" disabled={pending || busy || checkingDogCount}>
+            {busy ? "Copying…" : pending ? "Sending Request…" : destination?.button ?? "Send Booking Request"}
+            {!busy && !pending && <BookingIcon name="arrow" />}
+          </button>
         </div>
-        {message && <p ref={error} tabIndex={-1} role="alert">{message}</p>}
-        {destination && <p>{destination.directions}</p>}
-        <button className="button" type="submit" disabled={pending || busy || checkingDogCount}>
-          {busy ? "Copying…" : pending ? "Sending Request…" : destination?.button ?? "Send Booking Request"}
-        </button>
         {destination && <div className="booking-platform-options">
           <p role="status">
             {copyResult === "manual" && "Copy the selected text, then open the profile."}

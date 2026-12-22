@@ -3,6 +3,24 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Request Your Stay — Side Summary
+
+- On the local production build, check 320, 390, 768, 948 and 1280 px.
+  Text, Email, Nextdoor and Rover fit on one row in that order. Email starts
+  selected. Inspect each logo, selected check, arrow-key navigation and
+  focus. On desktop confirm the summary sits beside the fields without
+  overlap. On phones confirm the dates come first and the estimate sits
+  above the final action. Check a long weekday and date at 320 px.
+- Edit dates and times, reuse or forget saved details, change the dog count
+  in place, check the 20 lb field limit and a capacity conflict. Verify
+  multi-dog prices, boarding, finite and never-ending weekly daycare,
+  including the expandable visit dates and the per-week estimate.
+- Submit Email, Text and Nextdoor against isolated providers only. Check
+  one pending request per submission, follow-up links and references.
+  Rover has a copy fallback, no contact fields and no local quote. Switch
+  back and check the draft survives. Verify the deployed form using
+  availability reads only.
+
 ## Calendar First
 
 - At 320 and 390 px the calendar comes before the appointment fields. At

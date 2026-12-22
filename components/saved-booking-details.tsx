@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BookingIcon } from "./booking-icon";
 import { emptyDog, forgetBookingDetails, readSavedBookingDetails, saveBookingDetails,
   type SavedBookingDetails as Details } from "@/lib/saved-booking-details";
 
@@ -60,7 +61,7 @@ export function SavedBookingDetails({ current, reuseDogs, useEmail, disabled, on
   }
 
   return <details className="booking-saved-details" onToggle={event => { if (event.currentTarget.open) load(); }}>
-    <summary>Saved Details on This Device</summary>
+    <summary><BookingIcon name="bookmark" /><span>Saved Details<span className="sr-only"> on This Device</span></span></summary>
     <p>Reuse dog details and usual times on this browser for up to 90 days. On a shared device, others using this browser can see saved details.</p>
     <fieldset disabled={disabled}>
       <legend className="sr-only">Manage Saved Booking Details</legend>

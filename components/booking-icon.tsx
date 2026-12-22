@@ -10,6 +10,11 @@ const icons = {
   next: <path d="m9 5 7 7-7 7" />,
   previous: <path d="m15 5-7 7 7 7" />,
   arrow: <path d="M3 12h17m-7-7 7 7-7 7" />,
+  text: <><path d="M4.2 16.7A8.6 8.6 0 0 1 2 11C2 6 6.4 2.5 12 2.5S22 6 22 11s-4.5 8.7-10 8.7c-1.3 0-2.6-.2-3.8-.6L3 21.5z" /><path d="M8 11h.01M12 11h.01M16 11h.01" strokeWidth="2.5" /></>,
+  edit: <path d="m4 16 13-13a2.1 2.1 0 0 1 3 0l1 1a2.1 2.1 0 0 1 0 3L8 20l-5 1 1-5Zm10.8-10.8 4 4" />,
+  bookmark: <path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4-7 4Z" />,
+  add: <path d="M12 4v16M4 12h16" />,
+  remove: <path d="m6 6 12 12M6 18 18 6" />,
 };
 
 export function BookingIcon({ name }: { name: keyof typeof icons }) {

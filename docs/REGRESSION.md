@@ -15,7 +15,9 @@ scenario, the command or observation that checked it, and any coverage gaps.
   and a weekly daycare series with one unavailable visit. Activate the
   suggested dates, Clear Dates, Skip and Restore with Enter and Space.
   Check that the updated Calendar Guidance group has visible focus,
-  including after a delayed response. Tab should reach the next available
+  including after a delayed response. Inspect the accessibility tree after
+  Restore. The focused group's description must give the affected date
+  and reason, such as “Sep 2 is full.” Tab should reach the next available
   action or date field. Shift+Tab should return to the calendar. Repeat
   with Retry Availability after a failed month lookup. A background
   refresh alone must leave focus on the guest's current field.

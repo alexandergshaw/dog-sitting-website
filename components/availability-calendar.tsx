@@ -488,7 +488,8 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                 {weeklyMode && visits.length > 0 && <span>↻ Weekly visit</span>}
               </p>
               <div className="booking-calendar-guide" id="calendar-guidance" ref={calendarGuide}
-                role="group" aria-label="Calendar Guidance" aria-describedby="calendar-status" tabIndex={-1}>
+                role="group" aria-label="Calendar Guidance" tabIndex={-1}
+                aria-describedby={conflict || check ? "date-check-message" : "calendar-status"}>
                 <div id="calendar-status" role="status" aria-atomic="true">
                   {changed === "availability" && <p>Availability changed. Check your dates again. Your details are still here.</p>}
                   {changed === "hours" && <p>Booking hours changed. Choose an available time. Your other details are still here.</p>}

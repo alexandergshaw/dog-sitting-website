@@ -11,6 +11,9 @@ scenario, the command or observation that checked it, and any coverage gaps.
   focus. On desktop confirm the summary sits beside the fields without
   overlap. On phones confirm the dates come first and the estimate sits
   above the final action. Check a long weekday and date at 320 px.
+  Repeat with enlarged text. In exceptionally narrow space the methods
+  reflow onto two rows in the same order. The weight unit must stay clear
+  of the input value in either writing direction.
 - Edit dates and times, reuse or forget saved details, change the dog count
   in place, check the 20 lb field limit and a capacity conflict. Verify
   multi-dog prices, boarding, finite and never-ending weekly daycare,

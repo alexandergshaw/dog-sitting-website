@@ -27,12 +27,28 @@ scenario, the command or observation that checked it, and any coverage gaps.
   back and check the draft survives. Verify the deployed form using
   availability reads only.
 
-## Calendar First
+## Choose Care and Booking Hours
 
-- At 320 and 390 px the calendar comes before the appointment fields. At
-  768, 948 and 1280 px it sits on the left, with the estimate and submit
-  button under the appointment fields on the right. Check the dog count
-  controls under Boarding and the daycare controls under Daycare.
+- At 768, 948 and 1280 px, check a centered Choose Care card. Service
+  controls come first, then the full-width month, then paired dates and
+  times. The estimate and Continue share the final row. Check
+  the edges of the dog count and frequency controls against the buttons
+  above. At 320 and 390 px keep the phone layout. Check enlarged text too.
+- Verify both appointment selectors offer 57 quarter-hour choices from
+  6:30 AM through 8:30 PM Omaha time by default. Under Admin > Calendar
+  > Drop-Off and Pickup Hours, set different ranges in isolated storage.
+  Confirm both services use the saved hours and existing stays keep their
+  times. Check signed-out, inverted and stale edits. Older saved times
+  and returning drafts can reuse only the fields still within hours.
+  Recheck a request after an admin change before creating a booking or
+  sending a message. Use read-only availability checks on production.
+- Before entering times, change the dog count and check the paw count,
+  insufficient slots and inline hints. Try a full day between open dates
+  and apply the suggested stay. For a weekly series skip a conflict and
+  restore it. Check typed dates, unloaded months and edits to a pending
+  check. Continue still verifies the full stay before showing dog fields.
+  Verify the two frequency icons and the plain nightly rate in both
+  service listings and in the estimate.
 - Select Repeat Weekly with the keyboard. Verify Repeat On, all seven days
   and Never Ends are above the month, and disappear for One-Time and
   Boarding. A repeating schedule has separate date and time rows. Never Ends

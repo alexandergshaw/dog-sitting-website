@@ -9,7 +9,7 @@ export function dollarAmount(cents: number | undefined) {
   return cents === undefined ? "" : (cents / 100).toFixed(2);
 }
 
-// Only a suggestion in the private approval form. Boarding rates are starting prices.
+// The owner can adjust the suggested total in the private approval form.
 export function suggestedTotal(stay: BookingStay & { dogs: number }, rates: Rates | null) {
   const rate = rates?.[stay.service];
   const length = stayLength(stay, stay.first);

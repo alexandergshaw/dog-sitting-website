@@ -1,6 +1,7 @@
 import { maxCapacity, recurringWeekdayNames, stayLength, type BookingStay } from "./availability";
 import { bookingHandoffTimePattern, handoffWindow, omahaTimestamp, omahaTimeZone, ongoingHandoffTimeAllowed } from "./booking-details";
 import type { DirectBookingChannel } from "./booking-channels";
+import { withinBookingHours, type BookingHours } from "./booking-hours";
 
 export type ExternalChannel = "nextdoor" | "rover";
 export type BookingChannel = DirectBookingChannel | "rover";
@@ -109,10 +110,12 @@ export function bookingHandoffs(stay: BookingStay, { dropoffTime, pickupTime }: 
   return { pickupDay, dropoff, pickup, valid };
 }
 
-export function allowedTimes(ongoing: number[] | undefined, times: HandoffTimes): HandoffTimes {
+export function allowedTimes(ongoing: number[] | undefined, times: HandoffTimes, hours: BookingHours | null): HandoffTimes {
   return {
-    dropoffTime: ongoingHandoffTimeAllowed(ongoing, times.dropoffTime) ? times.dropoffTime : "",
-    pickupTime: ongoingHandoffTimeAllowed(ongoing, times.pickupTime) ? times.pickupTime : "",
+    dropoffTime: hours && withinBookingHours(hours, "dropoffTime", times.dropoffTime) &&
+      ongoingHandoffTimeAllowed(ongoing, times.dropoffTime) ? times.dropoffTime : "",
+    pickupTime: hours && withinBookingHours(hours, "pickupTime", times.pickupTime) &&
+      ongoingHandoffTimeAllowed(ongoing, times.pickupTime) ? times.pickupTime : "",
   };
 }
 

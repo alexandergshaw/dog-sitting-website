@@ -62,7 +62,7 @@ export function rateText(rates: Rates, service: keyof Rates) {
   const cents = rates[service];
   if (cents === null) return "Ask for a quote";
   const price = currency.format(cents / 100).replace(/\.00$/, "");
-  return service === "boarding" ? `From ${price} per night` : `${price} per day`;
+  return service === "boarding" ? `${price} per night` : `${price} per day`;
 }
 
 export function reviewFromForm(form: FormData): Omit<CustomerReview, "id" | "hidden"> | null {

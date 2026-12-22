@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { type CalendarPlans, type DayPlan, initialAvailabilityRange, omahaToday, publicSlots } from "./availability";
 import { readAdminDocument, storageConfigured } from "./admin-store";
+import { defaultBookingHours, validBookingHours } from "./booking-hours";
 import { googleBookings, googleServiceEmail, readGoogleSettings, recentGoogleBookings } from "./google-calendar";
 import { defaultLibrary, type PhotoLibrary, publicPhotos } from "./site-photos";
 import { defaultRates, defaultReviews, publishedReviews, readCustomerReviews, readRates } from "./site-editor";
@@ -9,6 +10,7 @@ import { typographyPath, type Typography } from "./site-typography";
 
 export const calendarPath = "calendar/plans-v1.json";
 export const calendarDefaultPath = "calendar/default-capacity-v1.json";
+export const bookingHoursPath = "calendar/booking-hours-v1.json";
 export const photosPath = "photos/library-v1.json";
 
 export function readCalendar() {
@@ -17,6 +19,12 @@ export function readCalendar() {
 
 export function readCalendarDefault() {
   return readAdminDocument<DayPlan | null>(calendarDefaultPath, null);
+}
+
+export async function readBookingHours() {
+  const result = await readAdminDocument(bookingHoursPath, defaultBookingHours);
+  if (!validBookingHours(result.data)) throw new Error("Invalid booking hours.");
+  return result;
 }
 
 export async function readCalendarCapacity() {
@@ -64,14 +72,15 @@ export async function getSiteContent() {
   const today = omahaToday(new Date(publishedAt));
   const fallback = {
     today, publishedAt, slots: {}, canRequest: false, photos: publicPhotos(defaultLibrary),
-    rates: defaultRates, reviews: defaultReviews,
+    rates: defaultRates, reviews: defaultReviews, hours: defaultBookingHours,
   };
   if (!storageConfigured()) return fallback;
-  const [calendar, photos, rates, reviews] = await Promise.allSettled([
+  const [calendar, photos, rates, reviews, hours] = await Promise.allSettled([
     siteAvailability(today),
     readPhotoLibrary().then(({ data }) => publicPhotos(data)),
     readRates().then(({ data }) => data),
     readCustomerReviews().then(({ data }) => publishedReviews(data)),
+    readBookingHours(),
   ]);
   return {
     today,
@@ -81,5 +90,6 @@ export async function getSiteContent() {
       { hero: undefined, george: undefined, milo: undefined, gallery: [] },
     rates: rates.status === "fulfilled" ? rates.value : { boarding: null, daycare: null },
     reviews: reviews.status === "fulfilled" ? reviews.value : [],
+    hours: hours.status === "fulfilled" ? hours.value.data : null,
   };
 }

@@ -15,6 +15,7 @@ import { emptyDog } from "@/lib/saved-booking-details";
 import { bookingPhone, bookingPhoneError, bookingPhoneExample } from "@/lib/booking-phone";
 import { CopyBookingMessage } from "./copy-booking-message";
 import { timeLabel } from "./booking-time-fields";
+import { withinBookingHours, type BookingHours } from "@/lib/booking-hours";
 
 const dogNamesFormat = new Intl.ListFormat("en-US", { type: "conjunction" });
 const messages: Record<string, string> = {
@@ -43,16 +44,17 @@ function StayDate({ date }: { date: string }) {
   return <time dateTime={date} aria-label={label}><span className="stay-weekday">{weekday}, </span>{rest.join(", ")}</time>;
 }
 
-export function BookingRequestForm({ stay, duration, price, restored, times, channel, onChannelChange, onEditDates, onDepart, checkingDogCount, dogCountStatus,
+export function BookingRequestForm({ stay, duration, price, restored, times, hours, channel, onChannelChange, onEditDates, onDepart, checkingDogCount, dogCountStatus,
   onDogCountChange, onClearDogCountStatus, onPending, onReceipt }: {
   stay: BookingStay | null;
   duration: number;
   price: number | null;
   restored: HandoffDraft | null;
   times: HandoffTimes;
+  hours: BookingHours | null;
   channel: BookingChannel;
   onChannelChange: (channel: BookingChannel) => void;
-  onEditDates: (recheck?: boolean) => void;
+  onEditDates: (recheck?: "availability" | "hours") => void;
   onDepart: (stay: BookingStay) => void;
   checkingDogCount: boolean;
   dogCountStatus: string;
@@ -115,7 +117,9 @@ export function BookingRequestForm({ stay, duration, price, restored, times, cha
   const hasTimes = times.dropoffTime && times.pickupTime;
   const destination = channel === "rover" ? roverDestination : null;
   const followUp = channel === "text" || channel === "nextdoor" ? guestFollowUp[channel] : null;
-  const platformMessage = channel === "rover" ? bookingHandoffMessage("rover", stay, times, selectedDogs) : "";
+  const hoursChanged = hasTimes && (!hours || !withinBookingHours(hours, "dropoffTime", times.dropoffTime) ||
+    !withinBookingHours(hours, "pickupTime", times.pickupTime));
+  const platformMessage = channel === "rover" && !hoursChanged ? bookingHandoffMessage("rover", stay, times, selectedDogs) : "";
   const busy = copyingStay === stay;
 
   function resetCopy() {
@@ -230,6 +234,10 @@ export function BookingRequestForm({ stay, duration, price, restored, times, cha
       <form className="admin-form booking-details-form" data-channel={channel} onSubmit={event => {
         event.preventDefault();
         if (pending || checkingDogCount) return;
+        if (hoursChanged) {
+          onEditDates("hours");
+          return;
+        }
         if (channel === "rover") {
           void copyPlatformMessage(stay);
           return;
@@ -262,7 +270,8 @@ export function BookingRequestForm({ stay, duration, price, restored, times, cha
               setReceipt(result);
               onReceipt(true);
             }
-            else if (result.status === "no-capacity") onEditDates(true);
+            else if (result.status === "no-capacity") onEditDates("availability");
+            else if (result.status === "hours-changed") onEditDates("hours");
             else setMessage(messages[result.status] ?? messages.unavailable);
           } catch {
             setMessage(messages.unavailable);

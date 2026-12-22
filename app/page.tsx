@@ -15,7 +15,7 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [{ today, slots, photos, rates, reviews, publishedAt, canRequest }, appearance] =
+  const [{ today, slots, photos, rates, reviews, publishedAt, canRequest, hours }, appearance] =
     await Promise.all([getSiteContent(), publicAppearance()]);
   const featuredReview = reviews.find(review => review.source === roverUrl && review.quote.length <= 140);
   const heroReviews = featuredReview ? [featuredReview, ...reviews.filter(review => review.id !== featuredReview.id)] : reviews;
@@ -48,7 +48,7 @@ export default async function HomePage() {
         <div id="availability-daycare" className="booking-service-target" />
         <div id="availability-boarding" className="booking-service-target" />
         <div className="site-wrap content-section public-columns booking-layout">
-          <div>
+          <div className="booking-intro">
             <h2 id="availability-title">Check Availability</h2>
             <p className="desktop-copy">Check your dates before adding your dog’s details.</p>
             <p className="booking-eligibility">
@@ -57,7 +57,7 @@ export default async function HomePage() {
           </div>
           <div>
             <AvailabilityCalendar today={today} slots={slots} publishedAt={publishedAt} canRequest={canRequest}
-              rates={rateLabels} prices={rates} />
+              hours={hours} rates={rateLabels} prices={rates} />
           </div>
         </div>
       </section>

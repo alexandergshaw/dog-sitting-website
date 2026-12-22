@@ -14,7 +14,7 @@ function RateFields({ service, label, amount }: { service: keyof Rates; label: s
       <legend>{label}</legend>
       <label>Display
         <select name={service + "Mode"} defaultValue={amount === null ? "quote" : "price"}>
-          <option value="price">{service === "boarding" ? "Show starting price" : "Show daily rate"}</option>
+          <option value="price">{service === "boarding" ? "Show nightly rate" : "Show daily rate"}</option>
           <option value="quote">Ask for a quote</option>
         </select>
       </label>

@@ -52,8 +52,8 @@ function Handoff({ visit, date, assigned, editable }: {
   );
 }
 
-export async function CareCalendar({ date, notice, capacity, sources }: {
-  date?: string; notice?: string; capacity: ReactNode; sources: ReactNode;
+export async function CareCalendar({ date, notice, capacity, hours, sources }: {
+  date?: string; notice?: string; capacity: ReactNode; hours: ReactNode; sources: ReactNode;
 }) {
   const today = omahaToday();
   const displayedWeek = scheduleWeek(date, today);
@@ -110,7 +110,7 @@ export async function CareCalendar({ date, notice, capacity, sources }: {
         <p className="admin-help">Rover entries come from Google Calendar. Check their status in Rover if your feed includes requests.</p>}
       {skippedRover > 0 && <p role="status">Some Rover stays couldn’t be read. Check the original events in Google Calendar.</p>}
       <BoardingTimeline days={days} slots={slots} today={today} />
-      <div className="calendar-settings-row">{capacity}{sources}</div>
+      <div className="calendar-settings-row">{capacity}{hours}{sources}</div>
       <section className="calendar-agenda" id="calendar-agenda" aria-labelledby="calendar-agenda-title">
         <h3 id="calendar-agenda-title">Daily Agenda</h3>
         {!drives && <p role="status">Drive assignments couldn’t be loaded. Try refreshing before marking a drive.</p>}

@@ -8,7 +8,8 @@ import { findExistingRequest, hasCapacity, queueRequest, requestFromForm } from 
 import { bookingAvailability } from "@/lib/booking-availability";
 import { bookingReference } from "@/lib/booking-channels";
 import { notifyOwnerOfRequest } from "@/lib/booking-notification";
-import { siteAvailability } from "@/lib/site-content";
+import { readBookingHours, siteAvailability } from "@/lib/site-content";
+import { withinBookingHours } from "@/lib/booking-hours";
 
 export type StayCheck =
   | { status: "available" | "invalid" | "unavailable" }
@@ -47,13 +48,13 @@ export async function checkBookingStay(stay: BookingStay): Promise<StayCheck> {
 }
 
 type BookingSubmission = { status: "requested" | "already-requested"; reference?: string } |
-  { status: "invalid" | "unavailable" | "no-capacity" | "queue-full" };
+  { status: "invalid" | "unavailable" | "no-capacity" | "queue-full" | "hours-changed" };
 
 export async function requestBooking(_previous: string, form: FormData): Promise<BookingSubmission> {
   if (form.get("website")) return { status: "requested" };
   const day = omahaToday();
   const booking = requestFromForm(form, day);
-  if (!booking) return { status: "invalid" };
+  if (!booking?.details) return { status: "invalid" };
   const ingress = await headers();
   const source = process.env.VERCEL === "1" ? ingress.get("x-vercel-forwarded-for")?.split(",")[0].trim() : "127.0.0.1";
   const key = process.env.DOG_DEN_ADMIN_ACCESS_KEY;
@@ -65,6 +66,9 @@ export async function requestBooking(_previous: string, form: FormData): Promise
       await notifyOwnerOfRequest(existing).catch(() => undefined);
       return { status: "already-requested", reference: bookingReference(existing.id) };
     }
+    const { data: hours } = await readBookingHours();
+    if (!withinBookingHours(hours, "dropoffTime", booking.details.dropoff.slice(-5)) ||
+        !withinBookingHours(hours, "pickupTime", booking.details.pickup.slice(-5))) return { status: "hours-changed" };
     const { slots, canRequest } = await siteAvailability(day, true, booking);
     if (omahaToday() !== day || !canRequest || !hasCapacity(booking, day, slots)) return { status: "no-capacity" };
     const result = await queueRequest(booking, day, fingerprint);

@@ -13,8 +13,10 @@ function fields(values: Record<string, string>) {
 }
 
 describe("owner homepage controls", () => {
-  it("shows the default daily and starting nightly rates and preserves quote mode and exact cents", () => {
-    expect(rateText(defaultRates, "boarding")).toBe("From $20 per night");
+  it("shows daily and nightly rates and preserves quote mode and exact cents", () => {
+    expect(rateText(defaultRates, "boarding")).toBe("$20 per night");
+    expect(rateText({ ...defaultRates, boarding: 3025 }, "boarding")).toBe("$30.25 per night");
+    expect(rateText({ ...defaultRates, boarding: null }, "boarding")).toBe("Ask for a quote");
     expect(rateText(defaultRates, "daycare")).toBe("$20 per day");
     expect(rateText({ ...defaultRates, daycare: null }, "daycare")).toBe("Ask for a quote");
     const rates = ratesFromForm(fields({

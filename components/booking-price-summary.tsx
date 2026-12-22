@@ -13,7 +13,7 @@ export function BookingPriceSummary({ count, dogs, price, nights, weekly = false
       {price === null ? <><p><strong>{weekly ? "Weekly Rate to Be Confirmed" : "Total to Be Confirmed"}</strong></p><small>{units}{party}</small></> :
         <>
           <p><strong>{weekly ? "Estimated per Week" : "Estimated Total"}</strong> <strong>{usd.format(count * dogs * price / 100)}</strong></p>
-          <small>{units} × {usd.format(price / 100)}{nights ? " starting rate" : ""}{party}</small>
+          <small>{units} × {usd.format(price / 100)}{party}</small>
         </>}
     </div>
   );

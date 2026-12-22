@@ -57,8 +57,9 @@ describe("dates and times step", () => {
   it("excludes unsafe Sunday times and checks clock changes on later visits", () => {
     const early = { dropoffTime: "02:15", pickupTime: "16:45" };
     const series = { ...weekly, visits: ["2027-03-07", "2027-03-14"], first: "2027-03-07", last: "2027-03-14" };
-    expect(allowedTimes([0], early)).toEqual({ ...early, dropoffTime: "" });
-    expect(allowedTimes([1], early)).toEqual(early);
+    const earlyHours = { dropoffStart: "01:00", dropoffEnd: "12:00", pickupStart: "12:00", pickupEnd: "17:00" };
+    expect(allowedTimes([0], early, earlyHours)).toEqual({ ...early, dropoffTime: "" });
+    expect(allowedTimes([1], early, earlyHours)).toEqual(early);
     expect(bookingTimeIssue(series, early, "website", 0)).not.toBeNull();
     expect(bookingTimeIssue(series, times, "website", 0)).toBeNull();
   });

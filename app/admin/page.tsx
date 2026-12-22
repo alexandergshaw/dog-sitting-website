@@ -5,9 +5,10 @@ import { adminConfigured, adminSignedIn } from "@/lib/admin-auth";
 import { storageConfigured } from "@/lib/admin-store";
 import { scheduleDate } from "@/lib/schedule-obligations";
 import { datesInRange, omahaToday } from "@/lib/availability";
-import { readCalendar, readCalendarDefault, readPhotoLibrary } from "@/lib/site-content";
+import { readBookingHours, readCalendar, readCalendarDefault, readPhotoLibrary } from "@/lib/site-content";
+import { timeOptions } from "@/lib/booking-hours";
 import { defaultPhotos, photoIsPublic, photoPlacements } from "@/lib/site-photos";
-import { deletePhoto, saveCalendar, saveCalendarDefault, savePhotos, signIn, signOut } from "./actions";
+import { deletePhoto, saveBookingHours, saveCalendar, saveCalendarDefault, savePhotos, signIn, signOut } from "./actions";
 import { CalendarFields } from "./calendar-fields";
 import { PhotoUpload } from "./photo-upload";
 import { CareCalendar } from "./schedule-panel";
@@ -27,6 +28,7 @@ const notices: Record<string, string> = {
   storage: "The private store couldn’t be reached. Please try again.",
   "invalid-date": "Choose a date starting today. A capacity override can cover up to 366 days.",
   "invalid-count": "Enter whole numbers from 0 to 100 for total and booked slots.",
+  "invalid-hours": "Use 15-minute increments. Each range must run from earliest to latest and allow pickup after drop-off for daycare.",
   conflict: "Someone saved a change after this page opened. Review the latest values and try again.",
   "invalid-photo": "Choose photos from the current library.",
   "invalid-upload": "Choose a still JPEG, PNG, or WebP and add a description.",
@@ -96,6 +98,35 @@ const notices: Record<string, string> = {
 };
 
 const placementLabels = { hero: "Homepage Hero", george: "George", milo: "Milo" } as const;
+
+async function BookingHoursSettings({ date }: { date?: string }) {
+  const current = await readBookingHours().catch(() => null);
+  if (!current) return <p role="status">{notices.storage}</p>;
+  return (
+    <form key={current.revision} action={saveBookingHours} className="admin-form">
+      <input type="hidden" name="revision" value={current.revision} />
+      {date && <input type="hidden" name="date" value={date} />}
+      <p>Omaha time for new daycare and boarding requests every day. Existing bookings keep their times.</p>
+      <div className="admin-hours">
+        {(["dropoff", "pickup"] as const).map(kind => (
+          <fieldset key={kind} className="admin-counts">
+            <legend>{kind === "dropoff" ? "Drop-Off" : "Pickup"}</legend>
+            {(["Start", "End"] as const).map(edge => {
+              const name = `${kind}${edge}` as const;
+              return <label key={name}>{edge === "Start" ? "Earliest" : "Latest"}
+                <select name={name} defaultValue={current.data[name]} required>
+                  {timeOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>;
+            })}
+          </fieldset>
+        ))}
+      </div>
+      <p className="admin-help">Guests can select the earliest and latest times. Calendar windows still extend 30 minutes before and after each time.</p>
+      <button className="button" type="submit">Save Hours</button>
+    </form>
+  );
+}
 
 async function CapacitySettings({ date, notice }: { date: string; notice?: string }) {
   const today = omahaToday();
@@ -219,7 +250,7 @@ export default async function AdminPage({ searchParams }: {
   const agendaNotice = active === "calendar" && date && scheduleDate(date, omahaToday()) &&
     (query.focus === "day" || query.section === "schedule");
   const notice = typeof query.status === "string" && Object.hasOwn(notices, query.status) ? notices[query.status] : "";
-  const calendarSettingsNotice = active === "calendar" && (calendarEdit === "capacity" || calendarEdit === "sources");
+  const calendarSettingsNotice = active === "calendar" && (calendarEdit === "capacity" || calendarEdit === "hours" || calendarEdit === "sources");
   const signedIn = await adminSignedIn();
   const requestId = active === "bookings" && typeof query.request === "string" &&
     /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(query.request) ? query.request : undefined;
@@ -253,6 +284,11 @@ export default async function AdminPage({ searchParams }: {
             capacity={<details id="capacity-settings" className="calendar-settings" open={calendarEdit === "capacity"}>
               <summary>Capacity Settings</summary>
               <CapacitySettings date={date ?? omahaToday()} notice={calendarEdit === "capacity" ? notice : undefined} />
+            </details>}
+            hours={<details id="booking-hours" className="calendar-settings" open={calendarEdit === "hours"}>
+              <summary>Drop-Off and Pickup Hours</summary>
+              {calendarEdit === "hours" && notice && <p role="status" className="admin-status">{notice}</p>}
+              <BookingHoursSettings date={date} />
             </details>}
             sources={<details id="calendar-sources" className="calendar-settings" open={calendarEdit === "sources"}>
               <summary>Google Calendar and Rover Connection</summary>

@@ -8,8 +8,10 @@ import sharp from "sharp";
 import { adminSignedIn, endAdminSession, startAdminSession } from "@/lib/admin-auth";
 import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
 import { datesInRange, omahaToday, readDayPlan } from "@/lib/availability";
+import { validBookingHours } from "@/lib/booking-hours";
+import { scheduleDate } from "@/lib/schedule-obligations";
 import { beginCalendarEdit, finishCalendarEdit, stillCalendarEditing } from "@/lib/booking-requests";
-import { calendarDefaultPath, calendarPath, photosPath, readCalendar, readCalendarDefault, readPhotoLibrary } from "@/lib/site-content";
+import { bookingHoursPath, calendarDefaultPath, calendarPath, photosPath, readBookingHours, readCalendar, readCalendarDefault, readPhotoLibrary } from "@/lib/site-content";
 import { defaultPhotos, photoIsPublic, photoPlacements, type PhotoLibrary } from "@/lib/site-photos";
 import { isSupportedRaster } from "@/lib/site-images";
 
@@ -42,6 +44,30 @@ export async function signIn(form: FormData) {
 export async function signOut() {
   await endAdminSession();
   redirect("/admin");
+}
+
+export async function saveBookingHours(form: FormData) {
+  await requireAdmin();
+  const params = new URLSearchParams({ section: "calendar", edit: "hours" });
+  const date = scheduleDate(field(form, "date"), omahaToday());
+  if (date) params.set("date", date);
+  const next = {
+    dropoffStart: form.get("dropoffStart"), dropoffEnd: form.get("dropoffEnd"),
+    pickupStart: form.get("pickupStart"), pickupEnd: form.get("pickupEnd"),
+  };
+  let status = "invalid-hours";
+  if (validBookingHours(next)) {
+    try {
+      const { revision } = await readBookingHours();
+      status = revision === form.get("revision") && await writeAdminDocument(bookingHoursPath, next, revision)
+        ? "saved" : "conflict";
+    } catch {
+      status = "storage";
+    }
+  }
+  if (status === "saved") revalidatePath("/");
+  params.set("status", status);
+  redirect("/admin?" + params.toString() + "#booking-hours");
 }
 
 export async function saveCalendarDefault(form: FormData) {

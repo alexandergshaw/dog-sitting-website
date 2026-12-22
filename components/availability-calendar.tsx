@@ -8,6 +8,8 @@ import { BookingPriceSummary } from "./booking-price-summary";
 import { BookingRequestForm } from "./booking-request-form";
 import { BookingDateField, BookingTimeFields } from "./booking-time-fields";
 import { BookingIcon } from "./booking-icon";
+import type { BookingHours } from "@/lib/booking-hours";
+import { calendarCheck, dateGuidance } from "@/lib/booking-date-check";
 import { allowedTimes, bookingTimeIssue, emptyTimes, takeHandoffDraft,
   type BookingChannel, type HandoffDraft, type HandoffTimes } from "@/lib/booking-handoff";
 
@@ -31,7 +33,8 @@ async function verifyStay(stay: BookingStay): Promise<StayCheck> {
   }
 }
 
-export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, rates, prices }: {
+export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, rates, prices, hours }: {
+  hours: BookingHours | null;
   today: string;
   slots: Record<string, DailySlots>;
   publishedAt: number;
@@ -59,7 +62,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const [checkingDogCount, setCheckingDogCount] = useState(false);
   const [dogCountStatus, setDogCountStatus] = useState("");
   const [check, setCheck] = useState<StayCheck | null>(null);
-  const [changed, setChanged] = useState(false);
+  const [changed, setChanged] = useState<"availability" | "hours" | false>(false);
   const [draftKey, setDraftKey] = useState(0);
   const [restored, setRestored] = useState<HandoffDraft | null>(null);
   const [expiredSnapshot, setExpiredSnapshot] = useState<number>();
@@ -82,7 +85,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const availabilityReady = Boolean((initialMonth ? canRequest : currentMonth?.canRequest) && !expired);
   const monthLoading = !initialMonth && !currentMonth;
   const hasOpenDates = availabilityReady && Object.entries(monthSlots ?? {}).some(([date, day]) =>
-    date.startsWith(visibleMonth) && (slotsForService(day, stay.service) ?? 0) > 0);
+    date.startsWith(visibleMonth) && (slotsForService(day, stay.service) ?? 0) >= (stay.dogs ?? 1));
   const weeklyMode = weekly && stay.service === "daycare";
   const hasRange = !weeklyMode && isCalendarDay(stay.first) && isCalendarDay(stay.last) && stay.first >= today && stay.first < stay.last;
   const dogs = stay.dogs ?? 1;
@@ -97,7 +100,32 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     service: "daycare", first: visits[0] ?? "", last: visits.at(-1) ?? "", visits, dogs, ...(ongoing && { ongoing }),
   } : stay;
   const length = stayLength(selection, today);
-  const selectedTimes = allowedTimes(ongoing, times);
+  const selectedTimes = allowedTimes(ongoing, times, hours);
+  // A boarding start needs capacity on both the arrival day and the earliest possible pickup day.
+  const firstNight = stay.service === "boarding" && !stay.last && isCalendarDay(stay.first) && stay.first >= today
+    ? { ...stay, last: advanceBookingDate(stay.first, 1) } : null;
+  const preview = (length || firstNight) && !expired ? calendarCheck(firstNight ?? selection, today, canRequest ? slots : undefined,
+    currentMonth?.canRequest ? { month: visibleMonth, slots: currentMonth.slots } : undefined) : null;
+  // Only fetch if a stay extends outside loaded coverage. Time edits don't change this key.
+  const lookup = step === "dates" && length && !preview && !check && !expired && !monthLoading
+    ? JSON.stringify(selection) : "";
+  const [remote, setRemote] = useState<{ key: string; publishedAt: number; result: StayCheck }>();
+  const result = check ?? preview ?? (remote?.key === lookup && remote.publishedAt === publishedAt ? remote.result : null);
+  const conflict = result?.status === "blocked" ? result : null;
+  const alternative = conflict?.next;
+  const canSkip = weeklyMode && !ongoing && conflict && visits.length - conflict.conflicts.length >= 2;
+  const canContinue = Boolean(length && hours && !conflict && result?.status !== "invalid");
+  const guidance = dateGuidance(stay, today, weeklyMode, Boolean(ongoing), daysSelected.length, length);
+
+  useEffect(() => {
+    if (!lookup) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      const result = await verifyStay(JSON.parse(lookup));
+      if (active) setRemote({ key: lookup, publishedAt, result });
+    }, 300);
+    return () => { active = false; clearTimeout(timer); };
+  }, [lookup, publishedAt]);
 
   useEffect(() => {
     if (initialMonth) return;
@@ -202,7 +230,8 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
 
   const checkDates = useCallback(async (selected: BookingStay, schedule: HandoffTimes, method: BookingChannel) => {
     if (checkInFlight.current) return;
-    const issue = bookingTimeIssue(selected, schedule, method);
+    const permitted = allowedTimes(selected.ongoing, schedule, hours);
+    const issue = bookingTimeIssue(selected, permitted, method);
     setTimeIssue(issue);
     if (issue) return;
     checkInFlight.current = true;
@@ -213,7 +242,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
     try {
       const result = await verifyStay(selected);
       if (result.status === "available") {
-        setTimes(schedule);
+        setTimes(permitted);
         setCheckedStay(selected);
         setStep("details");
       } else setCheck(result);
@@ -221,7 +250,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
       checkInFlight.current = false;
       setChecking(false);
     }
-  }, []);
+  }, [hours]);
 
   useEffect(() => {
     function restoreHandoff(returnedStay?: typeof departingStay.current) {
@@ -235,7 +264,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
         return;
       }
       const selected = draft.stay;
-      const schedule = allowedTimes(selected.ongoing, draft.times);
+      const schedule = allowedTimes(selected.ongoing, draft.times, hours);
       setTimes(schedule);
       setChannel(draft.channel);
       const selectedDays = [...new Set(selected.visits?.map(weekday))];
@@ -264,9 +293,9 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
       window.clearTimeout(restoreTimer);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [checkDates, today]);
+  }, [checkDates, today, hours]);
 
-  function editDates(recheck = false) {
+  function editDates(recheck: "availability" | "hours" | false = false) {
     editFocus.current = true;
     setPickEnd(false);
     setCheck(null);
@@ -331,10 +360,13 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   return (
     <>
       {step === "dates" && <div className="availability-calendar">
-        <h3 ref={datesHeading} tabIndex={-1}>Choose Care, Dates and Times</h3>
+        <div className="booking-care-heading">
+          <h3 ref={datesHeading} tabIndex={-1}>Choose Care<span>, Dates and Times</span></h3>
+          <small><BookingIcon name="paw" />20 lb max per dog</small>
+        </div>
         <form ref={dateForm} className="booking-date-form" onSubmit={event => {
           event.preventDefault();
-          if (length) void checkDates(selection, selectedTimes, channel);
+          if (canContinue) void checkDates(selection, selectedTimes, channel);
         }}>
           <fieldset disabled={checking} className="booking-date-fields">
             <legend className="sr-only">Service, Dates and Times</legend>
@@ -350,8 +382,10 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                 ))}
               </div>
               {stay.service === "daycare" ? <div className="booking-frequency" role="group" aria-label="Daycare Frequency">
-                <button type="button" aria-pressed={!weeklyMode} onClick={() => chooseFrequency(false)}>One-Time</button>
-                <button type="button" aria-pressed={weeklyMode} onClick={() => chooseFrequency(true)}>Repeat Weekly</button>
+                <button type="button" aria-pressed={!weeklyMode} onClick={() => chooseFrequency(false)}><BookingIcon name="once" />One-Time</button>
+                <button type="button" aria-pressed={weeklyMode} aria-label="Repeat Weekly" onClick={() => chooseFrequency(true)}>
+                  <BookingIcon name="repeat" /><span><span className="booking-repeat-prefix">Repeat </span>Weekly</span>
+                </button>
               </div> : <div className="booking-nights"><BookingIcon name={length ? "time" : "date"} />
                 {length ? `${length} ${length === 1 ? "night" : "nights"}` : "Choose dates"}
               </div>}
@@ -359,7 +393,10 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                 <div className="booking-dog-controls">
                   <button type="button" aria-label="Remove a Dog" disabled={dogs === 1} onClick={() => changeDogCount(dogs - 1)}>−</button>
                   <span className="booking-dog-number" role="status" aria-atomic="true">
-                    {dogs} {dogs === 1 ? "Dog" : "Dogs"}
+                    <span className="booking-paws" aria-hidden="true">
+                      {Array.from({ length: dogs }, (_, i) => <BookingIcon key={i} name="paw" />)}
+                    </span>
+                    <span>{dogs} {dogs === 1 ? "Dog" : "Dogs"}</span>
                   </span>
                   <button type="button" aria-label="Add a Dog" disabled={dogs === maxCapacity} onClick={() => changeDogCount(dogs + 1)}>+</button>
                 </div>
@@ -393,7 +430,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                 <h4 aria-live="polite">{monthLabel.format(first)}</h4>
                 <button type="button" onClick={() => setOffset(offset + 1)} disabled={visibleMonth === finalCalendarDate.slice(0, 7)} aria-label="Next Month"><BookingIcon name="next" /></button>
               </div>
-              <div className="calendar-grid" role="group" aria-label="Day-by-Day Availability" aria-describedby="calendar-availability-help">
+              <div className="calendar-grid" role="group" aria-label="Day-by-Day Availability" aria-describedby="calendar-availability-help calendar-guidance">
                 {weekdays.map(day => <span className="calendar-weekday" key={day}>{day}</span>)}
                 {cells.map((date, index) => {
                   if (!date) return <span aria-hidden="true" key={`blank-${index}`} />;
@@ -421,14 +458,15 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                     {!past && <>{" "}<small>{slotText}</small></>}</>;
                   return past ? <span className="calendar-day calendar-past" key={date}>{content}</span> :
                     <button className="calendar-day calendar-open" key={date} type="button"
-                      disabled={!count} data-availability={!availabilityReady ? "unknown" :
+                      disabled={!count || count < dogs} data-availability={!availabilityReady ? "unknown" :
                         count === undefined ? "closed" : count === 0 ? "full" : "open"}
+                      data-conflict={conflict?.conflicts.some(item => item.date === date) || undefined}
                       data-series-visit={seriesVisit || undefined}
                       data-range-position={rangePosition} data-range-before={rangeBefore || undefined}
                       data-range-after={rangeAfter || undefined} aria-pressed={edge || contiguous}
                       aria-label={`${day} ${slotText}${count ? " open spots" : ""}, ${bookingDateWithYear(date)}${seriesLabel}${rangeLabel}${extra}`}
                       onClick={() => {
-                        if (!ongoing && pickEnd && date >= stay.first) {
+                        if (!ongoing && pickEnd && date >= stay.first && !(stay.service === "boarding" && date === stay.first)) {
                           updateStay({ ...stay, last: date });
                           setPickEnd(false);
                         } else startDate(date);
@@ -439,18 +477,68 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                 <span><BookingIcon name="info" />Open spots shown below each date</span>
                 {weeklyMode && visits.length > 0 && <span>↻ Weekly visit</span>}
               </p>
+              <div className="booking-calendar-guide" id="calendar-guidance">
+                <div role="status" aria-atomic="true">
+                  {changed === "availability" && <p>Availability changed. Check your dates again. Your details are still here.</p>}
+                  {changed === "hours" && <p>Booking hours changed. Choose an available time. Your other details are still here.</p>}
+                  {!availabilityReady && <p>{refreshing || monthLoading ? "Checking availability…" : "Availability couldn’t load. Please retry."}</p>}
+                  {availabilityReady && !hasOpenDates && !conflict && <p>No dates fit {dogs === 1 ? "one dog" : dogs + " dogs"} this month. Try another month.</p>}
+                  {availabilityReady && hasOpenDates && !changed && !conflict && !check && <p>
+                    {length && !result ? "Checking your dates…" : result?.status === "unavailable" ?
+                      "We couldn’t check the full stay. Continue to retry." : result?.status === "invalid" ?
+                        "Choose a valid start and end date." : guidance}
+                  </p>}
+                  {(conflict || check) && <div ref={checkResult} role="group" aria-label="Date Check Result"
+                    aria-describedby="date-check-message" tabIndex={-1} className="booking-check-result">
+                    <div id="date-check-message">
+                      {conflict && <>
+                        <ul className="booking-conflicts">
+                          {conflict.conflicts.map(item => <li key={item.date}>
+                            {dateText(item.date)} {item.reason === "insufficient" ?
+                              `has ${item.available} ${item.available === 1 ? "spot" : "spots"} for ${dogs} dogs.` :
+                              item.reason === "full" ? "is full." : "is closed for online booking."}
+                          </li>)}
+                        </ul>
+                        {firstNight ? <p>Choose a different drop-off day for overnight care.</p> :
+                          !alternative && !canSkip && <p>{weeklyMode ? "Change your repeat days or dates." : "Choose a different date range."}</p>}
+                      </>}
+                      {check?.status === "invalid" && <p>Choose a valid start and end date for this service.</p>}
+                      {check?.status === "unavailable" && <p>We couldn’t verify these dates. Continue to retry.</p>}
+                    </div>
+                  </div>}
+                </div>
+                {alternative && <button className="text-link" type="button" onClick={() => {
+                  updateStay(alternative); setPickEnd(false); showDateMonth(alternative.first);
+                }}>Use {stayText(alternative, today)}</button>}
+                {canSkip &&
+                  <button className="text-link" type="button" onClick={() => {
+                    setSkipped([...skipped, ...conflict.conflicts.map(item => item.date)]);
+                    setCheck(null); setPickEnd(false); setTimeIssue(null);
+                  }}>Skip {conflict.conflicts.length === 1 ? "This Visit" : "These Visits"}</button>}
+                {skipped.length > 0 && weeklyMode && <button type="button" className="text-link"
+                  onClick={() => { setSkipped([]); setCheck(null); setTimeIssue(null); }}>Restore {skipped.length} Skipped {skipped.length === 1 ? "Visit" : "Visits"}</button>}
+                {!availabilityReady && !monthLoading && <button className="text-link" type="button" disabled={refreshing}
+                  onClick={() => initialMonth || expired ? refreshInTransition(() => router.refresh()) : setMonthAttempt(attempt => attempt + 1)}>Retry Availability</button>}
+                {(stay.first || stay.last) && <button className="text-link" type="button" onClick={() => {
+                  updateStay({ ...stay, first: "", last: "" }); setPickEnd(false);
+                }}>Clear Dates</button>}
+              </div>
             </div>
             <div className="booking-schedule">
-              <BookingTimeFields times={selectedTimes} ongoing={ongoing} weekly={weeklyMode} issue={timeIssue}
+              <BookingTimeFields times={selectedTimes} hours={hours} ongoing={ongoing} weekly={weeklyMode} issue={timeIssue}
                 firstDate={<BookingDateField today={today} min={today} value={stay.first} onChange={startDate}
                   label={weeklyMode ? "Starts On" : stay.service === "boarding" ? "Drop-Off Date" : "First Day"} />}
                 lastDate={!ongoing && <BookingDateField today={today} min={stay.first || today}
                   max={weeklyMode ? weeklyThrough : undefined} value={stay.last}
                   label={weeklyMode ? "Repeats Through" : stay.service === "boarding" ? "Pickup Date" : "Last Day"}
                   onChange={last => { updateStay({ ...stay, last }); showDateMonth(last); setPickEnd(false); }} />}
-                onChange={next => { setTimes(next); setTimeIssue(null); }}
-                onRover={length && !selectedTimes.dropoffTime && !selectedTimes.pickupTime
+                onChange={next => { setTimes(next); setTimeIssue(null); if (changed === "hours") setChanged(false); }}
+                onRover={canContinue && !selectedTimes.dropoffTime && !selectedTimes.pickupTime
                   ? () => void checkDates(selection, selectedTimes, "rover") : undefined} />
+              {!hours && <p role="alert">Booking hours couldn’t load.{" "}
+                <button type="button" className="text-link" disabled={refreshing}
+                  onClick={() => refreshInTransition(() => router.refresh())}>Retry</button>
+              </p>}
               {weeklyMode && <small className="booking-repeat-note">{ongoing
                 ? "We check the first eight weeks. After approval, care repeats until cancelled." : "Up to eight weeks."}</small>}
               {weeklyMode && visits.length > 0 && <details className="booking-visit-list">
@@ -458,52 +546,13 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                   {" · "}{weekdays.filter((_, index) => visitWeekdays.has(index)).join(", ")}</summary>
                 <p>{visits.map(visits.at(-1)!.slice(0, 4) === today.slice(0, 4) ? dateText : bookingDateWithYear).join(" · ")}</p>
               </details>}
-              {weeklyMode && visits.length === 1 && <p className="calendar-note">Pick at least two visits, or choose One-Time.</p>}
-              {skipped.length > 0 && weeklyMode && <p className="calendar-note">Skipped {skipped.map(dateText).join(", ")}.{" "}
-                <button type="button" className="text-link" disabled={checking} onClick={() => { setSkipped([]); setCheck(null); setTimeIssue(null); }}>
-                  Include Skipped Dates
-                </button>
-              </p>}
-              {stay.service === "boarding" && stay.first && stay.first === stay.last &&
-                <p className="calendar-note">Choose a pickup date after drop-off for an overnight stay.</p>}
-              <div role="status">
-                {changed && <p>Availability changed. Check your dates again. Your details are still here.</p>}
-                {!availabilityReady && <p>{refreshing || monthLoading ? "Checking availability…" : "Availability couldn’t load. Try again in a moment."}</p>}
-                {availabilityReady && !hasOpenDates && !check && !changed && <p>No dates are open for this service this month.</p>}
-              </div>
-              {!availabilityReady && !monthLoading && <button className="text-link booking-alt" type="button" disabled={refreshing || checking}
-                onClick={() => initialMonth || expired ? refreshInTransition(() => router.refresh()) : setMonthAttempt(attempt => attempt + 1)}>Retry Availability</button>}
-              {check && <div ref={checkResult} role="group" aria-label="Date Check Result" aria-describedby="date-check-message"
-                tabIndex={-1} className="booking-check-result">
-                <div id="date-check-message">
-                  {check.status === "blocked" && <ul className="booking-conflicts">
-                    {check.conflicts.map(conflict => <li key={conflict.date}>
-                      {dateText(conflict.date)} {conflict.reason === "insufficient" ?
-                        `has ${conflict.available} ${conflict.available === 1 ? "spot" : "spots"} for ${dogs} dogs.` :
-                        conflict.reason === "full" ? "is full." : "is closed for online booking."}
-                    </li>)}
-                  </ul>}
-                  {check.status === "invalid" && <p>Choose a valid start and end date for this service.</p>}
-                  {check.status === "unavailable" && <p>We couldn’t verify these dates. Try checking them again.</p>}
-                </div>
-              </div>}
-              {check?.status === "blocked" && check.next && <button className="text-link booking-alt" type="button"
-                disabled={checking} onClick={() => { if (check.next) { updateStay(check.next); void checkDates(check.next, selectedTimes, channel); } }}>
-                Check {stayText(check.next, today)} Instead
-              </button>}
-              {weeklyMode && !ongoing && check?.status === "blocked" && visits.length - check.conflicts.length >= 2 &&
-                <button className="text-link booking-alt" type="button" disabled={checking} onClick={() => {
-                  const conflicts = check.conflicts.map(item => item.date);
-                  const remaining = visits.filter(date => !conflicts.includes(date));
-                  setSkipped([...skipped, ...conflicts]);
-                  void checkDates({ service: "daycare", first: remaining[0], last: remaining.at(-1)!, visits: remaining, dogs }, selectedTimes, channel);
-                }}>Skip These Dates and Check Again</button>}
               <div className="booking-check">
                 <div className="booking-check-summary" role="status" aria-atomic="true">
-                  {length && <BookingPriceSummary count={ongoing?.length ?? length} dogs={dogs} price={prices[stay.service]} nights={stay.service === "boarding"} weekly={Boolean(ongoing)} />}
+                  {length ? <BookingPriceSummary count={ongoing?.length ?? length} dogs={dogs} price={prices[stay.service]} nights={stay.service === "boarding"} weekly={Boolean(ongoing)} />
+                    : <span className="booking-date-prompt">Estimated Total —</span>}
                 </div>
-                <button className="button" type="submit" disabled={!length || checking}>
-                  {checking ? "Checking Dates…" : "Check These Dates"}
+                <button className="button" type="submit" disabled={!canContinue || checking}>
+                  {checking ? "Checking Dates…" : "Continue"}
                   {!checking && <BookingIcon name="arrow" />}
                 </button>
               </div>
@@ -512,7 +561,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
         </form>
       </div>}
       <BookingRequestForm key={draftKey} stay={step === "details" ? checkedStay : null} restored={restored}
-        times={times} channel={channel} onChannelChange={method => {
+        times={times} hours={hours} channel={channel} onChannelChange={method => {
           setChannel(method);
           if (method !== "rover" && (!times.dropoffTime || !times.pickupTime)) {
             editDates();

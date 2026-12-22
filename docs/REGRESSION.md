@@ -6,8 +6,11 @@ scenario, the command or observation that checked it, and any coverage gaps.
 ## Request Your Stay — Side Summary
 
 - On the local production build, check 320, 390, 768, 948 and 1280 px.
-  Text, Email, Nextdoor and Rover fit on one row in that order. Email starts
-  selected. Inspect each logo, selected check, arrow-key navigation and
+  Text, Email, Nextdoor and Rover fit on one row in that order. Text starts
+  selected on a fresh visit and after starting over from a receipt via
+  Request Another Booking or a service link. Choose Email, edit the dates
+  and check that Email remains selected. A restored Rover handoff stays
+  on Rover. Inspect each logo, selected check, arrow-key navigation and
   focus. On desktop confirm the summary sits beside the fields without
   overlap. On phones confirm the dates come first and the estimate sits
   above the final action. Check a long weekday and date at 320 px.

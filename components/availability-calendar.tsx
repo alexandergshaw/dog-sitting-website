@@ -15,6 +15,7 @@ const monthLabel = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "l
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const labels = { daycare: "Doggy Daycare", boarding: "Overnight Boarding" } as const;
+const defaultChannel: BookingChannel = "text";
 
 function stayText({ first, last }: BookingStay, today: string) {
   const showYear = last.slice(0, 4) !== today.slice(0, 4);
@@ -47,7 +48,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const [checkedStay, setCheckedStay] = useState<BookingStay | null>(null);
   const [times, setTimes] = useState(emptyTimes);
   const [timeIssue, setTimeIssue] = useState<ReturnType<typeof bookingTimeIssue>>(null);
-  const [channel, setChannel] = useState<BookingChannel>("website");
+  const [channel, setChannel] = useState<BookingChannel>(defaultChannel);
   const [weekly, setWeekly] = useState(false);
   const [neverEnds, setNeverEnds] = useState(false);
   const [daysSelected, setDaysSelected] = useState<number[]>([]);
@@ -137,7 +138,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
         requestReceived.current = false;
         setRestored(null);
         setTimes(emptyTimes);
-        setChannel("website");
+        setChannel(defaultChannel);
         setDraftKey(key => key + 1);
       }
       if (step === "details") {
@@ -528,7 +529,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
           requestReceived.current = received;
           if (!received) {
             setTimes(emptyTimes);
-            setChannel("website");
+            setChannel(defaultChannel);
           }
         }} />
     </>

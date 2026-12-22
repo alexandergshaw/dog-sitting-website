@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { checkBookingStay, loadBookingMonth, type StayCheck } from "@/app/request-actions";
 import { advanceBookingDate, bookingDateText as dateText, bookingDateWithYear, bookingWeekday as weekday, datesInRange, finalCalendarDate, initialAvailabilityRange, isCalendarDay, maxCapacity, slotsForService, stayLength, weeklyDaycareLimit, weeklyVisitDates, type BookingStay, type CareService, type DailySlots } from "@/lib/availability";
@@ -70,6 +70,8 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const datesHeading = useRef<HTMLHeadingElement>(null);
   const dateForm = useRef<HTMLFormElement>(null);
   const checkResult = useRef<HTMLDivElement>(null);
+  const calendarGuide = useRef<HTMLDivElement>(null);
+  const focusAfterCorrection = useRef(false);
   const editFocus = useRef(false);
   const requestSending = useRef(false);
   const requestReceived = useRef(false);
@@ -199,6 +201,14 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   useEffect(() => {
     if (check) checkResult.current?.focus();
   }, [check]);
+
+  // The action that was just activated can disappear. Focus the updated guidance
+  // once, before paint, without stealing focus on background availability updates.
+  useLayoutEffect(() => {
+    if (!focusAfterCorrection.current) return;
+    focusAfterCorrection.current = false;
+    calendarGuide.current?.focus();
+  });
 
   useEffect(() => {
     if (step === "dates" && timeIssue && !checking) {
@@ -477,8 +487,9 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                 <span><BookingIcon name="info" />Open spots shown below each date</span>
                 {weeklyMode && visits.length > 0 && <span>↻ Weekly visit</span>}
               </p>
-              <div className="booking-calendar-guide" id="calendar-guidance">
-                <div role="status" aria-atomic="true">
+              <div className="booking-calendar-guide" id="calendar-guidance" ref={calendarGuide}
+                role="group" aria-label="Calendar Guidance" aria-describedby="calendar-status" tabIndex={-1}>
+                <div id="calendar-status" role="status" aria-atomic="true">
                   {changed === "availability" && <p>Availability changed. Check your dates again. Your details are still here.</p>}
                   {changed === "hours" && <p>Booking hours changed. Choose an available time. Your other details are still here.</p>}
                   {!availabilityReady && <p>{refreshing || monthLoading ? "Checking availability…" : "Availability couldn’t load. Please retry."}</p>}
@@ -508,18 +519,28 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                   </div>}
                 </div>
                 {alternative && <button className="text-link" type="button" onClick={() => {
+                  focusAfterCorrection.current = true;
                   updateStay(alternative); setPickEnd(false); showDateMonth(alternative.first);
                 }}>Use {stayText(alternative, today)}</button>}
                 {canSkip &&
                   <button className="text-link" type="button" onClick={() => {
+                    focusAfterCorrection.current = true;
                     setSkipped([...skipped, ...conflict.conflicts.map(item => item.date)]);
                     setCheck(null); setPickEnd(false); setTimeIssue(null);
                   }}>Skip {conflict.conflicts.length === 1 ? "This Visit" : "These Visits"}</button>}
                 {skipped.length > 0 && weeklyMode && <button type="button" className="text-link"
-                  onClick={() => { setSkipped([]); setCheck(null); setTimeIssue(null); }}>Restore {skipped.length} Skipped {skipped.length === 1 ? "Visit" : "Visits"}</button>}
+                  onClick={() => {
+                    focusAfterCorrection.current = true;
+                    setSkipped([]); setCheck(null); setTimeIssue(null);
+                  }}>Restore {skipped.length} Skipped {skipped.length === 1 ? "Visit" : "Visits"}</button>}
                 {!availabilityReady && !monthLoading && <button className="text-link" type="button" disabled={refreshing}
-                  onClick={() => initialMonth || expired ? refreshInTransition(() => router.refresh()) : setMonthAttempt(attempt => attempt + 1)}>Retry Availability</button>}
+                  onClick={() => {
+                    focusAfterCorrection.current = true;
+                    if (initialMonth || expired) refreshInTransition(() => router.refresh());
+                    else setMonthAttempt(attempt => attempt + 1);
+                  }}>Retry Availability</button>}
                 {(stay.first || stay.last) && <button className="text-link" type="button" onClick={() => {
+                  focusAfterCorrection.current = true;
                   updateStay({ ...stay, first: "", last: "" }); setPickEnd(false);
                 }}>Clear Dates</button>}
               </div>

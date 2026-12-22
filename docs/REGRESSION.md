@@ -3,6 +3,23 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Enlarged Text and Calendar Focus
+
+- In Chrome on the local production build, 31 widths from 320 to 1520 px
+  at 100%, 125%, 150%, 175% and 200% root text fit without horizontal
+  page scrolling. At 320 px and 200%, the original page measured 443 px
+  across. Verify the wordmark, headings, booking links and footer are
+  readable. At 320 × 600 the enlarged header scrolls away. Restore the
+  default text size and confirm the header sticks and links clear it.
+- In an isolated calendar, use a blocked boarding range with an alternative
+  and a weekly daycare series with one unavailable visit. Activate the
+  suggested dates, Clear Dates, Skip and Restore with Enter and Space.
+  Check that the updated Calendar Guidance group has visible focus,
+  including after a delayed response. Tab should reach the next available
+  action or date field. Shift+Tab should return to the calendar. Repeat
+  with Retry Availability after a failed month lookup. A background
+  refresh alone must leave focus on the guest's current field.
+
 ## Request Your Stay — Side Summary
 
 - On the local production build, check 320, 390, 768, 948 and 1280 px.

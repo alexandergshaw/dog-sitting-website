@@ -1,7 +1,13 @@
 import { advanceBookingDate, bookingDateText, bookingDays, initialAvailabilityRange, isCalendarDay,
-  nextOpenStay, unavailableBookingDays, weeklyDaycareLimit, type BookingStay, type DailySlots } from "./availability";
+  nextOpenStay, stayDogLimit, unavailableBookingDays, weeklyDaycareLimit, type BookingConflict, type BookingStay, type DailySlots } from "./availability";
 
 type Slots = Record<string, DailySlots>;
+
+export function limitingConflict(conflicts: BookingConflict[]) {
+  const spots = (item: BookingConflict) => item.reason === "insufficient" ? item.available : 0;
+  const conflict = conflicts.reduce((lowest, item) => spots(item) < spots(lowest) ? item : lowest);
+  return { conflict, limit: spots(conflict) };
+}
 
 // A missing entry in a loaded month is closed. An unloaded month needs a fresh lookup.
 export function calendarCheck(stay: BookingStay, today: string, initial: Slots | undefined,
@@ -10,7 +16,7 @@ export function calendarCheck(stay: BookingStay, today: string, initial: Slots |
   if (bookingDays(stay, today).some(day => !(initial && day <= through) && day.slice(0, 7) !== extra?.month)) return null;
   const slots = { ...initial, ...extra?.slots };
   const conflicts = unavailableBookingDays(stay, today, slots);
-  if (!conflicts.length) return { status: "available" } as const;
+  if (!conflicts.length) return { status: "available", dogLimit: stayDogLimit(stay, today, slots) } as const;
   const next = nextOpenStay(stay, today, slots);
   return { status: "blocked", conflicts, next } as const;
 }

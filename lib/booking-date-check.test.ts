@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { calendarCheck, dateGuidance } from "./booking-date-check";
-import type { BookingStay, DailySlots } from "./availability";
+import { calendarCheck, dateGuidance, limitingConflict } from "./booking-date-check";
+import { publicSlots, serviceLimits, stayDogLimit, type BookingStay, type DailySlots } from "./availability";
 
 const today = "2027-01-01";
 const stay: BookingStay = { service: "boarding", first: "2027-01-30", last: "2027-02-01", dogs: 2 };
@@ -8,6 +8,53 @@ const slots: Record<string, DailySlots> = {
   "2027-01-30": { shared: 3 }, "2027-01-31": { daycare: 1, boarding: 0 },
   "2027-02-01": { shared: 2 }, "2027-02-02": { shared: 2 }, "2027-02-03": { shared: 3 },
 };
+
+describe("the dog counter uses the same capacity as the stay check", () => {
+  it("uses the most restrictive date when availability changes after entering details", () => {
+    const first = { date: stay.first, reason: "insufficient", available: 2 } as const;
+    const last = { date: stay.last, reason: "insufficient", available: 1 } as const;
+    expect(limitingConflict([first, last])).toEqual({ conflict: last, limit: 1 });
+    expect(limitingConflict([last, { date: stay.first, reason: "full" }]).limit).toBe(0);
+    expect(limitingConflict([{ date: stay.first, reason: "unknown" }, last]).limit).toBe(0);
+  });
+
+  it("publishes only shared or service-specific openings, including a zero limit", () => {
+    expect(serviceLimits(null)).toBeNull();
+    expect(serviceLimits({ mode: "shared", shared: { capacity: 4, booked: 1 } })).toEqual({ shared: 3 });
+    expect(serviceLimits({ mode: "separate", daycare: { capacity: 1, booked: 2 }, boarding: { capacity: 5, booked: 1 } }))
+      .toEqual({ daycare: 0, boarding: 4 });
+  });
+
+  it("counts confirmed dogs and the lowest opening including the boarding pickup day", () => {
+    const open = publicSlots({ [stay.last]: { mode: "shared", shared: { capacity: 4, booked: 0 } } }, today, {
+      [stay.first]: [{ service: "daycare", dogs: 2 }],
+      "2027-01-31": [{ service: "boarding", dogs: 1 }],
+      [stay.last]: [{ service: "daycare", dogs: 2 }],
+    }, { mode: "separate", boarding: { capacity: 4, booked: 0 }, daycare: { capacity: 3, booked: 0 } }, stay);
+    expect(calendarCheck(stay, today, open)).toEqual({ status: "available", dogLimit: 2 });
+    expect(stayDogLimit({ ...stay, service: "daycare" }, today, open)).toBe(1);
+    expect(stayDogLimit(stay, today, { ...open, "2027-01-31": { boarding: 1 } })).toBe(1);
+    expect(stayDogLimit(stay, today, { ...open, [stay.last]: { daycare: 3 } })).toBe(0);
+  });
+
+  it("uses the actual series visits, including the eighth week of never-ending daycare", () => {
+    const visits = ["2027-01-01", "2027-01-08", "2027-01-15", "2027-01-22", "2027-01-29", "2027-02-05", "2027-02-12", "2027-02-19"];
+    const weekly: BookingStay = { service: "daycare", first: today, last: visits[7], visits, ongoing: [5] };
+    const dates = Object.fromEntries(visits.map(date => [date, { daycare: 4 }]));
+    dates[visits[7]].daycare = 1;
+    expect(calendarCheck(weekly, today, dates)).toEqual({ status: "available", dogLimit: 1 });
+    expect(stayDogLimit({ ...weekly, ongoing: undefined, visits: visits.slice(0, 7), last: visits[6] }, today, dates)).toBe(4);
+  });
+
+  it("can raise the limit on an override date without using it on the rest of the stay", () => {
+    const extra = { month: "2040-04", slots: { "2040-04-01": { shared: 5 }, "2040-04-02": { boarding: 2 } } };
+    const future: BookingStay = { service: "boarding", first: "2040-04-01", last: "2040-04-02" };
+    expect(calendarCheck(future, today, slots, extra)).toEqual({ status: "available", dogLimit: 2 });
+    expect(calendarCheck({ ...future, service: "daycare", last: future.first }, today, slots, extra))
+      .toEqual({ status: "available", dogLimit: 5 });
+    expect(calendarCheck(future, today, slots)).toBeNull();
+  });
+});
 
 describe("date feedback before entering times", () => {
   it("checks every day including pickup and offers the next stay of the same length and party size", () => {

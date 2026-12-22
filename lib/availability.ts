@@ -94,6 +94,14 @@ export function slotsForService(entry: DailySlots | undefined, service: CareServ
   return entry && ("shared" in entry ? entry.shared : entry[service]);
 }
 
+// Before dates are known, expose just the public service limits, never the admin plan.
+export function serviceLimits(plan: DayPlan | null): DailySlots | null {
+  if (!isDayPlan(plan)) return null;
+  const open = ({ capacity, booked }: Capacity) => Math.max(0, capacity - booked);
+  return plan.mode === "shared" ? { shared: open(plan.shared) } :
+    { daycare: open(plan.daycare), boarding: open(plan.boarding) };
+}
+
 const bookingDateFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC", weekday: "short", month: "short", day: "numeric",
 });
@@ -167,6 +175,12 @@ export function validDaycareVisits(value: unknown, today: string): value is stri
 
 export function bookingDays(stay: BookingStay, today: string) {
   return stay.visits ? stay.visits.filter(day => day >= today) : datesInRange(stay.first, stay.last, today);
+}
+
+export function stayDogLimit(stay: BookingStay, today: string, slots: Record<string, DailySlots>) {
+  const days = bookingDays(stay, today);
+  if (!days.length) return 0;
+  return Math.min(...days.map(date => slotsForService(slots[date], stay.service) ?? 0));
 }
 
 export function unavailableBookingDays(stay: BookingStay, today: string, slots: Record<string, DailySlots>) {

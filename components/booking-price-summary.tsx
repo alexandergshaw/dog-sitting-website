@@ -2,6 +2,11 @@ const usd = new Intl.NumberFormat("en-US", {
   style: "currency", currency: "USD", minimumFractionDigits: 2,
 });
 
+export function estimateText(count: number, dogs: number, price: number | null, weekly: boolean) {
+  if (price === null) return weekly ? "Weekly rate to be confirmed." : "Total to be confirmed.";
+  return `${weekly ? "Estimated per week" : "Estimated total"} ${usd.format(count * dogs * price / 100)}.`;
+}
+
 export function BookingPriceSummary({ count, dogs, price, nights, weekly = false }: {
   count: number; dogs: number; price: number | null; nights: boolean; weekly?: boolean;
 }) {

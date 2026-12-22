@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { checkBookingStay, loadBookingMonth, type StayCheck } from "@/app/request-actions";
-import { advanceBookingDate, bookingDateText as dateText, bookingDateWithYear, bookingWeekday as weekday, datesInRange, finalCalendarDate, initialAvailabilityRange, isCalendarDay, maxCapacity, slotsForService, stayLength, weeklyDaycareLimit, weeklyVisitDates, type BookingStay, type CareService, type DailySlots } from "@/lib/availability";
-import { BookingPriceSummary } from "./booking-price-summary";
+import { advanceBookingDate, bookingDateText as dateText, bookingDateWithYear, bookingWeekday as weekday, datesInRange, finalCalendarDate, initialAvailabilityRange, isCalendarDay, slotsForService, stayLength, weeklyDaycareLimit, weeklyVisitDates, type BookingStay, type CareService, type DailySlots } from "@/lib/availability";
+import { BookingPriceSummary, estimateText } from "./booking-price-summary";
 import { BookingRequestForm } from "./booking-request-form";
 import { BookingDateField, BookingTimeFields } from "./booking-time-fields";
 import { BookingIcon } from "./booking-icon";
 import type { BookingHours } from "@/lib/booking-hours";
-import { calendarCheck, dateGuidance } from "@/lib/booking-date-check";
+import { calendarCheck, dateGuidance, limitingConflict } from "@/lib/booking-date-check";
 import { allowedTimes, bookingTimeIssue, emptyTimes, takeHandoffDraft,
   type BookingChannel, type HandoffDraft, type HandoffTimes } from "@/lib/booking-handoff";
 
@@ -33,10 +33,11 @@ async function verifyStay(stay: BookingStay): Promise<StayCheck> {
   }
 }
 
-export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, rates, prices, hours }: {
+export function AvailabilityCalendar({ today, slots, limits, publishedAt, canRequest, rates, prices, hours }: {
   hours: BookingHours | null;
   today: string;
   slots: Record<string, DailySlots>;
+  limits: DailySlots | null;
   publishedAt: number;
   canRequest: boolean;
   rates: Record<CareService, string>;
@@ -48,7 +49,8 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const [monthAttempt, setMonthAttempt] = useState(0);
   const [loadedMonth, setLoadedMonth] = useState<{ key: string; canRequest: boolean; slots: Record<string, DailySlots> }>();
   const [stay, setStay] = useState<BookingStay>({ service: "boarding", first: "", last: "" });
-  const [checkedStay, setCheckedStay] = useState<BookingStay | null>(null);
+  const [verified, setVerified] = useState<{ stay: BookingStay; dogLimit: number } | null>(null);
+  const checkedStay = verified?.stay ?? null;
   const [times, setTimes] = useState(emptyTimes);
   const [timeIssue, setTimeIssue] = useState<ReturnType<typeof bookingTimeIssue>>(null);
   const [channel, setChannel] = useState<BookingChannel>(defaultChannel);
@@ -109,11 +111,22 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   const preview = (length || firstNight) && !expired ? calendarCheck(firstNight ?? selection, today, canRequest ? slots : undefined,
     currentMonth?.canRequest ? { month: visibleMonth, slots: currentMonth.slots } : undefined) : null;
   // Only fetch if a stay extends outside loaded coverage. Time edits don't change this key.
-  const lookup = step === "dates" && length && !preview && !check && !expired && !monthLoading
-    ? JSON.stringify(selection) : "";
+  const lookup = step === "dates" && (length || firstNight) && !preview && !check && !expired && !monthLoading
+    ? JSON.stringify(firstNight ?? selection) : "";
   const [remote, setRemote] = useState<{ key: string; publishedAt: number; result: StayCheck }>();
   const result = check ?? preview ?? (remote?.key === lookup && remote.publishedAt === publishedAt ? remote.result : null);
   const conflict = result?.status === "blocked" ? result : null;
+  const serviceLimit = slotsForService(limits ?? undefined, stay.service) ??
+    Math.max(0, ...Object.values(monthSlots ?? {}).map(day => slotsForService(day, stay.service) ?? 0));
+  // A date override can raise or lower the usual limit. Don't add dogs while
+  // the full stay is unresolved, or remove a guest's dogs after an edit.
+  const dogLimit = length || firstNight ? (result?.status === "available" ? result.dogLimit : 0) :
+    availabilityReady ? serviceLimit : 0;
+  const canAddDog = dogs < dogLimit;
+  const dogSummary = `${dogs} ${dogs === 1 ? "dog" : "dogs"} selected.`;
+  const dogHelp = dogLimit ? `${dogSummary} Maximum ${dogLimit} for ${length || firstNight ? "these dates" : labels[stay.service]}.` :
+    `${dogSummary} ${conflict ? "Change the dates or reduce the number of dogs." : "No additional spots verified."}`;
+  const estimate = length ? estimateText(ongoing?.length ?? length, dogs, prices[stay.service], Boolean(ongoing)) : "";
   const alternative = conflict?.next;
   const canSkip = weeklyMode && !ongoing && conflict && visits.length - conflict.conflicts.length >= 2;
   const canContinue = Boolean(length && hours && !conflict && result?.status !== "invalid");
@@ -253,7 +266,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
       const result = await verifyStay(selected);
       if (result.status === "available") {
         setTimes(permitted);
-        setCheckedStay(selected);
+        setVerified({ stay: selected, dogLimit: result.dogLimit });
         setStep("details");
       } else setCheck(result);
     } finally {
@@ -287,7 +300,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
       setSkipped(selected.visits ? datesInRange(selected.first, selected.last, today)
         .filter(date => selectedDays.includes(weekday(date)) && !selected.visits?.includes(date)) : []);
       setStep("dates");
-      setCheckedStay(null);
+      setVerified(null);
       void checkDates(selected, schedule, draft.channel);
     }
 
@@ -322,9 +335,9 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
   }
 
   async function verifyDogCount(delta: 1 | -1, applyDraft: () => void) {
-    if (!checkedStay || checkInFlight.current || requestSending.current) return;
+    if (!verified || !checkedStay || checkInFlight.current || requestSending.current) return;
     const count = (checkedStay.dogs ?? 1) + delta;
-    if (count < 1 || count > maxCapacity) return;
+    if (count < 1 || (delta > 0 && count > verified.dogLimit)) return;
     const next = { ...checkedStay, dogs: count };
     checkInFlight.current = true;
     setCheckingDogCount(true);
@@ -334,12 +347,18 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
       if (result.status === "available") {
         applyDraft();
         changeDogCount(count);
-        setCheckedStay(next);
+        setVerified({ stay: next, dogLimit: result.dogLimit });
         setDogCountStatus(`Dates available for ${count} ${count === 1 ? "dog" : "dogs"}.`);
         return;
       }
       if (result.status === "blocked") {
-        const conflict = result.conflicts[0];
+        const { conflict, limit } = limitingConflict(result.conflicts);
+        // Keep removals possible if capacity fell by more than one spot.
+        if (delta < 0) {
+          applyDraft();
+          changeDogCount(count);
+        }
+        setVerified({ stay: delta < 0 ? next : checkedStay, dogLimit: limit });
         const detail = conflict?.reason === "insufficient" ? `Only ${conflict.available} ${conflict.available === 1 ? "spot" : "spots"} on ${dateText(conflict.date)}.` :
           conflict?.reason === "full" ? `${dateText(conflict.date)} is full.` :
             conflict ? `${dateText(conflict.date)} is closed for online booking.` : "";
@@ -401,15 +420,21 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
               </div>}
               <div className="booking-dog-count" role="group" aria-label="Number of Dogs">
                 <div className="booking-dog-controls">
-                  <button type="button" aria-label="Remove a Dog" disabled={dogs === 1} onClick={() => changeDogCount(dogs - 1)}>−</button>
-                  <span className="booking-dog-number" role="status" aria-atomic="true">
+                  <button type="button" aria-label="Remove a Dog" aria-describedby="dog-count-help" aria-disabled={dogs === 1}
+                    onClick={() => { if (dogs > 1) changeDogCount(dogs - 1); }}>−</button>
+                  <span className="booking-dog-number" aria-hidden="true">
                     <span className="booking-paws" aria-hidden="true">
                       {Array.from({ length: dogs }, (_, i) => <BookingIcon key={i} name="paw" />)}
                     </span>
                     <span>{dogs} {dogs === 1 ? "Dog" : "Dogs"}</span>
                   </span>
-                  <button type="button" aria-label="Add a Dog" disabled={dogs === maxCapacity} onClick={() => changeDogCount(dogs + 1)}>+</button>
+                  <button type="button" aria-label="Add a Dog" aria-describedby="dog-count-help" aria-disabled={!canAddDog}
+                    onClick={() => { if (canAddDog) changeDogCount(dogs + 1); }}>+</button>
                 </div>
+                <span id="dog-count-help" hidden>{dogHelp}</span>
+                <span className="sr-only" aria-live="polite" aria-atomic="true">
+                  <span key={dogs}>{dogSummary}{dogs === dogLimit ? " Maximum reached." : ""}</span>
+                </span>
               </div>
             </div>
             <div className="booking-month-panel">
@@ -440,7 +465,8 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                 <h4 aria-live="polite">{monthLabel.format(first)}</h4>
                 <button type="button" onClick={() => setOffset(offset + 1)} disabled={visibleMonth === finalCalendarDate.slice(0, 7)} aria-label="Next Month"><BookingIcon name="next" /></button>
               </div>
-              <div className="calendar-grid" role="group" aria-label="Day-by-Day Availability" aria-describedby="calendar-availability-help calendar-guidance">
+              <div className="calendar-grid" role="group" aria-label="Day-by-Day Availability"
+                aria-describedby={conflict || check ? "date-check-message" : "calendar-status"}>
                 {weekdays.map(day => <span className="calendar-weekday" key={day}>{day}</span>)}
                 {cells.map((date, index) => {
                   if (!date) return <span aria-hidden="true" key={`blank-${index}`} />;
@@ -456,9 +482,9 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                   const day = Number(date.slice(-2));
                   const slotText = !availabilityReady ? "—" : count === undefined ? "Closed" :
                     count === 0 ? "Full" : count;
-                  const extra = !availabilityReady ? ", availability unavailable" :
-                    count && count < dogs ? `, too few for ${dogs} dogs` : "";
-                  // Keep the visible day and status separate for label matching as well as layout.
+                  const extra = count && count < dogs ? `, too few for ${dogs} dogs` : "";
+                  const availabilityText = count ? `${count} open ${count === 1 ? "spot" : "spots"}` :
+                    availabilityReady ? slotText : "availability unavailable";
                   const seriesLabel = ongoing && seriesVisit ? ", visit in your ongoing weekly series" :
                     seriesPosition ? `, visit ${seriesPosition} of ${visits.length} in your weekly series` : "";
                   const rangeLabel = rangePosition === "start" ? ", start of your selected range" :
@@ -474,7 +500,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                       data-series-visit={seriesVisit || undefined}
                       data-range-position={rangePosition} data-range-before={rangeBefore || undefined}
                       data-range-after={rangeAfter || undefined} aria-pressed={edge || contiguous}
-                      aria-label={`${day} ${slotText}${count ? " open spots" : ""}, ${bookingDateWithYear(date)}${seriesLabel}${rangeLabel}${extra}`}
+                      aria-label={`${bookingDateWithYear(date)}, ${availabilityText}${seriesLabel}${rangeLabel}${extra}`}
                       onClick={() => {
                         if (!ongoing && pickEnd && date >= stay.first && !(stay.service === "boarding" && date === stay.first)) {
                           updateStay({ ...stay, last: date });
@@ -494,7 +520,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                   {changed === "availability" && <p>Availability changed. Check your dates again. Your details are still here.</p>}
                   {changed === "hours" && <p>Booking hours changed. Choose an available time. Your other details are still here.</p>}
                   {!availabilityReady && <p>{refreshing || monthLoading ? "Checking availability…" : "Availability couldn’t load. Please retry."}</p>}
-                  {availabilityReady && !hasOpenDates && !conflict && <p>No dates fit {dogs === 1 ? "one dog" : dogs + " dogs"} this month. Try another month.</p>}
+                  {availabilityReady && !hasOpenDates && !conflict && <p>No dates fit {dogs === 1 ? "one dog" : dogs + " dogs"} this month. {dogs > 1 ? "Reduce the dog count or try another month." : "Try another month."}</p>}
                   {availabilityReady && hasOpenDates && !changed && !conflict && !check && <p>
                     {length && !result ? "Checking your dates…" : result?.status === "unavailable" ?
                       "We couldn’t check the full stay. Continue to retry." : result?.status === "invalid" ?
@@ -569,11 +595,12 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
                 <p>{visits.map(visits.at(-1)!.slice(0, 4) === today.slice(0, 4) ? dateText : bookingDateWithYear).join(" · ")}</p>
               </details>}
               <div className="booking-check">
-                <div className="booking-check-summary" role="status" aria-atomic="true">
+                <div className="booking-check-summary">
                   {length ? <BookingPriceSummary count={ongoing?.length ?? length} dogs={dogs} price={prices[stay.service]} nights={stay.service === "boarding"} weekly={Boolean(ongoing)} />
                     : <span className="booking-date-prompt">Estimated Total —</span>}
                 </div>
-                <button className="button" type="submit" disabled={!canContinue || checking}>
+                <span className="sr-only" id="booking-estimate" aria-live="polite" aria-atomic="true">{estimate}</span>
+                <button className="button" type="submit" aria-describedby="booking-estimate" disabled={!canContinue || checking}>
                   {checking ? "Checking Dates…" : "Continue"}
                   {!checking && <BookingIcon name="arrow" />}
                 </button>
@@ -593,7 +620,7 @@ export function AvailabilityCalendar({ today, slots, publishedAt, canRequest, ra
         duration={checkedStay ? stayLength(checkedStay, today) ?? 1 : 1}
         price={prices[step === "details" && checkedStay ? checkedStay.service : stay.service]} onEditDates={editDates}
         onDepart={selected => { departingStay.current = { stay: selected, times }; }}
-        checkingDogCount={checkingDogCount} dogCountStatus={dogCountStatus} onDogCountChange={verifyDogCount}
+        dogLimit={verified?.dogLimit ?? 0} checkingDogCount={checkingDogCount} dogCountStatus={dogCountStatus} onDogCountChange={verifyDogCount}
         onClearDogCountStatus={() => setDogCountStatus("")}
         onPending={pending => { requestSending.current = pending; }}
         onReceipt={received => {

@@ -310,7 +310,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-dog-count { display: grid; min-width: 0; }
 .booking-dog-controls { display: grid; grid-template-columns: minmax(36px, 44px) minmax(44px, 1fr) minmax(36px, 44px); align-items: center; }
 .booking-dog-controls button { display: grid; place-items: center; height: 100%; border-radius: .3rem; color: var(--accent-dark); font-size: 1.1rem; line-height: 1; cursor: pointer; }
-.booking-dog-controls button:disabled { opacity: .5; cursor: default; }
+.booking-dog-controls button[aria-disabled="true"] { opacity: .6; cursor: default; }
 .booking-dog-number, .booking-paws { display: flex; flex-wrap: wrap; gap: .1rem; align-items: center; justify-content: center; min-width: 0; }
 .booking-dog-number { column-gap: .45rem; text-align: center; font-weight: 600; font-size: clamp(.77rem, 3.6cqi, .9rem); font-variant-numeric: tabular-nums; }
 .booking-paws svg { width: 16px; height: 16px; color: var(--accent); }
@@ -372,7 +372,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 @media (hover: hover) {
   .booking-service-options button:hover, .booking-frequency button:hover, .booking-weekday-options label:hover,
   .booking-time-control:hover select, .booking-date-control:hover span { border-color: var(--accent); }
-  .booking-dog-controls button:enabled:hover { background: var(--soft); }
+  .booking-dog-controls button[aria-disabled="false"]:hover { background: var(--soft); }
 }
 @media (pointer: coarse) {
   .booking-time-control select { font-size: 1rem; }
@@ -603,11 +603,12 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .booking-channel:has(:checked), .booking-crate label:has(:checked) { border: 2px solid Highlight; }
 }
 .booking-inputs button[aria-disabled="true"] { opacity: .65; cursor: wait; }
+.booking-inputs .booking-add[aria-disabled="true"][aria-busy="false"] { cursor: default; text-decoration: none; }
 .booking-platform-options { display: grid; gap: .55rem; border-top: 1px solid var(--line); padding-top: .65rem; justify-items: start; }
 .booking-platform-options details { width: 100%; }
 .booking-platform-options summary { font-weight: 650; cursor: pointer; }
 .booking-platform-options label { margin-top: .5rem; }
-.booking-platform-options [role="status"]:empty { position: absolute; margin: 0; }
+.booking-inputs > [role="status"]:empty, .booking-platform-options [role="status"]:empty { position: absolute; margin: 0; }
 .booking-pet-heading .booking-saved-details summary { display: flex; width: fit-content; margin-inline-start: auto; }
 .booking-saved-details summary::-webkit-details-marker { display: none; }
 .booking-saved-details[open] summary { text-decoration: underline; }

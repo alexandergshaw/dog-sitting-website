@@ -3,6 +3,26 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Spoken Booking and Dog Limits
+
+- Use Orca with headed Chromium. Tab from Check Availability, select
+  daycare and increase the dog count. On the original version, speech
+  stopped at “Add a Dog” and dates began with two adjacent numbers.
+  Listen for the changed count, maximum, one full date and available
+  spots. Check Continue announces the estimate. Request Your Stay
+  should give service, dates, times, dogs and price. Check the weight
+  limit, method descriptions and the decision and payment instructions.
+  Exercise the phone error and pending receipt only with simulated
+  providers. Keep production checks to navigation and availability reads.
+- Run `npm run test:paths -- lib/booking-date-check.test.ts lib/availability.test.ts`.
+  Check shared and separate defaults, explicit overrides, pickup day,
+  intervening closed days and recurring visits through week eight.
+  In Chrome, try both dog controls at capacity. Switch to a lower
+  service limit without losing names. Change capacity during the details
+  step and try to add a dog. Both the maximum and the conflict message
+  must reflect the lowest fresh opening. Keep focus in the form, allow
+  removal or date edits and prevent sending an oversized request.
+
 ## Enlarged Text and Calendar Focus
 
 - In Chrome on the local production build, 31 widths from 320 to 1520 px

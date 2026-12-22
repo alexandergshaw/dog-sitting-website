@@ -3,7 +3,7 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { headers } from "next/headers";
-import { advanceBookingDate, monthAvailabilityRange, nextOpenStay, omahaToday, stayLength, unavailableBookingDays, type BookingConflict, type BookingStay } from "@/lib/availability";
+import { advanceBookingDate, monthAvailabilityRange, nextOpenStay, omahaToday, stayDogLimit, stayLength, unavailableBookingDays, type BookingConflict, type BookingStay } from "@/lib/availability";
 import { findExistingRequest, hasCapacity, queueRequest, requestFromForm } from "@/lib/booking-requests";
 import { bookingAvailability } from "@/lib/booking-availability";
 import { bookingReference } from "@/lib/booking-channels";
@@ -12,7 +12,8 @@ import { readBookingHours, siteAvailability } from "@/lib/site-content";
 import { withinBookingHours } from "@/lib/booking-hours";
 
 export type StayCheck =
-  | { status: "available" | "invalid" | "unavailable" }
+  | { status: "available"; dogLimit: number }
+  | { status: "invalid" | "unavailable" }
   | { status: "blocked"; conflicts: BookingConflict[]; next: BookingStay | null };
 
 export async function loadBookingMonth(month: string) {
@@ -36,7 +37,7 @@ export async function checkBookingStay(stay: BookingStay): Promise<StayCheck> {
     const { slots, canRequest } = await siteAvailability(today, true, stay);
     if (!canRequest || omahaToday() !== today) return { status: "unavailable" };
     const conflicts = unavailableBookingDays(stay, today, slots);
-    if (!conflicts.length) return { status: "available" };
+    if (!conflicts.length) return { status: "available", dogLimit: stayDogLimit(stay, today, slots) };
     const alternatives = !stay.visits ? await siteAvailability(today, true, {
       first: advanceBookingDate(stay.first, 1), last: advanceBookingDate(stay.last, 31),
     }).catch(() => null) : null;

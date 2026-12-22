@@ -3,12 +3,12 @@
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { requestBooking } from "@/app/request-actions";
-import { bookingDateText, bookingDateWithYear, maxCapacity, recurringWeekdayNames, type BookingStay } from "@/lib/availability";
+import { bookingDateText, bookingDateWithYear, recurringWeekdayNames, type BookingStay } from "@/lib/availability";
 import { blankDog, bookingTimeIssue, bookingHandoffMessage, serviceLabel, storeHandoffDraft,
   type BookingChannel, type DogDraft, type HandoffDraft, type HandoffTimes } from "@/lib/booking-handoff";
 import { bookingFollowUp } from "@/lib/booking-channels";
 import { contactPhone, nextdoorUrl, roverUrl } from "@/lib/site";
-import { BookingPriceSummary } from "./booking-price-summary";
+import { BookingPriceSummary, estimateText } from "./booking-price-summary";
 import { BookingIcon } from "./booking-icon";
 import { SavedBookingDetails } from "./saved-booking-details";
 import { emptyDog } from "@/lib/saved-booking-details";
@@ -44,7 +44,7 @@ function StayDate({ date }: { date: string }) {
   return <time dateTime={date} aria-label={label}><span className="stay-weekday">{weekday}, </span>{rest.join(", ")}</time>;
 }
 
-export function BookingRequestForm({ stay, duration, price, restored, times, hours, channel, onChannelChange, onEditDates, onDepart, checkingDogCount, dogCountStatus,
+export function BookingRequestForm({ stay, duration, price, restored, times, hours, channel, onChannelChange, onEditDates, onDepart, dogLimit, checkingDogCount, dogCountStatus,
   onDogCountChange, onClearDogCountStatus, onPending, onReceipt }: {
   stay: BookingStay | null;
   duration: number;
@@ -57,6 +57,7 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
   onEditDates: (recheck?: "availability" | "hours") => void;
   onDepart: (stay: BookingStay) => void;
   checkingDogCount: boolean;
+  dogLimit: number;
   dogCountStatus: string;
   onDogCountChange: (delta: 1 | -1, applyDraft: () => void) => Promise<void>;
   onClearDogCountStatus: () => void;
@@ -116,6 +117,10 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
     bookingDateWithYear(stay.first) + (stay.first === stay.last ? "" : " – " + bookingDateWithYear(stay.last));
   const hasTimes = times.dropoffTime && times.pickupTime;
   const destination = channel === "rover" ? roverDestination : null;
+  const estimate = destination ? "Rover handles rates and payment." :
+    estimateText(stay.ongoing?.length ?? duration, dogs, price, Boolean(stay.ongoing));
+  const schedule = hasTimes ? `Drop-off ${timeLabel(times.dropoffTime)}. Pickup ${timeLabel(times.pickupTime)}.` : "Set times on Rover.";
+  const requestSummary = `${label}. ${dates}. ${schedule} ${dogs} ${dogs === 1 ? "dog" : "dogs"}. ${estimate}`;
   const followUp = channel === "text" || channel === "nextdoor" ? guestFollowUp[channel] : null;
   const hoursChanged = hasTimes && (!hours || !withinBookingHours(hours, "dropoffTime", times.dropoffTime) ||
     !withinBookingHours(hours, "pickupTime", times.pickupTime));
@@ -180,7 +185,7 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
   }
 
   function changeDogs(index?: number) {
-    if (checkingDogCount) return;
+    if (checkingDogCount || (index === undefined && dogs >= dogLimit)) return;
     setMessage("");
     resetCopy();
     void onDogCountChange(index === undefined ? 1 : -1, () => {
@@ -198,7 +203,7 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
 
   if (receipt) return (
     <section className="booking-receipt" aria-labelledby="booking-receipt-title">
-      <h3 ref={heading} tabIndex={-1} id="booking-receipt-title">
+      <h3 ref={heading} tabIndex={-1} id="booking-receipt-title" aria-describedby="booking-decision">
         {receipt.status === "already-requested" ? "Request Already on File" : "Request Received"}
       </h3>
       <p>{label} · {dates}{dogs > 1 && ` · ${dogs} dogs`}</p>
@@ -207,8 +212,8 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
         <p>{seriesDates}</p>
       </div>}
       {receipt.reference && <p className="booking-reference">Reference <strong>{receipt.reference}</strong></p>}
-      {receipt.status === "already-requested" ? <p>Check your email for a decision, or contact us with your reference.</p> :
-        <p>The request for {names} is pending. We’ll email the decision to <strong>{email}</strong>.
+      {receipt.status === "already-requested" ? <p id="booking-decision">Check your email for a decision, or contact us with your reference.</p> :
+        <p id="booking-decision">The request for {names} is pending. We’ll email the decision to <strong>{email}</strong>.
           If approved, the email will include your times and a calendar link.</p>}
       {receipt.reference && followUp && <div className="booking-receipt-follow-up">
         <h4>Follow Up {channel === "text" ? "by Text" : "on Nextdoor"}</h4>
@@ -230,10 +235,11 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
 
   return (
     <section className="booking-request" aria-labelledby="booking-request-title">
-      <h3 ref={heading} tabIndex={-1} id="booking-request-title">Request Your Stay</h3>
+      <h3 ref={heading} tabIndex={-1} id="booking-request-title" aria-describedby="booking-request-summary">Request Your Stay</h3>
+      <span id="booking-request-summary" hidden>{requestSummary}</span>
       <form className="admin-form booking-details-form" data-channel={channel} onSubmit={event => {
         event.preventDefault();
-        if (pending || checkingDogCount) return;
+        if (pending || checkingDogCount || (!destination && dogs > dogLimit)) return;
         if (hoursChanged) {
           onEditDates("hours");
           return;
@@ -357,18 +363,21 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
                   </div>}
                   <div className="booking-dog-fields">
                     <label>Dog Name<input ref={input => { dogNameInputs.current[index] = input; }}
+                      aria-describedby={dogs > 1 ? `dog-position-${index}` : undefined}
                       name={index === 0 ? "dogName" : undefined} maxLength={80} required value={dog.dogName}
                       onChange={event => updateDog(index, "dogName", event.target.value)} /></label>
                     <label>Weight
                       <span className="booking-weight">
                         <input name={index === 0 ? "dogWeight" : undefined} type="number" inputMode="decimal" min={0.1} max={20} step={0.1} required
-                          placeholder="Max 20" aria-label="Dog Weight (lb)" value={dog.dogWeight}
+                          placeholder="Max 20" aria-label="Dog Weight in pounds" aria-describedby={`dog-weight-help-${index}`} value={dog.dogWeight}
                           onChange={event => updateDog(index, "dogWeight", event.target.value)} />
                         <span aria-hidden="true">lb</span>
                       </span>
                     </label>
                   </div>
-                  <div className="booking-crate" role="radiogroup" aria-label={`Is ${dogName || "your dog"} crate-trained?`}>
+                  <span hidden id={`dog-position-${index}`}>Dog {index + 1} of {dogs}.</span>
+                  <span hidden id={`dog-weight-help-${index}`}>{dogs > 1 ? dogLabel + ". " : ""}Maximum 20 pounds.</span>
+                  <div className="booking-crate" role="radiogroup" aria-label={`Is ${dogName || (dogs > 1 ? dogLabel : "your dog")} crate-trained?`}>
                     <span>Crate-Trained?</span>
                     <div>
                       {["yes", "no"].map(value => <label key={value}>
@@ -381,9 +390,15 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
                 </fieldset>
               );
             })}
-            {dogs < maxCapacity && <button type="button" className="text-link booking-add" aria-disabled={checkingDogCount || undefined}
-              onClick={() => changeDogs()}><BookingIcon name="add" />Add Another Dog</button>}
-            {dogCountStatus && <p role="status">{dogCountStatus}</p>}
+            <button type="button" className="text-link booking-add" aria-disabled={checkingDogCount || dogs >= dogLimit} aria-busy={checkingDogCount}
+              aria-describedby="booking-party-limit" onClick={() => changeDogs()}>
+              <BookingIcon name="add" />Add Another Dog
+            </button>
+            <small id="booking-party-limit" hidden={dogs < dogLimit}>
+              {dogLimit ? `Maximum ${dogLimit} ${dogLimit === 1 ? "dog" : "dogs"} for these dates.` : "No spots available."}
+              {dogs > dogLimit && (dogLimit ? " Remove a dog or edit dates." : " Edit dates to continue.")}
+            </small>
+            <p role="status" aria-live="polite" aria-atomic="true">{dogCountStatus}</p>
             <div className="booking-contact">
               <h4>Contact Details</h4>
               <label>Email Address<input name="email" type="email" autoComplete="email" maxLength={254} required
@@ -399,15 +414,16 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
         </fieldset>}
         <div className="booking-review">
           {destination ? <>
-            <p>Rover handles rates, payment, and confirmation.
+            <p id="request-next-step">Rover handles rates, payment, and confirmation.
               {stay.ongoing ? " Choose Repeat Weekly on Rover." : stay.visits && " Use the listed dates for this series."}</p>
             <p>{destination.directions}</p>
           </> : <>
             <BookingPriceSummary count={stay.ongoing?.length ?? duration} dogs={dogs} price={price} nights={stay.service === "boarding"} weekly={Boolean(stay.ongoing)} />
-            <p>We’ll email our decision. Pay after approval.</p>
+            <p id="request-next-step">We’ll email our decision. Pay after approval.</p>
           </>}
           {message && <p ref={error} tabIndex={-1} role="alert">{message}</p>}
-          <button className="button" type="submit" disabled={pending || busy || checkingDogCount}>
+          <button className="button" type="submit" disabled={pending || busy || checkingDogCount || (!destination && dogs > dogLimit)}
+            aria-describedby={destination ? "request-next-step" : "booking-request-summary request-next-step"}>
             {busy ? "Copying…" : pending ? "Sending Request…" : destination?.button ?? "Send Booking Request"}
             {!busy && !pending && <BookingIcon name="arrow" />}
           </button>

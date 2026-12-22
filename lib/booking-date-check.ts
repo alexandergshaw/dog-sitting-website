@@ -11,10 +11,10 @@ export function limitingConflict(conflicts: BookingConflict[]) {
 
 // A missing entry in a loaded month is closed. An unloaded month needs a fresh lookup.
 export function calendarCheck(stay: BookingStay, today: string, initial: Slots | undefined,
-  extra?: { month: string; slots: Slots }) {
+  extra?: { month: string; slots: Slots }, checked?: Slots) {
   const through = initialAvailabilityRange(today).last;
-  if (bookingDays(stay, today).some(day => !(initial && day <= through) && day.slice(0, 7) !== extra?.month)) return null;
-  const slots = { ...initial, ...extra?.slots };
+  if (bookingDays(stay, today).some(day => !(initial && day <= through) && day.slice(0, 7) !== extra?.month && !checked?.[day])) return null;
+  const slots = { ...initial, ...extra?.slots, ...checked };
   const conflicts = unavailableBookingDays(stay, today, slots);
   if (!conflicts.length) return { status: "available", dogLimit: stayDogLimit(stay, today, slots) } as const;
   const next = nextOpenStay(stay, today, slots);

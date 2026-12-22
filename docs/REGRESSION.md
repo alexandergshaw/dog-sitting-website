@@ -22,6 +22,9 @@ scenario, the command or observation that checked it, and any coverage gaps.
   step and try to add a dog. Both the maximum and the conflict message
   must reflect the lowest fresh opening. Keep focus in the form, allow
   removal or date edits and prevent sending an oversized request.
+  Return to Edit Dates and Times. Check the same date still shows the
+  fresh capacity, and that Plus and Continue remain unavailable until
+  the selected dogs fit on every required day.
 
 ## Enlarged Text and Calendar Focus
 

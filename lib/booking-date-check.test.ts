@@ -10,6 +10,21 @@ const slots: Record<string, DailySlots> = {
 };
 
 describe("the dog counter uses the same capacity as the stay check", () => {
+  it("retains freshly checked dates on Edit without treating unchecked days as closed", () => {
+    const date = "2040-04-01";
+    const chosen: BookingStay = { service: "daycare", first: date, last: date, dogs: 2 };
+    const old = { month: "2040-04", slots: { [date]: { shared: 3 } } };
+    const updated = { [date]: { shared: 1 } };
+    expect(calendarCheck(chosen, today, slots, old, updated)).toMatchObject({
+      status: "blocked", conflicts: [{ date, reason: "insufficient", available: 1 }],
+    });
+    expect(calendarCheck({ ...chosen, dogs: 1 }, today, slots, old, updated)).toEqual({ status: "available", dogLimit: 1 });
+    expect(calendarCheck(chosen, today, slots, old, { [date]: {} })).toMatchObject({ status: "blocked" });
+    expect(calendarCheck({ ...chosen, last: "2040-04-02" }, today, slots, undefined, updated)).toBeNull();
+    expect(calendarCheck({ ...stay, first: stay.last, last: "2027-02-02" }, today, slots, undefined, { [stay.last]: { shared: 0 } }))
+      .toMatchObject({ status: "blocked", conflicts: [{ date: stay.last, reason: "full" }] });
+  });
+
   it("uses the most restrictive date when availability changes after entering details", () => {
     const first = { date: stay.first, reason: "insufficient", available: 2 } as const;
     const last = { date: stay.last, reason: "insufficient", available: 1 } as const;

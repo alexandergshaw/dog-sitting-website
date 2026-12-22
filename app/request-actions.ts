@@ -3,7 +3,7 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { headers } from "next/headers";
-import { advanceBookingDate, monthAvailabilityRange, nextOpenStay, omahaToday, stayDogLimit, stayLength, unavailableBookingDays, type BookingConflict, type BookingStay } from "@/lib/availability";
+import { advanceBookingDate, bookingDays, monthAvailabilityRange, nextOpenStay, omahaToday, stayDogLimit, stayLength, unavailableBookingDays, type BookingConflict, type BookingStay, type DailySlots } from "@/lib/availability";
 import { findExistingRequest, hasCapacity, queueRequest, requestFromForm } from "@/lib/booking-requests";
 import { bookingAvailability } from "@/lib/booking-availability";
 import { bookingReference } from "@/lib/booking-channels";
@@ -12,9 +12,9 @@ import { readBookingHours, siteAvailability } from "@/lib/site-content";
 import { withinBookingHours } from "@/lib/booking-hours";
 
 export type StayCheck =
-  | { status: "available"; dogLimit: number }
+  | { status: "available"; dogLimit: number; openings: Record<string, DailySlots> }
   | { status: "invalid" | "unavailable" }
-  | { status: "blocked"; conflicts: BookingConflict[]; next: BookingStay | null };
+  | { status: "blocked"; conflicts: BookingConflict[]; next: BookingStay | null; openings: Record<string, DailySlots> };
 
 export async function loadBookingMonth(month: string) {
   const today = omahaToday();
@@ -36,13 +36,16 @@ export async function checkBookingStay(stay: BookingStay): Promise<StayCheck> {
   try {
     const { slots, canRequest } = await siteAvailability(today, true, stay);
     if (!canRequest || omahaToday() !== today) return { status: "unavailable" };
+    // A missing day in a completed check is closed. Explicitly replace any
+    // earlier opening for that date when the guest goes back to the calendar.
+    const openings = Object.fromEntries(bookingDays(stay, today).map(date => [date, slots[date] ?? {}]));
     const conflicts = unavailableBookingDays(stay, today, slots);
-    if (!conflicts.length) return { status: "available", dogLimit: stayDogLimit(stay, today, slots) };
+    if (!conflicts.length) return { status: "available", dogLimit: stayDogLimit(stay, today, slots), openings };
     const alternatives = !stay.visits ? await siteAvailability(today, true, {
       first: advanceBookingDate(stay.first, 1), last: advanceBookingDate(stay.last, 31),
     }).catch(() => null) : null;
     const next = alternatives?.canRequest && omahaToday() === today ? nextOpenStay(stay, today, alternatives.slots) : null;
-    return { status: "blocked", conflicts, next };
+    return { status: "blocked", conflicts, next, openings };
   } catch {
     return { status: "unavailable" };
   }

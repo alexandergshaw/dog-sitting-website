@@ -85,7 +85,9 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   const initialMonth = visibleMonth <= initialAvailabilityRange(today).last.slice(0, 7);
   const monthKey = [visibleMonth, publishedAt, monthAttempt].join("/");
   const currentMonth = loadedMonth?.key === monthKey ? loadedMonth : undefined;
-  const monthSlots = initialMonth ? slots : currentMonth?.slots;
+  const [lastCheck, setLastCheck] = useState<{ publishedAt: number; openings: Record<string, DailySlots> }>();
+  const checkedSlots = lastCheck?.publishedAt === publishedAt ? lastCheck.openings : undefined;
+  const monthSlots = { ...(initialMonth ? slots : currentMonth?.slots), ...checkedSlots };
   const availabilityReady = Boolean((initialMonth ? canRequest : currentMonth?.canRequest) && !expired);
   const monthLoading = !initialMonth && !currentMonth;
   const hasOpenDates = availabilityReady && Object.entries(monthSlots ?? {}).some(([date, day]) =>
@@ -109,7 +111,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   const firstNight = stay.service === "boarding" && !stay.last && isCalendarDay(stay.first) && stay.first >= today
     ? { ...stay, last: advanceBookingDate(stay.first, 1) } : null;
   const preview = (length || firstNight) && !expired ? calendarCheck(firstNight ?? selection, today, canRequest ? slots : undefined,
-    currentMonth?.canRequest ? { month: visibleMonth, slots: currentMonth.slots } : undefined) : null;
+    currentMonth?.canRequest ? { month: visibleMonth, slots: currentMonth.slots } : undefined, checkedSlots) : null;
   // Only fetch if a stay extends outside loaded coverage. Time edits don't change this key.
   const lookup = step === "dates" && (length || firstNight) && !preview && !check && !expired && !monthLoading
     ? JSON.stringify(firstNight ?? selection) : "";
@@ -264,6 +266,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
     setChanged(false);
     try {
       const result = await verifyStay(selected);
+      if ("openings" in result) setLastCheck({ publishedAt, openings: result.openings });
       if (result.status === "available") {
         setTimes(permitted);
         setVerified({ stay: selected, dogLimit: result.dogLimit });
@@ -273,7 +276,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
       checkInFlight.current = false;
       setChecking(false);
     }
-  }, [hours]);
+  }, [hours, publishedAt]);
 
   useEffect(() => {
     function restoreHandoff(returnedStay?: typeof departingStay.current) {
@@ -344,6 +347,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
     setDogCountStatus(`Checking availability for ${count} ${count === 1 ? "dog" : "dogs"}…`);
     try {
       const result = await verifyStay(next);
+      if ("openings" in result) setLastCheck({ publishedAt, openings: result.openings });
       if (result.status === "available") {
         applyDraft();
         changeDogCount(count);

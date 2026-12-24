@@ -22,7 +22,12 @@
     "test:loop": "vitest run src/tools",
     "typecheck": "next typegen && tsc --noEmit --incremental false",
     "test": "vitest run",
-    "test:paths": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/vitest-paths/cli.ts"
+    "test:paths": "node --experimental-strip-types --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts src/tools/vitest-paths/cli.ts",
+    "test:booking": "playwright test --project=booking --project=visual",
+    "test:accessibility": "playwright test --project=accessibility",
+    "test:browsers": "playwright test --project=firefox --project=webkit",
+    "test:smoke": "playwright test --config=e2e/live.config.ts",
+    "test:orca": "bash e2e/orca.sh"
   },
   "dependencies": {
     "@js-temporal/polyfill": "^0.5.1",
@@ -38,6 +43,8 @@
     "sharp": "^0.34.5"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/nodemailer": "8.0.2",
@@ -48,6 +55,7 @@
     "eslint-config-next": "16.5.2",
     "tailwindcss": "^4",
     "typescript": "^5",
+    "undici": "6.29.2",
     "vitest": "^4.1.12"
   }
 }

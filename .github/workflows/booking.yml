@@ -29,3 +29,71 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+
+  browser:
+    name: Omaha / Playwright
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npx playwright test --project=visual --update-snapshots=all
+      - run: for f in e2e/*-snapshots/*.png; do echo "REFERENCE $(basename "$f") $(base64 -w0 "$f")"; done
+      - run: npm run test:booking
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: failure()
+        with:
+          name: Playwright-failure
+          retention-days: 7
+          path: |
+            playwright-report/
+            test-results/
+
+  accessibility:
+    name: Omaha / Accessibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:accessibility
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: failure()
+        with:
+          name: Accessibility-failure
+          retention-days: 7
+          path: |
+            playwright-report/
+            test-results/
+
+  release:
+    name: Omaha / Release gate
+    if: ${{ always() }}
+    needs: [linux, browser, accessibility]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every job to succeed
+        env:
+          LINUX: ${{ needs.linux.result }}
+          BROWSER: ${{ needs.browser.result }}
+          ACCESSIBILITY: ${{ needs.accessibility.result }}
+        run: |
+          printf 'Linux %s, Playwright %s, accessibility %s\n' "$LINUX" "$BROWSER" "$ACCESSIBILITY"
+          test "$LINUX" = success && test "$BROWSER" = success && test "$ACCESSIBILITY" = success

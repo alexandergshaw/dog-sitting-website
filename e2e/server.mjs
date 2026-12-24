@@ -1,0 +1,101 @@
+// Test-only Next server. Bind to loopback and never use a deployed data store.
+import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
+import http from 'node:http';
+import https from 'node:https';
+import { syncBuiltinESMExports } from 'node:module';
+import assert from 'node:assert/strict';
+import next from 'next';
+import { privateBlobFixture } from './storage.mjs';
+
+const hostname = '127.0.0.1';
+const port = 3487;
+const origin = 'http://' + hostname + ':' + port;
+if (process.env.VERCEL || process.env.VERCEL_ENV) throw Error('Use a local test runner');
+for (const key of Object.keys(process.env)) {
+  if (/^(DOG_DEN_|BLOB_|RESEND_|SMTP_|GOOGLE_|VERCEL_)/.test(key)) delete process.env[key];
+}
+const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+Object.assign(process.env, {
+  DOG_DEN_ADMIN_ACCESS_KEY: randomUUID(),
+  DOG_DEN_BOOKING_FROM: 'sender@example.invalid',
+  DOG_DEN_BOOKING_TO: 'owner@example.invalid',
+  RESEND_API_KEY: 'test-only',
+  DOG_DEN_GOOGLE_SERVICE_ACCOUNT: JSON.stringify({
+    type: 'service_account', client_email: 'testing@fixture.iam.gserviceaccount.com',
+    private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+  }),
+});
+const blob = await privateBlobFixture();
+function seed(path, data) {
+  const body = Buffer.from(JSON.stringify(data));
+  blob.records.set('calendar/' + path + '-v1.json', {
+    body, type: 'application/json', etag: '"' + createHash('sha256').update(body).digest('hex') + '"',
+  });
+}
+const plans = {};
+const capacity = (daycare, boarding) => ({
+  mode: 'separate', daycare: { capacity: daycare, booked: 0 }, boarding: { capacity: boarding, booked: 0 },
+});
+seed('default-capacity', capacity(3, 2));
+seed('google-settings', { bookingCalendarId: 'care@example.invalid', roverCalendarId: 'rover@example.invalid',
+  boardingText: 'boarding', daycareText: 'daycare', confirmedText: '', oneDogPerBooking: false });
+const mail = [];
+const queuePath = 'calendar/booking-requests-v1.json';
+const fetchBlob = globalThis.fetch;
+const unexpected = [];
+globalThis.fetch = async (input, options) => {
+  const url = new URL(input instanceof Request ? input.url : input);
+  if (url.origin === 'https://api.resend.com' && url.pathname === '/emails') {
+    const { to } = JSON.parse(options.body);
+    assert.deepEqual(to, ['owner@example.invalid']);
+    mail.push(to);
+    return Response.json({ id: randomUUID() });
+  }
+  if (url.origin === 'https://www.googleapis.com' && url.pathname.startsWith('/calendar/v3/calendars/')
+    && (options?.method ?? 'GET') === 'GET') {
+    return Response.json({ accessRole: url.pathname.includes('rover') ? 'reader' : 'writer', items: [] });
+  }
+  if ([origin, blob.origin, 'https://dogdenqatest.private.blob.vercel-storage.com'].includes(url.origin)) {
+    return fetchBlob(input, options);
+  }
+  unexpected.push(url.hostname);
+  throw Error('Unexpected provider request: ' + url.hostname);
+};
+// Google Auth uses node:https for the service account token exchange.
+const token = http.createServer((_req, response) => {
+  response.writeHead(200, { 'Content-Type': 'application/json' });
+  response.end(JSON.stringify({ access_token: 'fixture', expires_in: 3600, token_type: 'Bearer' }));
+});
+await new Promise(resolve => token.listen(0, hostname, resolve));
+https.request = (input, ...args) => {
+  const url = new URL(input);
+  if (url.origin !== 'https://oauth2.googleapis.com') {
+    unexpected.push(url.hostname);
+    throw Error('Unexpected HTTPS request: ' + url.hostname);
+  }
+  const { method, headers, signal } = typeof args[0] === 'object' ? args.shift() : {};
+  return http.request('http://' + hostname + ':' + token.address().port, { method, headers, signal }, ...args);
+};
+syncBuiltinESMExports();
+
+const app = next({ dev: false, hostname, port });
+await app.prepare();
+const handle = app.getRequestHandler();
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, origin);
+  if (url.pathname !== '/_fixture') return handle(req, res);
+  if (req.method === 'POST' && req.headers['x-dog-den-test'] === 'local') {
+    const day = url.searchParams.get('day');
+    if (day) plans[day] = capacity(Number(url.searchParams.get('places')), 1);
+    else {
+      for (const key of Object.keys(plans)) delete plans[key];
+      seed('booking-requests', { requests: [] });
+      mail.length = 0;
+    }
+    seed('plans', plans);
+  }
+  const queue = blob.records.get(queuePath);
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify({ queue: queue ? JSON.parse(queue.body).requests : [], notices: mail.length, unexpected }));
+});
+server.listen(port, hostname);

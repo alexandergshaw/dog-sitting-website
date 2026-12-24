@@ -1,10 +1,17 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-export type FullLinuxGate='lint'|'typecheck'|'test'|'build';
-export function testingProject(workspace:string):{fullLinuxRequired:boolean} {
-  try{const p=JSON.parse(readFileSync(path.join(workspace,'package.json'),'utf8'));return {fullLinuxRequired:p.name==='teaching-assistant' || typeof p.dependencies?.next==='string'};}
-  catch{return {fullLinuxRequired:false};}
+export type FullLinuxGate='lint'|'typecheck'|'test'|'build'|'playwright'|'accessibility';
+export const browserSuites = {
+  playwright: ['test', '--project=booking', '--project=visual'],
+  accessibility: ['test', '--project=accessibility'],
+};
+export function testingProject(workspace:string) {
+  try {
+    const p = JSON.parse(readFileSync(path.join(workspace, 'package.json'), 'utf8'));
+    const browserRequired = p.name === 'dogsitting-site';
+    return { browserRequired, fullLinuxRequired: browserRequired || p.name === 'teaching-assistant' || typeof p.dependencies?.next === 'string' };
+  } catch { return { fullLinuxRequired: false, browserRequired: false }; }
 }
 /** Recognizes actual unfiltered repository entry points, never gate names. */
 export function fullLinuxGate(executable:string,args:string[],workspace:string,environment:Readonly<Record<string,string|undefined>>={}):FullLinuxGate|undefined {
@@ -24,6 +31,12 @@ export function fullLinuxGate(executable:string,args:string[],workspace:string,e
   }
   if(!/^node(?:\.exe)?$/.test(binary) || !values.length)return;
   const script=path.resolve(workspace,values.shift()!),expected=(file:string)=>path.resolve(workspace,'node_modules',file)===script;
+  if (expected('@playwright/test/cli.js') && testingProject(workspace).browserRequired) {
+    for (const suite of ['playwright', 'accessibility'] as const) {
+      const required = browserSuites[suite];
+      if (values.length === required.length && required.every((arg, i) => values[i] === arg)) return suite;
+    }
+  }
   if(expected('eslint/bin/eslint.js') && !values.length)return 'lint';
   if(expected('vitest/vitest.mjs') && values.length===1 && values[0]==='run')return 'test';
   if(expected('next/dist/bin/next') && values.length===1 && values[0]==='build')return 'build';

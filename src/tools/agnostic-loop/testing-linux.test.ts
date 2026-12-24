@@ -17,3 +17,14 @@ it('classifies only unfiltered full commands and refuses environment filters or 
     expect(fullLinuxGate(process.execPath,['node_modules/typescript/bin/tsc','--noEmit','src/one.ts'],workspace)).toBeUndefined();
   }finally{rmSync(workspace,{recursive:true,force:true});}
 });
+
+it('only accepts complete pinned browser projects for the Omaha Dog Den Linux gates', () => {
+  const cli = 'node_modules/@playwright/test/cli.js';
+  const classify = (...args: string[]) => fullLinuxGate(process.execPath, [cli, 'test', ...args], process.cwd());
+  expect(classify('--project=booking', '--project=visual')).toBe('playwright');
+  expect(classify('--project=accessibility')).toBe('accessibility');
+  expect(classify('--project=booking')).toBeUndefined();
+  expect(classify('--project=accessibility', '--grep', 'one')).toBeUndefined();
+  expect(classify('--project=booking', '--project=visual', '--update-snapshots')).toBeUndefined();
+  expect(classify('--project=accessibility', '--pass-with-no-tests')).toBeUndefined();
+});

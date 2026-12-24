@@ -504,7 +504,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
                       data-series-visit={seriesVisit || undefined}
                       data-range-position={rangePosition} data-range-before={rangeBefore || undefined}
                       data-range-after={rangeAfter || undefined} aria-pressed={edge || contiguous}
-                      aria-label={`${bookingDateWithYear(date)}, ${availabilityText}${seriesLabel}${rangeLabel}${extra}`}
+                      aria-label={`${date.slice(0, 4)}, ${dateText(date)}: ${availabilityText}${seriesLabel}${rangeLabel}${extra}`}
                       onClick={() => {
                         if (!ongoing && pickEnd && date >= stay.first && !(stay.service === "boarding" && date === stay.first)) {
                           updateStay({ ...stay, last: date });

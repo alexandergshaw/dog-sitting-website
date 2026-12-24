@@ -152,6 +152,10 @@ function evaluate(state:LoopState,itemId:string,context:Context,phase:'pre-relea
     const full=new Set(ids.map(id=>state.evidence[id]).filter(e=>e?.exitCode===0 && e.execution?.platform==='linux' && same(e.candidate,context.candidate))
       .map(e=>e.execution?.fullLinuxGate && fullLinuxGate(e.executable,e.args,state.policy.workspace,commandEnvironment(state.policy))===e.execution.fullLinuxGate?e.execution.fullLinuxGate:null));
     requireThat(['lint','typecheck','test','build'].every(g=>full.has(g as 'lint'|'typecheck'|'test'|'build')),'all full Linux gates are required: unfiltered lint, TypeScript, test suite and Next build on this candidate');
+    if (testingProject(state.policy.workspace).browserRequired) {
+      requireThat(full.has('playwright') && full.has('accessibility'),
+        'Omaha Dog Den requires passing Linux Playwright booking, visual and accessibility checks on this candidate');
+    }
   }
   requireThat(phase!=='post-deploy' || pending.length===0,'post-deploy live testing remains pending');
   return {complete:true,productionComplete:pending.length===0,postDeployPending:pending,pendingRequirements:[...new Set(cases.filter(c=>pending.includes(c.id)).map(c=>c.requirement))],artifact:artifact.id,limitations:[

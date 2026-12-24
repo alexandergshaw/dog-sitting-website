@@ -78,10 +78,10 @@ describe('automatic dispatch public entry', () => {
     const preset = repositoryPolicy(process.cwd(), 'operator', Date.now());
     expect(preset.gates.typecheck.args).toContain('--noEmit'); expect(preset.gates.typecheck.args).toContain('false');
     const classifications=Object.fromEntries(Object.entries(preset.gates).map(([name,gate])=>[name,fullLinuxGate(gate.executable,gate.args,preset.workspace)]));
-    expect(classifications).toEqual({verification:'test',regression:'test',lint:'lint',typecheck:'typecheck',build:'build'});
+    expect(classifications).toEqual({verification:'test',regression:'test',lint:'lint',typecheck:'typecheck',build:'build',playwright:'playwright',accessibility:'accessibility'});
     expect(preset.gates.verification.args).toEqual(preset.gates.regression.args);
     expect(preset.gates.verification.args).toEqual([path.join(process.cwd(),'node_modules/vitest/vitest.mjs'),'run']);
-    expect(preset.candidateExclusions).toEqual(expect.arrayContaining(['.next','next-env.d.ts','tsconfig.tsbuildinfo','.vercel','.env.local']));
+    expect(preset.candidateExclusions).toEqual(expect.arrayContaining(['.next','next-env.d.ts','tsconfig.tsbuildinfo','.vercel','.env.local','playwright-report','test-results']));
     expect(Object.values(preset.gates).every(gate=>gate.testingEnvironment==='linux' && !gate.args.includes('--experimental-default-type=module'))).toBe(true);
     expect(preset.commandTimeout).toBe(1200000);
     expect(preset.gates.verification.args).not.toContain('throw');
@@ -90,11 +90,11 @@ describe('automatic dispatch public entry', () => {
     state.items.feature={id:'feature',objective:'Test preset scheduling',owner:'operator',affectedPaths:['src'],dependencies:[],criteria:['works'],requiredArtifacts:{},requiredGates:[],triage:{},status:'implemented',needs:[],escalation:null};
     const config=routingTemplate({executable:process.execPath,model:'fixture',kind:'command',owner:'operator',now:Date.now()});config.grant.gateNames=Object.keys(preset.gates);
     const context={selection:{id:'feature'},config,acceptedBodies:{}} as ActionContext;
-    expect(taskFor(state,context,'testing-phase','author').gateNames).toEqual(['verification','lint','typecheck','build']);
+    expect(taskFor(state,context,'testing-phase','author').gateNames).toEqual(['verification','lint','typecheck','build','playwright','accessibility']);
     expect(taskFor(state,context,'verification','author').gateNames).toEqual([]);
     expect(taskFor(state,context,'testing-phase','review').gateNames).toEqual([]);
     state.items.feature.requiredGates=['regression'];
-    expect(taskFor(state,context,'testing-phase','author').gateNames).toEqual(['regression','lint','typecheck','build']);
+    expect(taskFor(state,context,'testing-phase','author').gateNames).toEqual(['regression','lint','typecheck','build','playwright','accessibility']);
     config.grant.gateNames=['verification'];
     expect(taskFor(state,context,'testing-phase','author').gateNames).toEqual(['regression']); // Never acquire ungranted additional gates.
   });

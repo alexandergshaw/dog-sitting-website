@@ -2,6 +2,7 @@ import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import type { AdapterKind, RoutingConfig } from './dispatch-types';
 import type { Policy } from './types';
+import { browserSuites, testingProject } from './testing-linux';
 
 export function routingTemplate(options: { executable: string; model: string; kind: AdapterKind; owner: string; now: number; contextTokens?: number }): RoutingConfig {
   if (!path.isAbsolute(options.executable) || !options.model.trim() || !options.owner.trim()) throw new Error('Template requires an absolute executable, exact model and owner');
@@ -32,12 +33,20 @@ export function repositoryPolicy(workspace: string, owner: string, now: number):
     typecheck: { executable: process.execPath, args: [path.join(workspace, 'node_modules/typescript/bin/tsc'), '--noEmit', '--incremental', 'false'], resources: ['workspace'], testingEnvironment: 'linux' },
     build: { executable: process.execPath, args: [path.join(workspace, 'node_modules/next/dist/bin/next'), 'build'], resources: ['workspace'], testingEnvironment: 'linux' },
   };
+  if (testingProject(workspace).browserRequired) {
+    const cli = path.join(workspace, 'node_modules/@playwright/test/cli.js');
+    for (const suite of ['playwright', 'accessibility'] as const) {
+      policy.gates[suite] = { executable: process.execPath, args: [cli, ...browserSuites[suite]],
+        resources: ['workspace'], testingEnvironment: 'linux' };
+    }
+    policy.candidateExclusions.push('playwright-report', 'test-results');
+  }
   policy.candidateExclusions.push(
     'next-env.d.ts', 'tsconfig.tsbuildinfo', 'coverage', 'out', 'build', '.vercel',
     '.env', '.env.local', '.env.development', '.env.development.local',
     '.env.production', '.env.production.local', '.env.test', '.env.test.local',
   );
-  policy.environmentKeys = ['PATH', 'SystemRoot', 'TEMP', 'TMP'];
+  policy.environmentKeys = ['PATH', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'PLAYWRIGHT_BROWSERS_PATH'];
   policy.deadline = now + 10800000;
   policy.commandTimeout = 1200000;
   return policy;
@@ -48,6 +57,7 @@ export async function writeDispatchTemplate(directory: string, workspace: string
   if (options.repository) {
     config.grant.pathPrefixes.push(
       'app', 'components', 'data', 'lib', 'public', 'types',
+      'e2e', 'playwright.config.ts', '.github/workflows',
       'package.json', 'package-lock.json', 'next.config.ts', 'tsconfig.json',
     );
     config.grant.gateNames = Object.keys(selectedPolicy.gates); config.budget.deadline = selectedPolicy.deadline;
@@ -59,5 +69,5 @@ export async function writeDispatchTemplate(directory: string, workspace: string
   const configPath = path.resolve(directory, 'routing.json'), policyPath = path.resolve(directory, 'policy.json');
   await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' });
   await writeFile(policyPath, `${JSON.stringify(selectedPolicy, null, 2)}\n`, { flag: 'wx' });
-  return { configPath, policyPath, enabled: false, qualification: 'required', preset: options.repository ? 'repository' : 'generic-unconfigured', note: options.repository ? 'Repository preset runs unfiltered Linux lint, tests, nonincremental typecheck and Next build. Verification/regression retain full-suite aliases. Generated Next type outputs are excluded. Provider environment includes reviewed platform/auth-location names, never automatically API key names. Qualification/enabling remain explicit.' : 'Review paths, registered gates, context limits, settings and budgets; explicitly enable providers and grant configure/local delivery before qualification and admission. Placeholder gates intentionally fail.' };
+  return { configPath, policyPath, enabled: false, qualification: 'required', preset: options.repository ? 'repository' : 'generic-unconfigured', note: options.repository ? 'Repository preset runs unfiltered Linux lint, tests, nonincremental typecheck and Next build. Omaha Dog Den also requires Playwright, visual checks and accessibility. Verification/regression retain full-suite aliases. Generated Next type outputs are excluded. Provider environment includes reviewed platform/auth-location names, never automatically API key names. Qualification/enabling remain explicit.' : 'Review paths, registered gates, context limits, settings and budgets; explicitly enable providers and grant configure/local delivery before qualification and admission. Placeholder gates intentionally fail.' };
 }

@@ -16,6 +16,10 @@ scenario, the command or observation that checked it, and any coverage gaps.
   and Add Another Dog controls to distinguish obstruction from scroll position.
 - Follow [the booking release checks](loop/booking-ci.md) for the required
   Playwright, Linux, extended reader and post-deploy workflows.
+- On Ubuntu 24.04, Orca read the spin button's name but omitted its
+  description. The accessible name now includes the 20-pound maximum.
+  `npm run test:orca` checks the spoken limit between the name of the
+  weight field and the terms on the request button.
 
 ## Spoken Booking and Dog Limits
 

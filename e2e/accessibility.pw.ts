@@ -89,8 +89,9 @@ test('Keyboard announces date, service maximum, time correction and approval ter
     await page.keyboard.press('Tab');
   }
   await expect(page.getByRole('radio', { name: 'Text Us' })).toBeFocused();
-  await expect(page.getByRole('spinbutton', { name: 'Dog Weight in pounds' }).first())
-    .toHaveAccessibleDescription(/Maximum 20 pounds/);
+  const weight = page.getByRole('spinbutton').first();
+  await expect(weight).toHaveAccessibleName(/Dog Weight in pounds, maximum 20 pounds/i);
+  await expect(weight).toHaveAccessibleDescription('Dog 1');
   const send = button(page, 'Send Booking Request');
   await expect(send).toHaveAccessibleDescription(/\$60\.00.*email our decision.*Pay after approval/);
   for (let i = 0; i < 35 && !await send.evaluate(el => document.activeElement === el); ++i) {

@@ -80,10 +80,14 @@ jobs:
             playwright-report/
             test-results/
 
+  extended:
+    name: Omaha
+    uses: ./.github/workflows/extended.yml
+
   release:
     name: Omaha / Release gate
     if: ${{ always() }}
-    needs: [linux, browser, accessibility]
+    needs: [linux, browser, accessibility, extended]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -92,9 +96,16 @@ jobs:
           LINUX: ${{ needs.linux.result }}
           BROWSER: ${{ needs.browser.result }}
           ACCESSIBILITY: ${{ needs.accessibility.result }}
+          EXTENDED: ${{ needs.extended.result }}
+          ENGINES: ${{ needs.extended.outputs.engines }}
+          SPEECH: ${{ needs.extended.outputs.speech }}
         run: |
           printf 'Linux %s, Playwright %s, accessibility %s\n' "$LINUX" "$BROWSER" "$ACCESSIBILITY"
-          test "$LINUX" = success && test "$BROWSER" = success && test "$ACCESSIBILITY" = success
+          printf 'Extended %s, Firefox and WebKit %s, Orca %s\n' "$EXTENDED" "$ENGINES" "$SPEECH"
+          for result in "$LINUX" "$BROWSER" "$ACCESSIBILITY" "$EXTENDED" "$ENGINES" "$SPEECH"
+          do
+            test "$result" = success || exit 1
+          done
 
   production:
     name: Omaha / Live verification

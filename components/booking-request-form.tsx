@@ -369,14 +369,15 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
                     <label>Weight
                       <span className="booking-weight">
                         <input name={index === 0 ? "dogWeight" : undefined} type="number" inputMode="decimal" min={0.1} max={20} step={0.1} required
-                          placeholder="Max 20" aria-label="Dog Weight in pounds" aria-describedby={`dog-weight-help-${index}`} value={dog.dogWeight}
+                          placeholder="Max 20" aria-label="Dog Weight in pounds, maximum 20 pounds"
+                          aria-describedby={dogs > 1 ? `dog-weight-help-${index}` : undefined} value={dog.dogWeight}
                           onChange={event => updateDog(index, "dogWeight", event.target.value)} />
                         <span aria-hidden="true">lb</span>
                       </span>
                     </label>
                   </div>
                   <span hidden id={`dog-position-${index}`}>Dog {index + 1} of {dogs}.</span>
-                  <span hidden id={`dog-weight-help-${index}`}>{dogs > 1 ? dogLabel + ". " : ""}Maximum 20 pounds.</span>
+                  {dogs > 1 && <span hidden id={`dog-weight-help-${index}`}>{dogLabel}</span>}
                   <div className="booking-crate" role="radiogroup" aria-label={`Is ${dogName || (dogs > 1 ? dogLabel : "your dog")} crate-trained?`}>
                     <span>Crate-Trained?</span>
                     <div>

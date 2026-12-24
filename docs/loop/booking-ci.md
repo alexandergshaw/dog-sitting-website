@@ -14,7 +14,7 @@ Vercel → Settings → Build and Deployment → Deployment Checks.
 | Omaha / Linux regression | Clean install, generated backlog match, lint, nonincremental typecheck, production build and full Vitest |
 | Omaha / Playwright | Chromium booking paths and Linux image comparisons at seven widths |
 | Omaha / Accessibility | Full-page axe scans at two widths across five booking states and keyboard traversal |
-| Omaha / Release gate | Runs even when a prerequisite fails. Every result above must be success. |
+| Omaha / Release gate | Requires the three jobs above, the extended workflow and both of its individual jobs to succeed. Runs even on failure. |
 
 Do not filter the workflow by path. When renaming a job, import its replacement
 from a branch commit in Vercel first. The GitHub job name is the external link.
@@ -74,10 +74,13 @@ for review. Browser and speech tests complement testing with actual users.
 
 ## Extended and live verification
 
-[Extended checks](../../.github/workflows/extended.yml) run nightly at 08:17 UTC,
-on version tags starting with v and by manual dispatch. Firefox and WebKit repeat
+[Extended checks](../../.github/workflows/extended.yml) run as part of every
+release check, including pushes, version tags and pull requests. They also run
+nightly at 08:17 UTC and by manual dispatch. The release gate checks both
+[reusable workflow job results](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#jobs-context)
+so missing or skipped jobs fail the gate. Firefox and WebKit repeat
 the booking and accessibility tests. Orca runs with headed Chromium inside a
-disposable Linux desktop. The test checks Orca's speech output log at each step.
+disposable Linux desktop. The test checks the ordered speech from the booking steps.
 The artifact contains the resulting synthetic transcript. Listen to the reader
 separately when reviewing speech clarity, timing or duplicate announcements.
 

@@ -12,6 +12,8 @@ for the loop CLI.
 | `npm run build` | Next.js production build |
 | `npm run test:booking` | Playwright booking paths and visual snapshots on Linux |
 | `npm run test:accessibility` | Full-page axe scans and keyboard navigation |
+| `npm run test:browsers` | Repeat booking and accessibility in Firefox and WebKit |
+| `npm run test:orca` | Check the speech log of Orca with headed Chromium on Linux |
 | `npm run test:smoke` | Read-only checks after deployment |
 | `npm run backlog:check-generated` | Backlog Markdown matches `docs/backlog.yml` |
 

@@ -3,9 +3,14 @@ on:
   schedule:
     - cron: '17 8 * * *'
   workflow_dispatch:
-  push:
-    branches: [codex/booking-ci]
-    tags: ['v*']
+  workflow_call:
+    outputs:
+      engines:
+        description: Firefox and WebKit result
+        value: ${{ jobs.engines.result }}
+      speech:
+        description: Orca result
+        value: ${{ jobs.speech.result }}
 
 permissions:
   contents: read

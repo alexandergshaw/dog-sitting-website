@@ -16,7 +16,7 @@ export default class RequiredReporter implements Reporter {
     this.suite = suite;
   }
 
-  onEnd(result: FullResult) {
+  async onEnd(result: FullResult) {
     if (result.status !== 'passed') return;
     const selected = process.argv.filter(arg => arg.startsWith('--project=')).map(arg => arg.slice(10));
     const projects = selected.length ? selected : Object.keys(required);

@@ -178,8 +178,11 @@ inapplicability needs a concrete scoped rationale and independent acceptance.
 Research, case design, independent testing and evidence always apply. Source
 changes require observed Linux regression; rendered UI and packaged browser worker
 changes require researched live UI checks. Directory scopes expand against actual
-candidate files. This Next application requires all four unfiltered Linux gates:
-repository lint, TypeScript noEmit, the full test suite and Next build. The runner
+candidate files. Omaha Dog Den requires six unfiltered Linux gates covering
+repository lint, TypeScript noEmit, the full test suite, Next build,
+Playwright booking and visuals, and Playwright accessibility. Install the
+Chromium runtime and run the build before browser checks. See the
+[release checks](loop/booking-ci.md) for commands and evidence. The runner
 recognizes their actual entry points and records their successful execution;
 arbitrary Linux commands or report declarations cannot replace them.
 Mutation scope may be inapplicable when no meaningful behavior is

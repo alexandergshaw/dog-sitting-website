@@ -19,6 +19,7 @@ website from [upstream commit 01cfe107](https://github.com/alexandergshaw/teachi
 | Reference | Use |
 | --- | --- |
 | [Local gates and site boundaries](loop/this-repo.md) | Commands and what they cover |
+| [Booking release checks](loop/booking-ci.md) | Required browser gates, independent verification and Vercel promotion |
 | [CLI and manual adapter](AGNOSTIC_LOOP_USAGE.md) | Run the offline demo, manage evidence, and check delivery |
 | [Provider-neutral specification](LLM_AGNOSTIC_DEV_LOOP.md) | Workflow and evidence contracts |
 | [Seats](loop/seats.md), [iteration caps](loop/iteration-caps.md), [wave dispatch](loop/wave-dispatch.md) | Assign work and check handoffs |

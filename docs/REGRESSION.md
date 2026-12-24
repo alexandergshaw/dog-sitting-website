@@ -3,6 +3,20 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Automated Booking Releases
+
+- The isolated CI branch deliberately left the dog counter enabled at the
+  limit. Playwright rejected it. Axe also detected a visible-label mismatch
+  on the original calendar. Both failures blocked production assignment in
+  [the negative run](https://github.com/alexandergshaw/dog-sitting-website/actions/runs/51679433727).
+  The deployed domain retained its earlier revision during the probe.
+- The calendar now announces the year first, keeping the day and spot count
+  together in visual order. Recheck with `npm run test:accessibility`. Each
+  scan starts at the top of the page. Separate hit tests center the carousel
+  and Add Another Dog controls to distinguish obstruction from scroll position.
+- Follow [the booking release checks](loop/booking-ci.md) for the required
+  Playwright, Linux, extended reader and post-deploy workflows.
+
 ## Spoken Booking and Dog Limits
 
 - Use Orca with headed Chromium. Tab from Check Availability, select

@@ -95,12 +95,14 @@ test('Keyboard announces date, service maximum, time correction and approval ter
   await expect(send).toHaveAccessibleDescription(/\$60\.00.*email our decision.*Pay after approval/);
   for (let i = 0; i < 35 && !await send.evaluate(el => document.activeElement === el); ++i) {
     await page.keyboard.press('Tab');
-    expect(await page.evaluate(() => {
+    await expect.poll(() => page.evaluate(() => {
       const el = document.activeElement;
       if (!el || el === document.body) return false;
       const r = el.getBoundingClientRect();
       const header = document.getElementById('site-header')?.getBoundingClientRect();
-      return r.bottom > Math.max(0, header?.bottom ?? 0) && r.top < innerHeight;
+      const top = Math.max(0, header?.bottom ?? 0);
+      if (r.bottom > top && r.top < innerHeight) return true;
+      return { focus: el.getAttribute('name') ?? el.className, rect: r.toJSON(), top, height: innerHeight };
     })).toBe(true);
   }
   await expect(send).toBeFocused();

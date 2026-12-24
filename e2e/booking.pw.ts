@@ -56,6 +56,26 @@ test('Changing availability survives editing without losing entered dog names', 
   await expect(add).toBeDisabled();
 });
 
+test('Configured rates follow adding and removing a second dog without losing the first', async ({ page, request }) => {
+  const update = await request.post('/_fixture?rates=custom', { headers: { 'x-dog-den-test': 'local' } });
+  expect(update.ok()).toBeTruthy();
+  await start(page);
+  await expect(button(page, /Overnight Boarding/)).toContainText('$35');
+  await details(page);
+  await fillGuest(page);
+  const send = button(page, 'Send Booking Request');
+  await expect(send).toHaveAccessibleDescription(/\$22\.50/);
+  await button(page, 'Add Another Dog').press('Enter');
+  const names = page.getByRole('textbox', { name: 'Dog Name' });
+  await expect(names.nth(1)).toBeFocused();
+  await names.nth(1).fill('Piper');
+  await expect(send).toHaveAccessibleDescription(/\$45\.00/);
+  await button(page, /Remove Piper/).press('Enter');
+  await expect(names).toHaveCount(1);
+  await expect(names.first()).toHaveValue('Maple');
+  await expect(send).toHaveAccessibleDescription(/\$22\.50/);
+});
+
 test('Boarding charges by night and checks the pickup day', async ({ page }) => {
   await start(page, true);
   const pickup = await day(page, 11).locator('time').getAttribute('datetime');

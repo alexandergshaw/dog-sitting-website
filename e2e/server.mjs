@@ -26,9 +26,9 @@ Object.assign(process.env, {
   }),
 });
 const blob = await privateBlobFixture();
-function seed(path, data) {
+function seed(path, data, area = 'calendar') {
   const body = Buffer.from(JSON.stringify(data));
-  blob.records.set('calendar/' + path + '-v1.json', {
+  blob.records.set(area + '/' + path + '-v1.json', {
     body, type: 'application/json', etag: '"' + createHash('sha256').update(body).digest('hex') + '"',
   });
 }
@@ -86,10 +86,13 @@ const server = http.createServer((req, res) => {
   if (url.pathname !== '/_fixture') return handle(req, res);
   if (req.method === 'POST' && req.headers['x-dog-den-test'] === 'local') {
     const day = url.searchParams.get('day');
-    if (day) plans[day] = capacity(Number(url.searchParams.get('places')), 1);
+    if (url.searchParams.get('rates') === 'custom') {
+      seed('rates', { daycare: 2250, boarding: 3500 }, 'site');
+    } else if (day) plans[day] = capacity(Number(url.searchParams.get('places')), 1);
     else {
       for (const key of Object.keys(plans)) delete plans[key];
       seed('booking-requests', { requests: [] });
+      blob.records.delete('site/rates-v1.json');
       mail.length = 0;
     }
     seed('plans', plans);

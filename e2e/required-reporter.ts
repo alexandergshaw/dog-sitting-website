@@ -3,7 +3,7 @@ import type { FullConfig, FullResult, Reporter, Suite } from '@playwright/test/r
 
 // Playwright normally treats a skipped test as a successful run. Require every
 // tracked scenario and each suite, even when a second project has passing tests.
-const booking = { 'booking.pw.ts': 10 };
+const booking = { 'booking.pw.ts': 11 };
 const accessibility = { 'accessibility.pw.ts': 3 };
 const extended = { ...booking, ...accessibility };
 const required: Record<string, Record<string, number>> = {

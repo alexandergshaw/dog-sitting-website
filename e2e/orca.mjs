@@ -39,20 +39,31 @@ try {
   await add.press('Enter');
   await hear(/Maximum reached/i);
   await mark();
-  await btn('Next Month').press('Enter');
+  const next = btn('Next Month');
+  const month = page.locator('.calendar-heading h4');
+  const previous = await month.innerText();
+  await next.press('Enter');
+  await expect(month).not.toHaveText(previous);
+  // Wait for Chromium to publish the new controls to AT-SPI after the month swap.
+  await wait(1200);
   const day = page.locator('.calendar-open:enabled').first();
-  await day.focus();
+  await page.keyboard.press('Tab');
+  await expect(day).toBeFocused();
   await hear(/3 open spots/i);
   await day.press('Enter');
+  await wait(600);
   await page.locator('select[name=dropoffTime]').selectOption('08:30');
   await page.locator('select[name=pickupTime]').selectOption('17:15');
   await mark();
+  await btn(/^Continue$/).focus();
+  await wait(800);
   await btn(/^Continue$/).press('Enter');
   await hear(/Request Your Stay/i);
   await hear(/Pickup 5:15 PM/i);
   await hear(/Estimated total \$60\.00/i);
-  await mark();
+  await wait(1200);
   for (const label of [/Text Us/i, /Saved Details/i, /Dog Name/i, /Dog Weight in pounds/i]) {
+    await mark();
     await page.keyboard.press('Tab');
     await hear(label);
     await wait(600);

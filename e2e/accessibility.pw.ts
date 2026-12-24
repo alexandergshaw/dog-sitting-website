@@ -79,7 +79,15 @@ test('Keyboard announces date, service maximum, time correction and approval ter
   const heading = page.locator('#booking-request-title');
   await expect(heading).toBeFocused();
   await expect(heading).toHaveAccessibleDescription(/Doggy Daycare.*8:30 AM.*5:15 PM.*3 dogs.*\$60\.00/);
+  // Engines that implement CSS reading-flow follow the desktop grid. Others
+  // start in the summary, following the same DOM order as mobile.
+  const followsGrid = await page.evaluate(() => CSS.supports('reading-flow', 'grid-rows'));
+  const edit = button(page, /Edit Dates/);
   await page.keyboard.press('Tab');
+  if (!followsGrid) {
+    await expect(edit).toBeFocused();
+    await page.keyboard.press('Tab');
+  }
   await expect(page.getByRole('radio', { name: 'Text Us' })).toBeFocused();
   await expect(page.getByRole('spinbutton', { name: 'Dog Weight in pounds' }).first())
     .toHaveAccessibleDescription(/Maximum 20 pounds/);
@@ -91,10 +99,11 @@ test('Keyboard announces date, service maximum, time correction and approval ter
       const el = document.activeElement;
       if (!el || el === document.body) return false;
       const r = el.getBoundingClientRect();
-      return r.bottom > 0 && r.top < innerHeight;
+      const header = document.getElementById('site-header')?.getBoundingClientRect();
+      return r.bottom > Math.max(0, header?.bottom ?? 0) && r.top < innerHeight;
     })).toBe(true);
   }
   await expect(send).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(button(page, /Edit Dates/)).toBeFocused();
+  await expect(followsGrid ? edit : page.locator('input[name=customerPhone]')).toBeFocused();
 });

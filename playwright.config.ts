@@ -9,7 +9,7 @@ export default defineConfig({
   workers: 1, // Each case resets the isolated provider state.
   timeout: 45_000,
   expect: { timeout: 8_000 },
-  reporter: [['list'], ['html', { open: 'never' }]],
+  reporter: [['./e2e/required-reporter.ts'], ['list'], ['html', { open: 'never' }]],
   updateSnapshots: 'none',
   use: {
     baseURL, browserName: 'chromium', serviceWorkers: 'block', reducedMotion: 'reduce',

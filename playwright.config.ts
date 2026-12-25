@@ -24,7 +24,7 @@ export default defineConfig({
   projects: [
     { name: 'booking', testMatch: ['booking.pw.ts', 'admin.pw.ts'] },
     { name: 'accessibility', testMatch: ['accessibility.pw.ts', 'admin-axe.pw.ts'] },
-    { name: 'visual', testMatch: 'visual.pw.ts' },
+    { name: 'visual', testMatch: ['visual.pw.ts', 'admin-visual.pw.ts'] },
     ...(['firefox', 'webkit'] as const).map(browserName => ({
       name: browserName, testMatch: ['booking.pw.ts', 'accessibility.pw.ts', 'admin.pw.ts', 'admin-axe.pw.ts'],
       use: browserName === 'webkit'

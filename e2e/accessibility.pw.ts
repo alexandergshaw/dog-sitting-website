@@ -1,8 +1,8 @@
-import AxeBuilder from '@axe-core/playwright';
+import { audit } from './audit';
 import { type Page } from '@playwright/test';
 import { button, day, details, expect, fillGuest, start, test, times } from './flow';
 
-async function audit(page: Page, state: string) {
+async function guestAudit(page: Page, state: string) {
   // Standardize the scroll position for a full-page scan. Also scroll each
   // potentially clipped target into view and verify its usable center.
   const targets = page.locator('.hero-carousel-controls button:visible, .booking-add:visible');
@@ -14,37 +14,21 @@ async function audit(page: Page, state: string) {
       return r.width >= 24 && r.height >= 24 && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
     })).toBe(true);
   }
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  });
-  const report = await new AxeBuilder({ page }).withTags([
-    'wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa',
-  ]).analyze();
-  expect(report.passes.length, state).toBeGreaterThan(0);
-  await test.info().attach(state + '.json', {
-    body: JSON.stringify({ violations: report.violations, incomplete: report.incomplete }),
-    contentType: 'application/json',
-  });
-  const issues = report.violations.map(rule => ({
-    rule: rule.id, help: rule.helpUrl, count: rule.nodes.length,
-    examples: rule.nodes.slice(0, 2).map(n => [n.target, n.failureSummary]),
-  }));
-  expect.soft(issues, 'axe ' + state).toEqual([]);
+  await audit(page, state);
 }
 
 for (const width of [390, 1280]) {
   test('WCAG A and AA throughout the booking flow at ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     await start(page);
-    await audit(page, 'dates');
+    await guestAudit(page, 'dates');
     await button(page, 'Repeat Weekly').press('Enter');
     await day(page, 8).press('Enter');
     await page.getByRole('checkbox', { name: 'Never Ends' }).press('Space');
-    await audit(page, 'recurring');
+    await guestAudit(page, 'recurring');
     await start(page);
     await details(page);
-    await audit(page, 'details');
+    await guestAudit(page, 'details');
     await fillGuest(page);
     await page.locator('input[name=customerPhone]').fill('234');
     const send = button(page, 'Send Booking Request');
@@ -52,11 +36,11 @@ for (const width of [390, 1280]) {
     const error = page.locator('.booking-request [role=alert]');
     await expect(error).toBeFocused();
     await expect(error).toContainText('10-digit');
-    await audit(page, 'correction');
+    await guestAudit(page, 'correction');
     await page.locator('input[name=customerPhone]').clear();
     await send.press('Enter');
     await expect(page.locator('#booking-receipt-title')).toBeFocused();
-    await audit(page, 'receipt');
+    await guestAudit(page, 'receipt');
   });
 }
 

@@ -56,9 +56,9 @@ production Secure session cookie. Only the local WebKit project accepts
 the self-signed certificate. Neither the machine trust store nor the live
 smoke configuration changes.
 
-The harness
-substitutes private storage, Google Calendar, token exchange and owner email,
-and resets the state between tests. Use a clean checkout without .env files.
+The harness substitutes private storage, Google Calendar, token exchange
+and email delivery. It resets state between tests. Use a clean checkout
+without .env files.
 Never supply production credentials or actual guest data. The test server is
 outside the Next application. The public smoke test has its own configuration,
 no booking fixtures and no form submission.

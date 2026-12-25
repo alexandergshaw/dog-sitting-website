@@ -12,6 +12,7 @@ import { calendarFixture } from './calendar.mjs';
 const hostname = '127.0.0.1';
 const port = 3487;
 const origin = 'http://' + hostname + ':' + port;
+const tls = process.argv.includes('--tls');
 if (process.env.VERCEL || process.env.VERCEL_ENV) throw Error('Use a local test runner');
 for (const key of Object.keys(process.env)) {
   if (/^(DOG_DEN_|BLOB_|RESEND_|SMTP_|GOOGLE_|VERCEL_)/.test(key)) delete process.env[key];
@@ -64,6 +65,12 @@ globalThis.fetch = async (input, options) => {
       unexpected.push(String(error));
       throw error;
     }
+  }
+  // Next renders action redirects by fetching its own admin page. It can
+  // combine the browser's HTTPS scheme with the internal HTTP server port.
+  if (tls && (url.origin === 'https://127.0.0.1:3487' || url.origin === 'https://127.0.0.1:3488') &&
+      url.pathname === '/admin' && (options?.method ?? 'GET') === 'GET') {
+    return fetchBlob(origin + url.pathname + url.search, options);
   }
   if ([origin, blob.origin, 'https://dogdenqatest.private.blob.vercel-storage.com'].includes(url.origin)) {
     return fetchBlob(input, options);
@@ -127,7 +134,7 @@ function serve(req, res) {
 
 // WebKit requires an HTTPS connection to send the production Secure cookie.
 // Generate an ephemeral loopback certificate in memory. No trust store changes.
-if (process.argv.includes('--tls')) {
+if (tls) {
   const pem = execFileSync('openssl', ['req', '-newkey', 'rsa:2048', '-nodes', '-x509', '-keyout', '-', '-days', '1',
     '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: ['ignore', 'pipe', 'ignore'] });
   await new Promise(resolve => https.createServer({ key: pem, cert: pem }, serve).listen(3488, hostname, resolve));

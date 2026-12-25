@@ -47,8 +47,12 @@ for (const width of [390, 1280]) {
     await expect(page.locator('.boarding-scroll')).toHaveAccessibleName('Boarding Stays');
     await expect(controls.getByLabel('Drop-Off')).toHaveValue('08:30');
     await expect(controls.getByLabel('Pickup')).toHaveValue('17:15');
-    await controls.getByText('Skip This Visit', { exact: true }).press('Enter');
-    await expect(button(page, 'Confirm Skip')).toBeVisible();
+    await button(page, 'Reschedule This Visit').focus();
+    await page.keyboard.press('Tab');
+    await expect(controls.getByText('Skip This Visit', { exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(button(page, 'Confirm Skip')).toBeFocused();
     await audit(page, 'visit-controls');
     await move(page, target, '17:15', '08:30');
     await expect(agenda(page, date).getByRole('status')).toContainText('Pickup must be after drop-off');

@@ -17,6 +17,7 @@ pulseaudio --start --exit-idle-time=-1
 pactl load-module module-null-sink sink_name=booking >/dev/null
 pactl set-default-sink booking
 speech-dispatcher -d
+export E2E_SESSION_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')"
 node e2e/server.mjs &
 site=$!
 orca --replace --debug-file="$log" >"$XDG_RUNTIME_DIR/reader.log" 2>&1 &
@@ -24,4 +25,4 @@ reader=$!
 trap 'kill "$site" "$reader" 2>/dev/null || true; pulseaudio -k || true' EXIT
 curl --fail --retry 12 --retry-connrefused --retry-delay 1 -sS http://127.0.0.1:3487/_fixture -o /dev/null
 kill -0 "$reader" || { tail -12 "$XDG_RUNTIME_DIR/reader.log"; exit 1; }
-node e2e/orca.mjs "$log"
+node --experimental-loader ./src/tools/backlog/resolve-ts-hook.ts e2e/orca.mjs "$log"

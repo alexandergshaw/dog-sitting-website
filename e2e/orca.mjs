@@ -1,6 +1,7 @@
 import { chromium, expect } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
+import { agenda, approve, approveCare, decline, jump, pending, tab } from './admin-flow.ts';
 
 // Only keep actual speech output from the synthetic booking. The full debug
 // log (including desktop session diagnostics) stays outside uploaded artifacts.
@@ -13,7 +14,9 @@ async function speech() {
     .map(line => line.split('SPEECH OUTPUT:')[1].split(' {')[0].trim()).join('\n');
 }
 try {
-  const page = await browser.newPage({ reducedMotion: 'reduce', serviceWorkers: 'block' });
+  const page = await browser.newPage({
+    baseURL: 'http://127.0.0.1:3487', reducedMotion: 'reduce', serviceWorkers: 'block',
+  });
   await page.route('**/*', route => route.request().url().startsWith('http://127.0.0.1:3487/') ?
     route.continue() : route.abort());
   await page.goto('http://127.0.0.1:3487/', { waitUntil: 'networkidle' });
@@ -73,6 +76,42 @@ try {
     transcript = transcript.slice(hit.index + hit[0].length);
   }
   console.log('Orca announced count, cap, date availability, times, estimate, weight and payment.');
+
+  // Start over with one synthetic weekly request and use the real sign-in
+  // form. Only match announcements recorded after opening the booking queue.
+  const booking = await pending(page, 'weekly');
+  await wait(1200);
+  const adminOffset = (await speech()).length;
+  await page.getByLabel(/Personal Note/).focus();
+  await wait(700);
+  await page.keyboard.press('Tab');
+  await expect(approve(page)).toBeFocused();
+  await wait(1000);
+  await page.keyboard.press('Tab');
+  await expect(decline(page)).toBeFocused();
+  await wait(1000);
+  await approveCare(page);
+  await tab(page, 'Calendar');
+  const visit = booking.visits[1];
+  await jump(page, visit);
+  await wait(1200);
+  const summary = agenda(page, visit).getByText('Manage Visit for Maple', { exact: true });
+  await summary.focus();
+  await wait(1000);
+  await summary.press('Enter');
+  await wait(800);
+  await btn('Reschedule This Visit').focus();
+  await wait(1000);
+  await page.keyboard.press('Tab');
+  await wait(1000);
+  await page.keyboard.press('Enter');
+  await btn('Confirm Skip').focus();
+  await wait(1200);
+  await page.goto('about:blank');
+  await expect.poll(async () => (await speech()).slice(adminOffset), { timeout: 10_000 }).toMatch(
+    /Approve Booking.*Send Confirmation.*Decline.*Email Customer.*Manage Visit for Maple.*Reschedule This Visit.*Skip This Visit.*Confirm Skip/is,
+  );
+  console.log('Orca announced both booking decisions and the individual reschedule and skip controls.');
 } finally {
   await browser.close();
   await writeFile('test-results/orca/speech.txt', await speech());

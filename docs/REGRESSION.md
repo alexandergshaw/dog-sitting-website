@@ -3,6 +3,24 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Admin Booking and Care Calendar
+
+- Run `npm run test:booking` with the [isolated harness](loop/booking-ci.md#admin-coverage).
+  Sign in, reject a bad key and sign out. Approve a two-night stay and
+  check its single timeline bar, daily capacity, handoffs and decision email.
+  Deny a daycare request and check that another open tab cannot approve it.
+  A lost spot before approval must leave the request pending.
+- Move the second weekly visit and inspect all three instance writes and
+  both adjacent weeks. Test a skip, a full date, a conflicting date and an
+  interrupted pickup sync. A retry must write only the missing pickup.
+  Verify capacity overrides, drives and private obligations independently.
+- Run `npm run test:accessibility` for admin keyboard and axe checks. A first
+  Windows scan reached Operations before the streamed title arrived. The
+  shared scan now requires the site title before running axe. The visit
+  checks match Drop-Off exactly to distinguish it from the drive button.
+  WebKit originally lost its signed-in session on HTTP navigation. Run
+  `npm run test:browsers` to exercise the Secure cookie over local HTTPS.
+
 ## Automated Booking Releases
 
 - The isolated CI branch deliberately left the dog counter enabled at the

@@ -31,7 +31,7 @@ export const addDays = (date: string, days: number) =>
 
 export async function signIn(page: Page) {
   await page.goto('/admin');
-  await expect(page).toHaveURL('http://127.0.0.1:3487/admin');
+  expect(['http://127.0.0.1:3487/admin', 'https://127.0.0.1:3488/admin']).toContain(page.url());
   const key = process.env.E2E_SESSION_KEY;
   if (!key) throw Error('Local test runner required');
   await page.getByLabel('Admin Access Key').fill(key);

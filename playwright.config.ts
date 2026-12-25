@@ -2,6 +2,8 @@ import { defineConfig } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 
 const baseURL = 'http://127.0.0.1:3487';
+const projects = process.argv.filter(arg => arg.startsWith('--project='));
+const webkit = !projects.length || projects.includes('--project=webkit');
 // Per-run credential shared only by this process, its workers and the local server.
 process.env.E2E_SESSION_KEY ??= randomBytes(32).toString('base64url');
 
@@ -24,11 +26,14 @@ export default defineConfig({
     { name: 'accessibility', testMatch: ['accessibility.pw.ts', 'admin-axe.pw.ts'] },
     { name: 'visual', testMatch: 'visual.pw.ts' },
     ...(['firefox', 'webkit'] as const).map(browserName => ({
-      name: browserName, testMatch: ['booking.pw.ts', 'accessibility.pw.ts', 'admin.pw.ts', 'admin-axe.pw.ts'], use: { browserName },
+      name: browserName, testMatch: ['booking.pw.ts', 'accessibility.pw.ts', 'admin.pw.ts', 'admin-axe.pw.ts'],
+      use: browserName === 'webkit'
+        ? { browserName, baseURL: 'https://127.0.0.1:3488', ignoreHTTPSErrors: true }
+        : { browserName },
     })),
   ],
   webServer: {
-    command: 'node e2e/server.mjs', url: baseURL + '/_fixture',
+    command: 'node e2e/server.mjs' + (webkit ? ' --tls' : ''), url: baseURL + '/_fixture',
     reuseExistingServer: false, timeout: 60_000, stdout: 'pipe', stderr: 'pipe',
   },
 });

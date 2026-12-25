@@ -1,5 +1,6 @@
 // Test-only Next server. Bind to loopback and never use a deployed data store.
 import { createHash, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import http from 'node:http';
 import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
@@ -90,7 +91,7 @@ syncBuiltinESMExports();
 const app = next({ dev: false, hostname, port });
 await app.prepare();
 const handle = app.getRequestHandler();
-const server = http.createServer((req, res) => {
+function serve(req, res) {
   const url = new URL(req.url, origin);
   if (url.pathname !== '/_fixture') return handle(req, res);
   if (req.method === 'POST' && req.headers['x-dog-den-test'] === 'local') {
@@ -122,5 +123,13 @@ const server = http.createServer((req, res) => {
   const state = queue ? JSON.parse(queue.body) : { requests: [] };
   res.end(JSON.stringify({ queue: state.requests, change: state.change, approval: state.approval,
     notices: mail.length, mail, writes: calendar.writes, unexpected }));
-});
-server.listen(port, hostname);
+}
+
+// WebKit requires an HTTPS connection to send the production Secure cookie.
+// Generate an ephemeral loopback certificate in memory. No trust store changes.
+if (process.argv.includes('--tls')) {
+  const pem = execFileSync('openssl', ['req', '-newkey', 'rsa:2048', '-nodes', '-x509', '-keyout', '-', '-days', '1',
+    '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  await new Promise(resolve => https.createServer({ key: pem, cert: pem }, serve).listen(3488, hostname, resolve));
+}
+http.createServer(serve).listen(port, hostname);

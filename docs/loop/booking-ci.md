@@ -12,8 +12,8 @@ Vercel → Settings → Build and Deployment → Deployment Checks.
 | GitHub job | Required behavior |
 | --- | --- |
 | Omaha / Linux regression | Clean install, generated backlog match, lint, nonincremental typecheck, production build and full Vitest |
-| Omaha / Playwright | Chromium booking paths and Linux image comparisons at seven widths |
-| Omaha / Accessibility | Full-page axe scans at two widths across five booking states and keyboard traversal |
+| Omaha / Playwright | Guest booking, admin decisions and Care Calendar in Chromium, plus Linux image comparisons at seven widths |
+| Omaha / Accessibility | Guest and admin keyboard traversal and full-page axe scans, including phone and desktop admin workflows |
 | Omaha / Release gate | Requires the three jobs above, the extended workflow and both of its individual jobs to succeed. Runs even on failure. |
 
 Do not filter the workflow by path. When renaming a job, import its replacement
@@ -49,7 +49,14 @@ Use the independent verifier and checker in [the testing phase](../AGNOSTIC_LOOP
 CI results can be included in the review packet. A green GitHub run alone
 does not constitute the independent review.
 
-The local production build uses a loopback-only harness on port 3487. It
+The local production build uses a loopback-only harness on port 3487.
+The WebKit project needs OpenSSL on PATH. It uses a separate HTTPS listener
+on 127.0.0.1:3488 with a temporary certificate so that it can send the
+production Secure session cookie. Only the local WebKit project accepts
+the self-signed certificate. Neither the machine trust store nor the live
+smoke configuration changes.
+
+The harness
 substitutes private storage, Google Calendar, token exchange and owner email,
 and resets the state between tests. Use a clean checkout without .env files.
 Never supply production credentials or actual guest data. The test server is
@@ -72,6 +79,34 @@ Geometry assertions verify both outside edges of each control at every width.
 Axe checks WCAG A and AA rules through 2.2. Incomplete findings are available
 for review. Browser and speech tests complement testing with actual users.
 
+## Admin coverage
+
+The same AGN and GitHub commands run the admin files. The reporter requires
+at least ten cases from `admin.pw.ts` and five from `admin-axe.pw.ts` in
+each applicable browser project. It also requires 23 admin and 10 guest axe
+reports per browser. Run the full commands above for acceptance.
+For diagnostics, run a single file with the list reporter, for example
+`npx playwright test --project=booking admin.pw.ts --reporter=list`.
+
+Each case uses a fresh browser context and resets private storage, calendar
+events, captured email and one-shot faults. The harness generates a temporary
+sign-in key and exercises the real admin form and session cookie. The guest
+form creates each pending request. Test data stays on loopback. No business
+credentials are needed and no admin actions run against the public site.
+
+The calendar fixture supports one-time stays and the weekly Tuesday series
+used here. It expands occurrences in Omaha time, checks conditional writes
+and refuses edits to the series master. Tests inspect persisted exceptions,
+capacity and both handoff windows, including a failed pickup followed by a
+retry after the simulated lease expires. This checks the application's
+Calendar requests. It does not exercise a live provider account.
+
+The admin scans cover sign-in, pending requests, both decisions, boarding,
+visit editing, invalid times, a successful move, capacity and the other eight
+admin sections. Orca checks that both decisions and the individual visit
+controls are announced in order. The speech job requires the Linux packages
+listed in `extended.yml`.
+
 ## Extended and live verification
 
 [Extended checks](../../.github/workflows/extended.yml) run as part of every
@@ -79,7 +114,7 @@ release check, including pushes, version tags and pull requests. They also run
 nightly at 08:17 UTC and by manual dispatch. The release gate checks both
 [reusable workflow job results](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#jobs-context)
 so missing or skipped jobs fail the gate. Firefox and WebKit repeat
-the booking and accessibility tests. Orca runs with headed Chromium inside a
+the guest and admin booking and accessibility tests. Orca runs with headed Chromium inside a
 disposable Linux desktop. The test checks the ordered speech from the booking steps.
 The artifact contains the resulting synthetic transcript. Listen to the reader
 separately when reviewing speech clarity, timing or duplicate announcements.

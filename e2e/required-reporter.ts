@@ -6,6 +6,7 @@ import type { FullConfig, FullResult, Reporter, Suite } from '@playwright/test/r
 const booking = { 'booking.pw.ts': 11, 'admin.pw.ts': 10 };
 const accessibility = { 'accessibility.pw.ts': 3, 'admin-axe.pw.ts': 5 };
 const extended = { ...booking, ...accessibility };
+const scans: Record<string, number> = { 'accessibility.pw.ts': 10, 'admin-axe.pw.ts': 23 };
 const required: Record<string, Record<string, number>> = {
   booking, accessibility, visual: { 'visual.pw.ts': 7 }, firefox: extended, webkit: extended,
 };
@@ -24,8 +25,15 @@ export default class RequiredReporter implements Reporter {
     for (const name of projects) {
       const tests = this.suite.suites.find(s => s.project()?.name === name)?.allTests() ?? [];
       for (const [file, count] of Object.entries(required[name] ?? {})) {
-        const actual = tests.filter(t => basename(t.location.file) === file).length;
-        if (actual < count) issues.push(name + ' requires at least ' + count + ' cases from ' + file);
+        const cases = tests.filter(t => basename(t.location.file) === file);
+        if (cases.length < count) issues.push(name + ' requires at least ' + count + ' cases from ' + file);
+        // Several page states are scanned inside one test. Removing one scan
+        // must not silently reduce coverage while the test count stays green.
+        if (scans[file]) {
+          const reports = cases.flatMap(t => t.results.flatMap(r => r.attachments))
+            .filter(a => a.contentType === 'application/json' && a.name.endsWith('.json'));
+          if (reports.length < scans[file]) issues.push(name + ' requires ' + scans[file] + ' axe reports from ' + file);
+        }
       }
       for (const test of tests) {
         if (test.expectedStatus !== 'passed' || test.results.length !== 1 || test.results[0].status !== 'passed') {

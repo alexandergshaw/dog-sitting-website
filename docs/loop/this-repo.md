@@ -10,8 +10,8 @@ for the loop CLI.
 | `npm test` | Vitest suite, including the imported loop and backlog tests |
 | `npm run test:paths -- <file1> <file2>` | Verify that each named test file actually ran |
 | `npm run build` | Next.js production build |
-| `npm run test:booking` | Playwright booking paths and visual snapshots on Linux |
-| `npm run test:accessibility` | Full-page axe scans and keyboard navigation |
+| `npm run test:booking` | Guest booking, admin calendar and decisions, and visual snapshots on Linux |
+| `npm run test:accessibility` | Guest and admin full-page axe scans and keyboard navigation |
 | `npm run test:browsers` | Repeat booking and accessibility in Firefox and WebKit |
 | `npm run test:orca` | Check the speech log of Orca with headed Chromium on Linux |
 | `npm run test:smoke` | Read-only checks after deployment |

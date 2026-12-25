@@ -2,11 +2,13 @@ import { expect, test as base, type Page } from '@playwright/test';
 
 export const test = base.extend<{ isolated: void }>({
   isolated: [async ({ page, request, baseURL }, use) => {
-    expect(baseURL).toBe('http://127.0.0.1:3487');
+    expect(['http://127.0.0.1:3487', 'https://127.0.0.1:3488']).toContain(baseURL);
     const reset = await request.post('/_fixture', { headers: { 'x-dog-den-test': 'local' } });
     expect(reset.ok()).toBeTruthy();
     const errors: string[] = [];
-    page.on('pageerror', error => errors.push(error.message));
+    const trackErrors = (tab: Page) => tab.on('pageerror', error => errors.push(error.message));
+    trackErrors(page);
+    page.context().on('page', trackErrors);
     await page.context().route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin === baseURL) return route.continue();

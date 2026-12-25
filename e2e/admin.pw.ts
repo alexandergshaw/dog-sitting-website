@@ -56,6 +56,9 @@ test('Approving boarding commits the stay, both handoffs, total and one guest em
 
 test('Declining daycare sends a single decision without holding a spot', async ({ page }) => {
   const { first, id } = await pending(page, 'daycare');
+  const stale = await page.context().newPage();
+  await stale.goto('/admin?section=bookings');
+  await expect(approve(stale)).toBeEnabled();
   await page.getByLabel(/Personal Note/).fill('Please check next week.');
   await decline(page).press('Enter');
   await expect(page.getByRole('status')).toContainText('Booking request declined');
@@ -63,6 +66,10 @@ test('Declining daycare sends a single decision without holding a spot', async (
   await expect(page.getByText('This request is declined.')).toBeVisible();
   await expect(approve(page)).toHaveCount(0);
   await expect(decline(page)).toHaveCount(0);
+  // A previously opened tab must never reverse a decision or issue another email.
+  await approve(stale).press('Enter');
+  await expect(stale.getByRole('status')).toContainText('no longer pending');
+  await stale.close();
   const state = await readState(page);
   expect(state.queue).toMatchObject([{ id, status: 'declined' }]);
   expect(state.mail).toHaveLength(2);

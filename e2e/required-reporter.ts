@@ -1,15 +1,21 @@
 import { basename } from 'node:path';
-import type { FullConfig, FullResult, Reporter, Suite } from '@playwright/test/reporter';
+import type { FullConfig, FullResult, Reporter, Suite, TestStep } from '@playwright/test/reporter';
 
 // Playwright normally treats a skipped test as a successful run. Require every
 // tracked scenario and each suite, even when a second project has passing tests.
 const booking = { 'booking.pw.ts': 11, 'admin.pw.ts': 10 };
+const visual = { 'visual.pw.ts': 7, 'admin-visual.pw.ts': 17 };
 const accessibility = { 'accessibility.pw.ts': 3, 'admin-axe.pw.ts': 5 };
 const extended = { ...booking, ...accessibility };
 const scans: Record<string, number> = { 'accessibility.pw.ts': 10, 'admin-axe.pw.ts': 23 };
 const required: Record<string, Record<string, number>> = {
-  booking, accessibility, visual: { 'visual.pw.ts': 7 }, firefox: extended, webkit: extended,
+  booking, accessibility, visual, firefox: extended, webkit: extended,
 };
+
+function hasComparison(steps: TestStep[]): boolean {
+  return steps.some(step => (step.category === 'expect' && step.title.includes('toHaveScreenshot') && !step.error)
+    || hasComparison(step.steps));
+}
 
 export default class RequiredReporter implements Reporter {
   private suite!: Suite;
@@ -23,10 +29,21 @@ export default class RequiredReporter implements Reporter {
     const projects = selected.length ? selected : Object.keys(required);
     const issues = [];
     for (const name of projects) {
-      const tests = this.suite.suites.find(s => s.project()?.name === name)?.allTests() ?? [];
+      const project = this.suite.suites.find(s => s.project()?.name === name);
+      const tests = project?.allTests() ?? [];
+      if (name === 'visual' && project?.project()?.ignoreSnapshots) {
+        issues.push('Visual comparisons cannot be disabled');
+      }
       for (const [file, count] of Object.entries(required[name] ?? {})) {
         const cases = tests.filter(t => basename(t.location.file) === file);
         if (cases.length < count) issues.push(name + ' requires at least ' + count + ' cases from ' + file);
+        if (name === 'visual' && process.platform === 'linux') {
+          for (const scenario of cases) {
+            if (!scenario.results.some(result => hasComparison(result.steps))) {
+              issues.push('Missing screenshot comparison — ' + scenario.titlePath().join(' / '));
+            }
+          }
+        }
         // Several page states are scanned inside one test. Removing one scan
         // must not silently reduce coverage while the test count stays green.
         if (scans[file]) {

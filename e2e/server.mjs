@@ -7,6 +7,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import assert from 'node:assert/strict';
 import next from 'next';
 import { privateBlobFixture } from './storage.mjs';
+import * as scene from './admin-scene.mjs';
 import { calendarFixture } from './calendar.mjs';
 
 const hostname = '127.0.0.1';
@@ -118,8 +119,10 @@ function serve(req, res) {
       for (const key of Object.keys(plans)) delete plans[key];
       blob.records.clear();
       for (const [path, record] of defaults) blob.records.set(path, record);
-      seed('booking-requests', { requests: [] });
-      calendar.reset();
+      const visual = url.searchParams.get('scene') === 'admin';
+      seed('booking-requests', { requests: visual ? scene.requests : [] });
+      if (visual) seed('schedule-obligations', [scene.drive]);
+      calendar.reset(visual ? scene.events : []);
       unexpected.length = 0;
       mail.length = 0;
     }

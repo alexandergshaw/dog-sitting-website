@@ -5,6 +5,15 @@ scenario, the command or observation that checked it, and any coverage gaps.
 
 ## Admin Booking and Care Calendar
 
+- Run `npm run test:booking` on Linux to compare 17 [admin screenshots](loop/booking-ci.md#admin-coverage).
+  At 390 and 1440 px, check the overlapping boarding bars, open counts,
+  agenda, drive, single-visit and capacity forms, booking queue, confirmation
+  preview, approval and decline buttons, approved edits and declined follow-up.
+  On the phone, bring the calendar into view before scrolling across to Sunday.
+  The calendar grid may scroll horizontally. The page must stay centered
+  without horizontal overflow. The first phone capture split the date in
+  the capacity heading after the month. Verify the whole date stays on one line.
+
 - Run `npm run test:booking` with the [isolated harness](loop/booking-ci.md#admin-coverage).
   Sign in, reject a bad key and sign out. Approve a two-night stay and
   check its single timeline bar, daily capacity, handoffs and decision email.

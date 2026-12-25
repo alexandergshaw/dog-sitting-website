@@ -244,6 +244,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .calendar-settings { border: 1px solid var(--line); background: var(--white); padding-inline: .85rem; }
 .calendar-settings summary { min-height: 44px; padding-block: .65rem; font-weight: 700; cursor: pointer; }
 .calendar-settings[open] summary { margin-bottom: .75rem; }
+#edit-day-capacity h2 time { display: inline-block; }
 .boarding-scroll-hint { display: none; }
 .boarding-scroll { position: relative; overflow-x: auto; border: 1px solid var(--line); background: var(--white); }
 .boarding-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); min-width: 57rem;

@@ -74,6 +74,11 @@ export function calendarFixture() {
   return {
     handle, writes,
     interruptPickup() { rejectPickup = true; },
-    reset() { events.clear(); writes.length = 0; rejectPickup = false; },
+    reset(initial = []) {
+      events.clear();
+      for (const event of initial) events.set(event.id, event);
+      writes.length = 0;
+      rejectPickup = false;
+    },
   };
 }

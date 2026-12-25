@@ -12,7 +12,7 @@ Vercel → Settings → Build and Deployment → Deployment Checks.
 | GitHub job | Required behavior |
 | --- | --- |
 | Omaha / Linux regression | Clean install, generated backlog match, lint, nonincremental typecheck, production build and full Vitest |
-| Omaha / Playwright | Guest booking, admin decisions and Care Calendar in Chromium, plus Linux image comparisons at seven widths |
+| Omaha / Playwright | Guest booking, admin decisions and Care Calendar in Chromium, with 7 guest and 17 admin screenshot comparisons on Linux |
 | Omaha / Accessibility | Guest and admin keyboard traversal and full-page axe scans, including phone and desktop admin workflows |
 | Omaha / Release gate | Requires the three jobs above, the extended workflow and both of its individual jobs to succeed. Runs even on failure. |
 
@@ -76,6 +76,13 @@ npm run test:booking
 
 The committed controls images cover 320, 390, 430, 768, 1024, 1440 and 1920 px.
 Geometry assertions verify both outside edges of each control at every width.
+The Linux reporter requires a successful screenshot comparison in each visual
+case. Keep snapshots enabled and leave CI in comparison mode. To regenerate
+only admin references after an intentional change, run
+`npx playwright test --project=visual admin-visual.pw.ts --update-snapshots=all --reporter=list`
+on Linux with the pinned Chromium build. Review the changed PNGs under
+`e2e/admin-visual.pw.ts-snapshots/` and rerun the full booking gate unchanged.
+
 Axe checks WCAG A and AA rules through 2.2. Incomplete findings are available
 for review. Browser and speech tests complement testing with actual users.
 
@@ -90,9 +97,18 @@ For diagnostics, run a single file with the list reporter, for example
 
 Each case uses a fresh browser context and resets private storage, calendar
 events, captured email and one-shot faults. The harness generates a temporary
-sign-in key and exercises the real admin form and session cookie. The guest
-form creates each pending request. Test data stays on loopback. No business
-credentials are needed and no admin actions run against the public site.
+sign-in key and exercises the real admin form and session cookie. Functional
+and axe tests create requests with the guest form. Test data stays on loopback.
+No business credentials are needed and no admin actions run against the public site.
+
+The 17 visual cases seed a fictional week in May 2035 with matching calendar
+occupancy and booking records. At 390 × 844 and 1440 × 900, review sign-in,
+the populated calendar and agenda, individual visit controls, capacity,
+the booking queue, a two-dog review, an approved stay and a declined request.
+Mobile also checks the weekend end of the horizontally scrolling timeline.
+Only the live availability timestamp is standardized after checking its format.
+The tests check gutters and horizontal overflow on every OS. Pixel comparisons
+use Linux Chromium so platform fonts and native date controls stay consistent.
 
 The calendar fixture supports one-time stays and the weekly Tuesday series
 used here. It expands occurrences in Omaha time, checks conditional writes

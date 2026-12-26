@@ -18,6 +18,9 @@ scenario, the command or observation that checked it, and any coverage gaps.
   and check that the message fits without scrolling at both tested sizes.
   An initial shared spacing rule also shifted the admin booking queue by 8 px.
   Keep the spacing scoped to customer bookings and compare the existing admin images.
+- The initial Linux comparison overlaid the sticky header on 25 booking
+  screenshots. Check its visibility before capture and restore it afterward.
+  Keep the original reference images and pixel thresholds for this retest.
 
 ## Admin Booking and Care Calendar
 

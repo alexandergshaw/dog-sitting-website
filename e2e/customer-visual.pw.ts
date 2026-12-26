@@ -18,14 +18,21 @@ async function capture(page: Page, name: string) {
   const width = page.viewportSize()!.width;
   // The page header floats above tall locator captures. Exclude only that
   // unrelated overlay, retaining all of the booking section and its gutters.
-  const options = {
-    animations: 'disabled', caret: 'hide', scale: 'css',
-    style: '.site-header { visibility: hidden !important; }',
-  } as const;
   if (process.platform === 'linux') {
-    await expect(target).toHaveScreenshot(name + '-' + width + '.png', {
-      ...options, threshold: 0.2, maxDiffPixels: 80,
+    const header = page.locator('#site-header');
+    const visibility = await header.evaluate(node => {
+      const previous = node.style.visibility;
+      node.style.visibility = 'hidden';
+      return previous;
     });
+    try {
+      await expect(header).toHaveCSS('visibility', 'hidden');
+      await expect(target).toHaveScreenshot(name + '-' + width + '.png', {
+        animations: 'disabled', caret: 'hide', scale: 'css', threshold: 0.2, maxDiffPixels: 80,
+      });
+    } finally {
+      await header.evaluate((node, value) => { node.style.visibility = value; }, visibility);
+    }
   }
 }
 

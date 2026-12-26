@@ -1,14 +1,31 @@
 import assert from 'node:assert/strict';
 import { Temporal } from '@js-temporal/polyfill';
 
-// Deliberately narrow Calendar double. Generate a year of the fixture's weekly
-// series from Google's wire format, independently of the app's visit calculator.
-// Advancing a wall-clock week in Omaha preserves the time over DST changes.
-function advance(point, weeks) {
-  if (point.date) return { ...point, date: Temporal.PlainDate.from(point.date).add({ weeks }).toString() };
+// Expand the supported weekly rule or explicit visit dates independently
+// of the app's visit calculator. Keep Omaha wall-clock times through DST.
+function advance(point, days) {
+  if (point.date) return { ...point, date: Temporal.PlainDate.from(point.date).add({ days }).toString() };
   const dateTime = Temporal.Instant.from(point.dateTime).toZonedDateTimeISO(point.timeZone)
-    .add({ weeks }).toInstant().toString();
+    .add({ days }).toInstant().toString();
   return { ...point, dateTime };
+}
+
+function offsets({ recurrence, start }) {
+  assert.equal(recurrence.length, 1);
+  const [rule] = recurrence;
+  if (rule === 'RRULE:FREQ=WEEKLY;BYDAY=TU') return Array.from({ length: 56 }, (_, i) => i * 7);
+  const prefix = start.date ? 'RDATE;VALUE=DATE:' : 'RDATE:';
+  assert(rule.startsWith(prefix));
+  const first = Temporal.PlainDate.from(key(start));
+  const dates = rule.slice(prefix.length).split(',').map(value => {
+    const date = start.date ? Temporal.PlainDate.from(value) :
+      Temporal.Instant.from(value).toZonedDateTimeISO(start.timeZone).toPlainDate();
+    const days = first.until(date).days;
+    assert(days > 0);
+    if (!start.date) assert(Temporal.Instant.from(value).equals(advance(start, days).dateTime));
+    return days;
+  });
+  return [0, ...dates];
 }
 
 const key = point => point.date ?? point.dateTime.slice(0, 10);
@@ -40,18 +57,35 @@ export function calendarFixture() {
       return Response.json({ accessRole: 'writer', items });
     }
     assert.equal(params.get('sendUpdates'), 'none');
+    // Only individual, non-recurring bookings can be changed as a whole here.
+    // Keep the series master protected by the instance-only checks below.
+    if (event && !instances && !event.recurrence && !event.recurringEventId) {
+      assert.equal(new Headers(headers).get('If-Match'), event.etag);
+      assert(event.extendedProperties.private.dogDenBooking);
+      if (method === 'DELETE') {
+        events.delete(id);
+        writes.push({ method, id });
+        return new Response(null, { status: 204 });
+      }
+      assert.equal(method, 'PATCH');
+      const data = JSON.parse(body);
+      assert.deepEqual(Object.keys(data).sort(), ['end', 'start']);
+      const saved = { ...event, ...data, etag: '"' + (writes.length + 1) + '"' };
+      events.set(id, saved);
+      writes.push({ method, id, data });
+      return Response.json(saved);
+    }
     const data = JSON.parse(body);
     if (method === 'POST' && !id) {
       assert(data.id && !events.has(data.id), 'Duplicate or missing calendar ID');
       const master = { ...data, status: 'confirmed', etag: '"1"' };
       if (data.recurrence) {
-        assert.deepEqual(data.recurrence, ['RRULE:FREQ=WEEKLY;BYDAY=TU']);
-        for (let week = 0; week < 56; week++) {
-          const start = advance(data.start, week);
+        for (const days of offsets(data)) {
+          const start = advance(data.start, days);
           const instanceId = data.id + '_' + key(start);
           events.set(instanceId, {
             ...master, recurrence: undefined, id: instanceId, recurringEventId: data.id,
-            originalStartTime: start, start, end: advance(data.end, week),
+            originalStartTime: start, start, end: advance(data.end, days),
           });
         }
       }

@@ -52,12 +52,12 @@ const unexpected = [];
 globalThis.fetch = async (input, options) => {
   const url = new URL(input instanceof Request ? input.url : input);
   if (url.origin === 'https://api.resend.com' && url.pathname === '/emails') {
-    const { to, subject, text, attachments } = JSON.parse(options.body);
+    const { to, subject, text, html, reply_to, attachments } = JSON.parse(options.body);
     if (to.length !== 1 || !['owner@example.invalid', 'guest@example.invalid'].includes(to[0])) {
       unexpected.push('Unexpected email recipient');
       assert.fail('Unexpected email recipient');
     }
-    mail.push({ to: to[0], subject, text, calendar: Boolean(attachments?.length) });
+    mail.push({ to: to[0], subject, text, html, replyTo: reply_to, calendar: Boolean(attachments?.length) });
     return Response.json({ id: randomUUID() });
   }
   if (url.origin === 'https://www.googleapis.com') {

@@ -12,7 +12,7 @@ Vercel → Settings → Build and Deployment → Deployment Checks.
 | GitHub job | Required behavior |
 | --- | --- |
 | Omaha / Linux regression | Clean install, generated backlog match, lint, nonincremental typecheck, production build and full Vitest |
-| Omaha / Playwright | Guest booking, admin decisions and Care Calendar in Chromium, with 44 booking flow, 7 control and 17 admin screenshot comparisons on Linux |
+| Omaha / Playwright | Guest booking, admin decisions and Care Calendar in Chromium, with 44 booking flow, 7 control, 17 admin and 26 booking email screenshot comparisons on Linux |
 | Omaha / Accessibility | Guest and admin keyboard traversal and full-page axe scans, including phone and desktop admin workflows |
 | Omaha / Release gate | Requires the three jobs above, the extended workflow and both of its individual jobs to succeed. Runs even on failure. |
 
@@ -118,6 +118,36 @@ git diff --stat -- e2e/customer-visual.pw.ts-snapshots
 npm run test:booking
 ```
 
+## Booking email screenshots
+
+`email-visual.pw.ts` checks 13 complete messages at 390 × 844 and 1440 × 900.
+It submits fictional May 2035 bookings through the public form. Admin actions
+generate the customer decisions. The local Resend double captures the actual
+outbound HTML, subject, plain text, reply address and attachment presence.
+
+| Recipient | Bookings and checks |
+| --- | --- |
+| Admin | Single daycare, two-dog boarding, eight visits and Never Ends. Inspect the request channel, handoff windows, per-date availability, dog details and request-specific review link. |
+| Customer | The same four approvals. Check the photo, exact times, dates, calendar button and attachment, multiline note, Venmo amount and weekly pricing. |
+| Customer | Free care, quote later, declined request, updated times and cancellation. Verify that no payment link remains and that only applicable calendar actions appear. |
+
+Each message opens in a separate document. The browser can load only the
+expected logo, photograph and icons from local files. The tests verify the
+generated booking reference and admin check time before substituting fixed
+display values. They check link targets without following them. No mail is
+delivered. These are Chromium renderings of HTML before inbox processing.
+They do not reproduce Gmail, Outlook or Apple Mail rendering engines, dark
+mode or automatic image blocking.
+
+To review an intentional change, target only the affected email cases in
+the pinned Linux environment. Inspect the full PNGs before committing.
+
+```sh
+npx playwright test --project=visual email-visual.pw.ts --grep 'Customer confirmation' --update-snapshots=all --reporter=list
+git diff --stat -- e2e/email-visual.pw.ts-snapshots
+npm run test:booking
+```
+
 ## Admin coverage
 
 The same AGN and GitHub commands run the admin files. The reporter requires
@@ -142,9 +172,10 @@ Only the live availability timestamp is standardized after checking its format.
 The tests check gutters and horizontal overflow on every OS. Pixel comparisons
 use Linux Chromium so platform fonts and native date controls stay consistent.
 
-The calendar fixture supports one-time stays and the weekly Tuesday series
-used here. It expands occurrences in Omaha time, checks conditional writes
-and refuses edits to the series master. Tests inspect persisted exceptions,
+The calendar fixture supports one-time stays, finite lists of dates and the
+weekly Tuesday series used here. It expands occurrences in Omaha time,
+checks conditional updates and cancellations for one-time bookings and
+refuses edits to the series master. Tests inspect persisted exceptions,
 capacity and both handoff windows, including a failed pickup followed by a
 retry after the simulated lease expires. This checks the application's
 Calendar requests. It does not exercise a live provider account.

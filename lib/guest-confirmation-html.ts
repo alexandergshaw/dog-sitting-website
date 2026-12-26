@@ -76,7 +76,7 @@ export function guestConfirmationHtml({ request, details, dates, calendarAction,
     <div role="group" aria-label="${email?.photoLayout === true ? "Your Handoff Windows" : "Drop-off and Pickup"}" style="border-bottom:${rule};padding-bottom:14px;">
       <table ${table} style="${bodyType}margin-bottom:8px;border-bottom:${rule};">
         <tr>
-          <td align="left" style="vertical-align:top;padding:0 10px 16px 0;">${html(serviceLabel[request.service])}</td>
+          <td align="left" style="vertical-align:top;padding:0 10px 16px 0;overflow-wrap:normal;word-break:normal;">${html(serviceLabel[request.service])}</td>
           <td align="right" style="vertical-align:top;padding-bottom:16px;">${html(dates)}</td>
         </tr>
         ${visits ? `<tr><td colspan="2" align="right" style="padding-bottom:16px;">${html(visits)}</td></tr>` : ""}

@@ -6,10 +6,11 @@ type RecordState = {
     id: string; first: string; last: string; status: string; visits?: string[]; ongoing?: number[];
     visitExceptions?: Record<string, { times: { dropoff: string; pickup: string } | null }>;
     confirmationEmail?: { totalCents?: number; note?: string; sentAt?: number };
+    requestEmail?: { availability?: { checkedAt: number } | null };
   }>;
   change?: { visit?: { original: string; prepared?: boolean } };
   approval?: unknown;
-  mail: Array<{ to: string; subject: string; text: string; calendar: boolean }>;
+  mail: Array<{ to: string; subject: string; text: string; html?: string; replyTo: string; calendar: boolean }>;
   writes: Array<{
     method: string; id: string; part?: string; original?: string;
     data: { status?: string; start?: { date?: string; dateTime?: string }; end?: { date?: string; dateTime?: string } };

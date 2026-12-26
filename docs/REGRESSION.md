@@ -3,6 +3,19 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Booking Emails
+
+- Run `npm run test:booking` on Linux to compare the [26 booking email screenshots](loop/booking-ci.md#booking-email-screenshots).
+  Verify the admin request shows dog details, handoff windows, availability
+  and the specific request link. Verify the guest approval shows exact
+  times, a calendar link and the correct total. Check both one-time and
+  recurring care. Never Ends quotes a weekly payment.
+- Verify no payment request on complimentary care, quote later, a time
+  update, a decline or a cancellation. Check the updated handoff times,
+  alternative dates link on decline and removal guidance on cancellation.
+  Only the isolated test provider receives these messages. Real inbox
+  rendering and delivery are outside this screenshot suite.
+
 ## Customer Booking Screens
 
 - Run `npm run test:booking` on Linux to compare the [44 booking screenshots](loop/booking-ci.md#customer-booking-screenshots).

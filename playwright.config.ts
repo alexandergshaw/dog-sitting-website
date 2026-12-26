@@ -22,11 +22,11 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'booking', testMatch: ['booking.pw.ts', 'admin.pw.ts'] },
+    { name: 'booking', testMatch: ['booking.pw.ts', 'rebook.pw.ts', 'admin.pw.ts'] },
     { name: 'accessibility', testMatch: ['accessibility.pw.ts', 'admin-axe.pw.ts'] },
     { name: 'visual', testMatch: ['visual.pw.ts', 'admin-visual.pw.ts', 'customer-visual.pw.ts', 'email-visual.pw.ts'] },
     ...(['firefox', 'webkit'] as const).map(browserName => ({
-      name: browserName, testMatch: ['booking.pw.ts', 'accessibility.pw.ts', 'admin.pw.ts', 'admin-axe.pw.ts'],
+      name: browserName, testMatch: ['booking.pw.ts', 'rebook.pw.ts', 'accessibility.pw.ts', 'admin.pw.ts', 'admin-axe.pw.ts'],
       use: browserName === 'webkit'
         ? { browserName, baseURL: 'https://127.0.0.1:3488', ignoreHTTPSErrors: true }
         : { browserName },

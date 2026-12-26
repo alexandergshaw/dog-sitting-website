@@ -3,6 +3,23 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Returning Customers
+
+- Run `npm run test:paths -- lib/saved-booking-details.test.ts lib/booking-handoff.test.ts`
+  and the full booking and accessibility gates. See the [research, choices
+  and privacy boundaries](loop/returning-customers.md).
+- Create a two-dog request on loopback. Confirm nothing was remembered
+  automatically. Select Save for Next Time, reload and choose Book Again.
+  Verify only the count, weights and crate answers return. Require new dates,
+  times, names, a fresh stay check and an explicit request. Verify editing
+  an answer does not change the stored group without a replacement action.
+- Check the two-tab Forget flow, including a pending availability response
+  and a previously open save confirmation. Verify no personal data was
+  imported from either earlier browser record. Check expired and blocked
+  storage. Test the Rover popup using a local interception.
+- Check the selected Book Again button against its solid background. Both
+  widths must keep the label readable. Verify 44 px saved-dog label targets.
+
 ## Booking Emails
 
 - Run `npm run test:booking` on Linux to compare the [26 booking email screenshots](loop/booking-ci.md#booking-email-screenshots).
@@ -18,7 +35,7 @@ scenario, the command or observation that checked it, and any coverage gaps.
 
 ## Customer Booking Screens
 
-- Run `npm run test:booking` on Linux to compare the [44 booking screenshots](loop/booking-ci.md#customer-booking-screenshots).
+- Run `npm run test:booking` on Linux to compare the [48 booking screenshots](loop/booking-ci.md#customer-booking-screenshots).
   Check both widths from the empty calendar through the pending receipt.
   The two-dog series costs $320 for eight visits, $280 after skipping one,
   and $80 per week with Never Ends. Verify the full stay and both handoff times.
@@ -142,8 +159,8 @@ scenario, the command or observation that checked it, and any coverage gaps.
   including the expandable visit dates and the per-week estimate.
 - Submit Email, Text and Nextdoor against isolated providers only. Check
   one pending request per submission, follow-up links and references.
-  Rover has a copy fallback, no contact fields and no local quote. Switch
-  back and check the draft survives. Verify the deployed form using
+  Rover has a copy fallback, no contact fields and no local quote. Return to
+  the original tab and check the in-memory form survives. Verify the deployed form using
   availability reads only.
 
 ## Choose Care and Booking Hours
@@ -157,8 +174,8 @@ scenario, the command or observation that checked it, and any coverage gaps.
   6:30 AM through 8:30 PM Omaha time by default. Under Admin > Calendar
   > Drop-Off and Pickup Hours, set different ranges in isolated storage.
   Confirm both services use the saved hours and existing stays keep their
-  times. Check signed-out, inverted and stale edits. Older saved times
-  and returning drafts can reuse only the fields still within hours.
+  times. Check signed-out, inverted and stale edits. New requests start
+  with blank times, including those using Book Again.
   Recheck a request after an admin change before creating a booking or
   sending a message. Use read-only availability checks on production.
 - Before entering times, change the dog count and check the paw count,
@@ -173,7 +190,7 @@ scenario, the command or observation that checked it, and any coverage gaps.
   Boarding. A repeating schedule has separate date and time rows. Never Ends
   has no end date input. Return to a finite series and check its dates.
 - Check handoff date and time pairs for boarding and one-time daycare,
-  month navigation, slot counts, selected ranges, saved times, dog count
+  month navigation, slot counts, selected ranges, fresh times, dog count
   and full-stay conflicts in the browser. Use isolated providers to submit.
   Check the same layout and signed-out admin boundary read-only on production.
 
@@ -190,16 +207,15 @@ scenario, the command or observation that checked it, and any coverage gaps.
   retains the times and dog details, and that changing dog count keeps both.
 - The booking-handoff tests cover direct channels, the optional date-only
   Rover route, same-day pickup order, boarding across midnight, elapsed
-  drop-offs, recurring visits and Omaha clock changes. Saved times fill
-  empty fields only. Request Another Booking clears the previous times.
+  drop-offs, recurring visits and Omaha clock changes. Book Again leaves
+  times empty. Request Another Booking clears the previous dates and times.
 - Verify that a submitted test request carries both times and that the live
   calendar renders both controls without submitting a production request.
 - Follow both service links before hydration and after the page is ready.
   After an early click, switch services in the calendar, then follow the
   original link again. Verify the requested service and its date labels.
-  Check that each opens the correct service. At 320 px, tap Use Saved Times
-  from a focused date field and confirm the sticky total stays clear through
-  pointer release.
+  At 320 px, tap Book Again from a focused date field and confirm the sticky
+  total stays clear through pointer release.
 
 ## Photo confirmations for approved stays
 

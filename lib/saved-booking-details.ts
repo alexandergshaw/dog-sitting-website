@@ -1,77 +1,56 @@
 import { maxCapacity } from "./availability";
-import { bookingHandoffTimePattern } from "./booking-details";
-import { completeDog, isDogDraft, type DogDraft, type HandoffTimes } from "./booking-handoff";
+import type { DogDraft } from "./booking-handoff";
 
-export type SavedBookingDetails = HandoffTimes & { dogs: DogDraft[]; email: string };
-const storageKey = "omaha-dog-den:saved-details:v1";
-const savedLifetime = 90 * 24 * 60 * 60_000;
+// A single opt-in preset. Never serialize a form, request, or dog draft.
+export type SavedDog = { pounds: number; crate: boolean };
+export type SavedDogs = { dogs: SavedDog[]; expiresDay: number };
+export const savedDogsKey = "omaha-dog-den:saved-dogs:v2";
+const day = 86_400_000;
+const lifetime = 30;
 
-function safeTime(value: unknown) {
-  return typeof value === "string" && bookingHandoffTimePattern.test(value) ? value : "";
+function validWeight(weight: unknown): weight is number {
+  return typeof weight === "number" && weight > 0 && weight <= 20 && Number.isInteger(weight * 10);
 }
 
-function safeEmail(value: unknown) {
-  return typeof value === "string" && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? value : "";
-}
-
-export function emptyDog(dog: DogDraft) {
-  return !dog.dogName && !dog.dogWeight && !dog.crateTrained;
-}
-
-export function readSavedBookingDetails(storage: Storage, now = Date.now()): SavedBookingDetails | null {
-  const raw = storage.getItem(storageKey);
-  if (!raw || raw.length > 100_000) return null;
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return null;
+export function dogSettings(drafts: DogDraft[]): SavedDog[] | null {
+  if (!drafts.length || drafts.length > maxCapacity) return null;
+  const dogs: SavedDog[] = [];
+  for (const { dogWeight, crateTrained } of drafts) {
+    const pounds = Number(dogWeight);
+    if (!validWeight(pounds) || (crateTrained !== "yes" && crateTrained !== "no")) return null;
+    dogs.push({ pounds, crate: crateTrained === "yes" });
   }
-  if (!value || typeof value !== "object" || !("savedAt" in value) || typeof value.savedAt !== "number" ||
-    value.savedAt > now) return null;
-  if (now - value.savedAt >= savedLifetime) {
-    storage.removeItem(storageKey);
-    return null;
-  }
-  if (!("dogs" in value) || !Array.isArray(value.dogs) || value.dogs.length > maxCapacity ||
-    !value.dogs.every(dog => isDogDraft(dog) && completeDog(dog))) return null;
-  const email = safeEmail("email" in value ? value.email : null);
-  const dropoffTime = safeTime("dropoffTime" in value ? value.dropoffTime : null);
-  const pickupTime = safeTime("pickupTime" in value ? value.pickupTime : null);
-  const dogs = value.dogs.map(({ dogName, dogWeight, crateTrained }) => ({ dogName, dogWeight, crateTrained }));
-  return { dogs, email, dropoffTime, pickupTime };
+  return dogs;
 }
 
-export function saveBookingDetails(storage: Storage, details: SavedBookingDetails, includeEmail: boolean | undefined, now = Date.now()) {
-  const previous = readSavedBookingDetails(storage, now);
-  const current = details.dogs.filter(completeDog).map(({ dogName, dogWeight, crateTrained }) => ({
-    dogName: dogName.trim(), dogWeight: String(Number(dogWeight)), crateTrained,
-  }));
-  const currentEmail = details.email.trim();
-  const email = includeEmail === false ? "" :
-    includeEmail && currentEmail ? safeEmail(currentEmail) || previous?.email || "" : previous?.email ?? "";
-  const dropoffTime = safeTime(details.dropoffTime);
-  const pickupTime = safeTime(details.pickupTime);
-  const clearingEmail = includeEmail === false && Boolean(previous?.email);
-  if (!current.length && !dropoffTime && !pickupTime && !email && !clearingEmail) return null;
+export function draftFromSettings(dog: SavedDog): DogDraft {
+  return { dogName: "", dogWeight: String(dog.pounds), crateTrained: dog.crate ? "yes" : "no" };
+}
 
-  const existing = [...(previous?.dogs ?? [])];
-  // Match one occurrence at a time so a pair of dogs with the same details survives a save.
-  for (const dog of current) {
-    const index = existing.findIndex(item => item.dogName === dog.dogName && item.dogWeight === dog.dogWeight &&
-      item.crateTrained === dog.crateTrained);
-    if (index >= 0) existing.splice(index, 1);
-  }
-  const saved = {
-    dogs: [...current, ...existing].slice(0, maxCapacity),
-    email,
-    dropoffTime: dropoffTime || previous?.dropoffTime || "",
-    pickupTime: pickupTime || previous?.pickupTime || "",
-  };
-  storage.setItem(storageKey, JSON.stringify({ ...saved, savedAt: now }));
+export function saveDogs(storage: Storage, drafts: DogDraft[], now = Date.now()) {
+  const dogs = dogSettings(drafts);
+  if (!dogs) return null;
+  const saved = { dogs, expiresDay: Math.floor(now / day) + lifetime };
+  storage.setItem(savedDogsKey, JSON.stringify(saved));
   return saved;
 }
 
-export function forgetBookingDetails(storage: Storage) {
-  storage.removeItem(storageKey);
+export function readDogs(storage: Storage, now = Date.now()): SavedDogs | null {
+  const raw = storage.getItem(savedDogsKey);
+  if (raw === null) return null;
+  const today = Math.floor(now / day);
+  if (raw.length <= 4096) {
+    try {
+      const { dogs, expiresDay } = JSON.parse(raw);
+      if (Number.isInteger(expiresDay) && expiresDay > today && expiresDay <= today + lifetime &&
+        Array.isArray(dogs) && dogs.length > 0 && dogs.length <= maxCapacity &&
+        dogs.every(dog => validWeight(dog?.pounds) && typeof dog.crate === "boolean")) {
+        const saved = { dogs: dogs.map(({ pounds, crate }: SavedDog) => ({ pounds, crate })), expiresDay };
+        // Reject additional fields, even in nested objects, and non-canonical input.
+        if (JSON.stringify(saved) === raw) return saved;
+      }
+    } catch { /* Purge invalid JSON below. */ }
+  }
+  storage.removeItem(savedDogsKey);
+  return null;
 }

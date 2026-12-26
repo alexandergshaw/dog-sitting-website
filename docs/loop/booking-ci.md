@@ -12,7 +12,7 @@ Vercel → Settings → Build and Deployment → Deployment Checks.
 | GitHub job | Required behavior |
 | --- | --- |
 | Omaha / Linux regression | Clean install, generated backlog match, lint, nonincremental typecheck, production build and full Vitest |
-| Omaha / Playwright | Guest booking, admin decisions and Care Calendar in Chromium, with 44 booking flow, 7 control, 17 admin and 26 booking email screenshot comparisons on Linux |
+| Omaha / Playwright | Guest booking, admin decisions and Care Calendar in Chromium, with 48 booking flow, 7 control, 17 admin and 26 booking email screenshot comparisons on Linux |
 | Omaha / Accessibility | Guest and admin keyboard traversal and full-page axe scans, including phone and desktop admin workflows |
 | Omaha / Release gate | Requires the three jobs above, the extended workflow and both of its individual jobs to succeed. Runs even on failure. |
 
@@ -90,7 +90,7 @@ for review. Browser and speech tests complement testing with actual users.
 
 ## Customer booking screenshots
 
-`customer-visual.pw.ts` covers 22 states at both 390 × 844 and 1440 × 900.
+`customer-visual.pw.ts` covers 24 states at both 390 × 844 and 1440 × 900.
 Each case checks the entire booking section at its natural height. Only the
 sticky site header outside that section is hidden during capture. The tests
 use the real date input to reach May 2035. Keep this fixture in a future year
@@ -102,6 +102,12 @@ when refreshing the references, preserving weekday and conflict expectations.
 | Repeat Weekly | Two weekdays, conflict and skip, Never Ends, expanded visits, totals and weekly estimates |
 | Request Your Stay | Default text, two and three dogs, saved details, removal, changed availability, edited dates and all four methods |
 | Handoff and receipt | Rover with or without times, simulated Text, Email and Nextdoor requests, pending status and follow-up messages |
+| Book Again | Selected shortcut, fresh calendar, prefilled weights and crate answers, blank names and contact fields |
+
+`rebook.pw.ts` exercises the [returning customer flow](returning-customers.md)
+in all three engines. Four cases cover consent, a new availability conflict,
+selective reuse, replacement, two-tab deletion, legacy cleanup, expiry and
+blocked storage. The tests use the real public form and the local providers.
 
 Receipts must match a single pending request, one simulated owner notice and
 no calendar writes. The test verifies the generated reference against the
@@ -152,7 +158,7 @@ npm run test:booking
 
 The same AGN and GitHub commands run the admin files. The reporter requires
 at least ten cases from `admin.pw.ts` and five from `admin-axe.pw.ts` in
-each applicable browser project. It also requires 23 admin and 10 guest axe
+each applicable browser project. It also requires 23 admin and 14 guest axe
 reports per browser. Run the full commands above for acceptance.
 For diagnostics, run a single file with the list reporter, for example
 `npx playwright test --project=booking admin.pw.ts --reporter=list`.

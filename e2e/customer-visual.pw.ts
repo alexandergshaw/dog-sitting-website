@@ -38,9 +38,8 @@ async function capture(page: Page, name: string) {
 
 async function saveProfiles(page: Page) {
   await page.locator('.booking-saved-details summary').press('Enter');
-  await page.getByLabel('Include My Email When Saving').check();
-  await button(page, 'Save Details on This Device').press('Enter');
-  await expect(page.getByText('Details saved on this device.')).toBeVisible();
+  await button(page, 'Save for Next Time').press('Enter');
+  await expect(page.getByText('Choose Book Again when you return.')).toBeVisible();
 }
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
@@ -137,7 +136,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await capture(page, 'request-text');
     });
 
-    test('Three dogs at capacity with weekly summary and saved email', async ({ page }) => {
+    test('Three dogs at capacity with weekly summary and anonymous preset', async ({ page }) => {
       await pair(page, 'weekly');
       await addDog(page, 2);
       await page.getByRole('radio', { name: 'Request by Email' }).press('Space');
@@ -148,25 +147,40 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await capture(page, 'request-email');
     });
 
-    test('Returning customer reuses times and chooses two saved dogs', async ({ page }) => {
+    test('Returning customer can choose saved dogs without contact details', async ({ page }) => {
       await pair(page, 'day');
-      await page.getByRole('radio', { name: 'Request by Email' }).press('Space');
       await saveProfiles(page);
-
-      await calendar(page);
-      await button(page, 'Add a Dog').press('Enter');
-      await day(page, 22).press('Enter');
-      await button(page, 'Use Saved Times').press('Enter');
-      await expect(page.getByLabel('Pickup Time')).toHaveValue('17:15');
-      await button(page, 'Continue').press('Enter');
+      await requestStay(page, 'day', 2);
       await page.getByRole('radio', { name: 'Request by Email' }).press('Space');
       await page.locator('.booking-saved-details summary').press('Enter');
       await expect(page.locator('.booking-saved-dogs input:checked')).toHaveCount(2);
       await capture(page, 'saved-dogs');
       await button(page, 'Use Saved Details').press('Enter');
-      await expect(page.locator('.booking-dog-heading strong')).toHaveText(['Maple', 'Piper']);
-      await expect(page.locator('[name=email]')).toHaveValue('guest@example.invalid');
+      await expect(page.locator('.booking-dog-heading strong')).toHaveText(['Dog 1', 'Dog 2']);
+      await expect(page.locator('[name=email]')).toHaveValue('');
     });
+
+    for (const screen of ['calendar', 'details'] as const) {
+      test('Book Again with two dogs · ' + screen, async ({ page }) => {
+        await pair(page, 'day');
+        await saveProfiles(page);
+        await calendar(page);
+        await button(page, 'Book Again').press('Enter');
+        await expect(button(page, 'Book Again')).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await expect(page.locator('.booking-paws svg')).toHaveCount(2);
+        await day(page, 22).press('Enter');
+        await expect(price(page)).toContainText('$40.00');
+        if (screen === 'details') {
+          await times(page);
+          await button(page, 'Continue').press('Enter');
+          await expect(page.locator('#booking-request-title')).toBeFocused();
+          await expect(dogs(page).first().getByRole('spinbutton')).toHaveValue('14');
+          await expect(dogs(page).last().getByRole('spinbutton')).toHaveValue('9');
+          await expect(page.locator('[name=dogName]')).toHaveValue('');
+        }
+        await capture(page, 'rebook-' + screen);
+      });
+    }
 
     test('Remove the middle dog and preserve both other profiles', async ({ page }) => {
       await pair(page, 'day');

@@ -3,6 +3,22 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Customer Booking Screens
+
+- Run `npm run test:booking` on Linux to compare the [44 booking screenshots](loop/booking-ci.md#customer-booking-screenshots).
+  Check both widths from the empty calendar through the pending receipt.
+  The two-dog series costs $320 for eight visits, $280 after skipping one,
+  and $80 per week with Never Ends. Verify the full stay and both handoff times.
+- Check the default text request, the three-dog maximum, saved details,
+  removing the middle dog and changing dates. A new capacity conflict must
+  preserve profiles and disable submission. Verify Nextdoor keeps the estimate,
+  Rover shows its own handoff and the other methods each create a pending receipt.
+- Initial phone screenshots exposed a focus outline touching the expanded dates
+  and a clipped follow-up reference. Keep a 4 px clearance below the summary
+  and check that the message fits without scrolling at both tested sizes.
+  An initial shared spacing rule also shifted the admin booking queue by 8 px.
+  Keep the spacing scoped to customer bookings and compare the existing admin images.
+
 ## Admin Booking and Care Calendar
 
 - Run `npm run test:booking` on Linux to compare 17 [admin screenshots](loop/booking-ci.md#admin-coverage).

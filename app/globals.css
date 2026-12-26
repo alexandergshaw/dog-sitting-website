@@ -204,7 +204,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .booking-weekday-options label:has(:checked) { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
 .mobile-copy { display: none; }
-.booking-dog-fields input, .admin-form input:not([type="checkbox"], [type="radio"]), .admin-form select, .admin-form textarea {
+.booking-dog-fields input, .admin-form input:not([type="checkbox"], [type="radio"]), .admin-form select, .admin-form textarea, .booking-receipt textarea {
   width: 100%; min-width: 0; border: 1px solid var(--control-border); border-radius: 4px;
   padding: .55rem .7rem; background: var(--paper); color: inherit; font: inherit;
 }
@@ -462,6 +462,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-conflicts { padding: 0; }
 .booking-visit-list { padding: .5rem .7rem; border: 1px solid var(--line); background: var(--paper); }
 .booking-visit-list summary { min-height: 32px; cursor: pointer; font-weight: 650; }
+.availability-band .booking-visit-list[open] > summary { margin-bottom: .5rem; }
 .booking-price { border-top: 1px solid var(--line); padding-top: .5rem; font-variant-numeric: tabular-nums; }
 .booking-price p strong + strong { color: var(--accent-dark); font-size: 1.18em; }
 .booking-price p:has(strong + strong) { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
@@ -627,6 +628,11 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-series-details p { margin-block-start: .15rem; }
 .booking-receipt-follow-up, .copy-booking-message { display: grid; justify-items: start; gap: .45rem; }
 .booking-receipt-follow-up { border-block-start: 1px solid var(--line); padding-block-start: .65rem; }
+.booking-receipt .copy-booking-message { width: min(100%, 36rem); min-width: 0; }
+.booking-receipt textarea, .booking-platform-options textarea { field-sizing: content; resize: vertical; }
+@supports not (field-sizing: content) {
+  .booking-receipt textarea { min-height: calc(6lh + 1.25rem); }
+}
 .copy-booking-message label { display: grid; gap: .2rem; width: min(100%, 36rem); }
 .copy-booking-message textarea { width: 100%; min-width: 0; }
 .copy-booking-message p:empty { margin: 0; }

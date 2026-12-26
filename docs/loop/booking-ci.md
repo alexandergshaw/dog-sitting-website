@@ -12,7 +12,7 @@ Vercel → Settings → Build and Deployment → Deployment Checks.
 | GitHub job | Required behavior |
 | --- | --- |
 | Omaha / Linux regression | Clean install, generated backlog match, lint, nonincremental typecheck, production build and full Vitest |
-| Omaha / Playwright | Guest booking, admin decisions and Care Calendar in Chromium, with 7 guest and 17 admin screenshot comparisons on Linux |
+| Omaha / Playwright | Guest booking, admin decisions and Care Calendar in Chromium, with 44 booking flow, 7 control and 17 admin screenshot comparisons on Linux |
 | Omaha / Accessibility | Guest and admin keyboard traversal and full-page axe scans, including phone and desktop admin workflows |
 | Omaha / Release gate | Requires the three jobs above, the extended workflow and both of its individual jobs to succeed. Runs even on failure. |
 
@@ -25,6 +25,8 @@ failure. For a code defect, fix it in the branch and verify the new revision.
 ## Running locally and in AGN
 
 Use Node 24, a clean working directory and a Linux host. GitHub uses Ubuntu 24.04.
+On minimal Ubuntu images include `fonts-dejavu-core` so symbols use the same
+font as the GitHub runner. Check font fallback before updating any images.
 Install dependencies, then build before running the browser suites.
 
 ```sh
@@ -85,6 +87,36 @@ on Linux with the pinned Chromium build. Review the changed PNGs under
 
 Axe checks WCAG A and AA rules through 2.2. Incomplete findings are available
 for review. Browser and speech tests complement testing with actual users.
+
+## Customer booking screenshots
+
+`customer-visual.pw.ts` covers 22 states at both 390 × 844 and 1440 × 900.
+Each case checks the entire booking section at its natural height. Only the
+sticky site header outside that section is hidden during capture. The tests
+use the real date input to reach May 2035. Keep this fixture in a future year
+when refreshing the references, preserving weekday and conflict expectations.
+
+| Step | What to inspect |
+| --- | --- |
+| Choose Care | Full and open dates, single daycare, consecutive days, boarding nights and invalid pickup |
+| Repeat Weekly | Two weekdays, conflict and skip, Never Ends, expanded visits, totals and weekly estimates |
+| Request Your Stay | Default text, two and three dogs, saved details, removal, changed availability, edited dates and all four methods |
+| Handoff and receipt | Rover with or without times, simulated Text, Email and Nextdoor requests, pending status and follow-up messages |
+
+Receipts must match a single pending request, one simulated owner notice and
+no calendar writes. The test verifies the generated reference against the
+stored ID and follow-up text before replacing only its random token for capture.
+The Rover cases stop before navigation. No profile is contacted.
+
+For an intentional customer layout change, regenerate only the affected
+cases on Linux. For example, to update both widths of the two-weekday test,
+run the following and inspect both PNGs before running the unfiltered gate.
+
+```sh
+npx playwright test --project=visual customer-visual.pw.ts --grep 'Repeat weekly on two weekdays' --update-snapshots=all --reporter=list
+git diff --stat -- e2e/customer-visual.pw.ts-snapshots
+npm run test:booking
+```
 
 ## Admin coverage
 

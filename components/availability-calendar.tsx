@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { checkBookingStay, loadBookingMonth, type StayCheck } from "@/app/request-actions";
 import { advanceBookingDate, bookingDateText as dateText, bookingDateWithYear, bookingWeekday as weekday, datesInRange, finalCalendarDate, initialAvailabilityRange, isCalendarDay, slotsForService, stayLength, weeklyDaycareLimit, weeklyVisitDates, type BookingStay, type CareService, type DailySlots } from "@/lib/availability";
@@ -10,8 +10,10 @@ import { BookingDateField, BookingTimeFields } from "./booking-time-fields";
 import { BookingIcon } from "./booking-icon";
 import type { BookingHours } from "@/lib/booking-hours";
 import { calendarCheck, dateGuidance, limitingConflict } from "@/lib/booking-date-check";
-import { allowedTimes, bookingTimeIssue, emptyTimes, takeHandoffDraft,
-  type BookingChannel, type HandoffDraft, type HandoffTimes } from "@/lib/booking-handoff";
+import { allowedTimes, bookingTimeIssue, emptyTimes,
+  type BookingChannel, type DogDraft, type HandoffTimes } from "@/lib/booking-handoff";
+import { draftFromSettings, type SavedDogs } from "@/lib/saved-booking-details";
+import { useSavedDogs } from "./saved-booking-details";
 
 const monthLabel = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -66,7 +68,25 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   const [check, setCheck] = useState<StayCheck | null>(null);
   const [changed, setChanged] = useState<"availability" | "hours" | false>(false);
   const [draftKey, setDraftKey] = useState(0);
-  const [restored, setRestored] = useState<HandoffDraft | null>(null);
+  const shortcut = useSavedDogs();
+  const [reuse, setReuse] = useState<SavedDogs | null>(null);
+  const [initialDogs, setInitialDogs] = useState<DogDraft[]>([]);
+  const [notice, setNotice] = useState<{ saved: SavedDogs | null; message: string } | { saved: SavedDogs; capacity: true }>();
+  const preset = JSON.stringify(shortcut.saved);
+  const reusing = Boolean(reuse && JSON.stringify(reuse) === preset);
+  const activeReuse = useRef<SavedDogs | null>(null);
+  useLayoutEffect(() => { activeReuse.current = reuse; }, [reuse]);
+  if (notice && JSON.stringify(notice.saved) !== preset) setNotice(undefined);
+  if (reuse && !reusing) {
+    // A different tab forgot or replaced the preset. Drop unconfirmed
+    // selections, but leave a request already being edited alone.
+    setReuse(null);
+    if (!verified) {
+      setStay({ ...stay, dogs: 1 });
+      setCheck(null);
+      setNotice({ saved: shortcut.saved, message: "Saved settings changed or expired. Check the number of dogs." });
+    }
+  }
   const [expiredSnapshot, setExpiredSnapshot] = useState<number>();
   const [refreshing, refreshInTransition] = useTransition();
   const datesHeading = useRef<HTMLHeadingElement>(null);
@@ -78,7 +98,6 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   const requestSending = useRef(false);
   const requestReceived = useRef(false);
   const checkInFlight = useRef(false);
-  const departingStay = useRef<{ stay: BookingStay; times: HandoffTimes } | null>(null);
   const expired = expiredSnapshot === publishedAt;
   const first = new Date(Date.UTC(year, month - 1 + offset, 1));
   const visibleMonth = first.toISOString().slice(0, 7);
@@ -124,6 +143,8 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   // the full stay is unresolved, or remove a guest's dogs after an edit.
   const dogLimit = length || firstNight ? (result?.status === "available" ? result.dogLimit : 0) :
     availabilityReady ? serviceLimit : 0;
+  const shortcutStatus = notice && ("message" in notice ? notice.message : notice.saved.dogs.length > dogLimit
+    ? "Your saved group exceeds the current limit. Choose individual dogs on the next step or try other dates." : "");
   const canAddDog = dogs < dogLimit;
   const dogSummary = `${dogs} ${dogs === 1 ? "dog" : "dogs"} selected.`;
   const dogHelp = dogLimit ? `${dogSummary} Maximum ${dogLimit} for ${length || firstNight ? "these dates" : labels[stay.service]}.` :
@@ -181,7 +202,15 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
       if (checkInFlight.current || requestSending.current) return;
       if (requestReceived.current) {
         requestReceived.current = false;
-        setRestored(null);
+        setVerified(null);
+        setInitialDogs([]);
+        setReuse(null);
+        setNotice(undefined);
+        setStay({ service, first: "", last: "" });
+        setWeekly(false);
+        setNeverEnds(false);
+        setDaysSelected([]);
+        setPickEnd(false);
         setTimes(emptyTimes);
         setChannel(defaultChannel);
         setDraftKey(key => key + 1);
@@ -253,7 +282,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
     setPickEnd(Boolean(date));
   }
 
-  const checkDates = useCallback(async (selected: BookingStay, schedule: HandoffTimes, method: BookingChannel) => {
+  async function checkDates(selected: BookingStay, schedule: HandoffTimes, method: BookingChannel) {
     if (checkInFlight.current) return;
     const permitted = allowedTimes(selected.ongoing, schedule, hours);
     const issue = bookingTimeIssue(selected, permitted, method);
@@ -267,7 +296,16 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
     try {
       const result = await verifyStay(selected);
       if ("openings" in result) setLastCheck({ publishedAt, openings: result.openings });
+      // Openings belong to the dates, but both success and conflict results
+      // belong to the group that was checked. It may have changed mid-flight.
+      const group = !verified && reusing ? reuse : null;
+      if (group && (activeReuse.current !== group || !shortcut.current(group) ||
+        group.dogs.length !== (selected.dogs ?? 1))) return;
       if (result.status === "available") {
+        if (group) {
+          setInitialDogs(group.dogs.map(draftFromSettings));
+          setDraftKey(key => key + 1);
+        }
         setTimes(permitted);
         setVerified({ stay: selected, dogLimit: result.dogLimit });
         setStep("details");
@@ -276,50 +314,21 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
       checkInFlight.current = false;
       setChecking(false);
     }
-  }, [hours, publishedAt]);
+  }
 
-  useEffect(() => {
-    function restoreHandoff(returnedStay?: typeof departingStay.current) {
-      if (checkInFlight.current) return;
-      const draft = takeHandoffDraft(today);
-      if (!draft) {
-        if (returnedStay) {
-          setStep("dates");
-          void checkDates(returnedStay.stay, returnedStay.times, "rover");
-        }
-        return;
-      }
-      const selected = draft.stay;
-      const schedule = allowedTimes(selected.ongoing, draft.times, hours);
-      setTimes(schedule);
-      setChannel(draft.channel);
-      const selectedDays = [...new Set(selected.visits?.map(weekday))];
-      setRestored(draft);
-      setDraftKey(key => key + 1);
-      setStay({ service: selected.service, first: selected.first, last: selected.last, dogs: selected.dogs });
-      setWeekly(Boolean(selected.visits));
-      setNeverEnds(Boolean(selected.ongoing));
-      setDaysSelected(selectedDays);
-      setSkipped(selected.visits ? datesInRange(selected.first, selected.last, today)
-        .filter(date => selectedDays.includes(weekday(date)) && !selected.visits?.includes(date)) : []);
-      setStep("dates");
-      setVerified(null);
-      void checkDates(selected, schedule, draft.channel);
+  function reuseDogs() {
+    const saved = shortcut.saved && shortcut.current(shortcut.saved);
+    if (!saved) {
+      setNotice({ saved: null, message: "Saved settings changed or expired." });
+      return;
     }
-
-    const restoreTimer = window.setTimeout(() => restoreHandoff(), 0);
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (!event.persisted) return;
-      const returned = departingStay.current;
-      departingStay.current = null;
-      restoreHandoff(returned);
-    };
-    window.addEventListener("pageshow", onPageShow);
-    return () => {
-      window.clearTimeout(restoreTimer);
-      window.removeEventListener("pageshow", onPageShow);
-    };
-  }, [checkDates, today, hours]);
+    if (saved.dogs.length > dogLimit) {
+      setNotice({ saved, capacity: true });
+      return;
+    }
+    changeDogCount(saved.dogs.length);
+    setReuse(saved);
+  }
 
   function editDates(recheck: "availability" | "hours" | false = false) {
     editFocus.current = true;
@@ -332,6 +341,8 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   }
 
   function changeDogCount(count: number) {
+    setReuse(null);
+    setNotice(undefined);
     setStay(previous => ({ ...previous, dogs: count }));
     setCheck(null);
     setChanged(false);
@@ -403,6 +414,21 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
         }}>
           <fieldset disabled={checking} className="booking-date-fields">
             <legend className="sr-only">Service, Dates and Times</legend>
+            {!verified && (shortcut.saved || shortcutStatus) && <div className="booking-return">
+              {shortcut.saved && <div className="booking-saved-actions">
+                <button type="button" className="button" aria-pressed={reusing} aria-describedby="rebook-status"
+                  onClick={() => reusing ? changeDogCount(1) : reuseDogs()}>
+                  <BookingIcon name={reusing ? "check" : "bookmark"} />Book Again
+                </button>
+                <button type="button" className="text-link" aria-label="Forget Saved Details" onClick={() => {
+                  if (reusing) changeDogCount(1);
+                  setNotice(shortcut.forget());
+                }}>Forget</button>
+              </div>}
+              <p role="status" id="rebook-status">{shortcutStatus || (reusing
+                ? "Review the saved weights and crate answers on the next step."
+                : "Reuse dog count, weights and crate training. Choose new dates and times.")}</p>
+            </div>}
             <div className="booking-preferences">
               <div className="booking-service-options" role="group" aria-label="Care Service">
                 {(Object.keys(labels) as CareService[]).map(service => (
@@ -613,7 +639,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
           </fieldset>
         </form>
       </div>}
-      <BookingRequestForm key={draftKey} stay={step === "details" ? checkedStay : null} restored={restored}
+      <BookingRequestForm key={draftKey} stay={step === "details" ? checkedStay : null} initialDogs={initialDogs} shortcut={shortcut}
         times={times} hours={hours} channel={channel} onChannelChange={method => {
           setChannel(method);
           if (method !== "rover" && (!times.dropoffTime || !times.pickupTime)) {
@@ -623,13 +649,21 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
         }}
         duration={checkedStay ? stayLength(checkedStay, today) ?? 1 : 1}
         price={prices[step === "details" && checkedStay ? checkedStay.service : stay.service]} onEditDates={editDates}
-        onDepart={selected => { departingStay.current = { stay: selected, times }; }}
         dogLimit={verified?.dogLimit ?? 0} checkingDogCount={checkingDogCount} dogCountStatus={dogCountStatus} onDogCountChange={verifyDogCount}
         onClearDogCountStatus={() => setDogCountStatus("")}
         onPending={pending => { requestSending.current = pending; }}
         onReceipt={received => {
           requestReceived.current = received;
           if (!received) {
+            setStay({ service: stay.service, first: "", last: "" });
+            setVerified(null);
+            setInitialDogs([]);
+            setReuse(null);
+            setNotice(undefined);
+            setWeekly(false);
+            setNeverEnds(false);
+            setDaysSelected([]);
+            setSkipped([]);
             setTimes(emptyTimes);
             setChannel(defaultChannel);
           }

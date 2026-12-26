@@ -1,4 +1,4 @@
-import { maxCapacity, recurringWeekdayNames, stayLength, type BookingStay } from "./availability";
+import { recurringWeekdayNames, type BookingStay } from "./availability";
 import { bookingHandoffTimePattern, handoffWindow, omahaTimestamp, omahaTimeZone, ongoingHandoffTimeAllowed } from "./booking-details";
 import type { DirectBookingChannel } from "./booking-channels";
 import { withinBookingHours, type BookingHours } from "./booking-hours";
@@ -8,18 +8,8 @@ export type BookingChannel = DirectBookingChannel | "rover";
 export type DogDraft = { dogName: string; dogWeight: string; crateTrained: string };
 export type HandoffTimes = { dropoffTime: string; pickupTime: string };
 export const emptyTimes: HandoffTimes = { dropoffTime: "", pickupTime: "" };
-export type HandoffDraft = {
-  channel: ExternalChannel;
-  stay: BookingStay;
-  times: HandoffTimes;
-  dogs: DogDraft[];
-};
-
 export const blankDog: DogDraft = { dogName: "", dogWeight: "", crateTrained: "" };
-const storageKey = "omaha-dog-den:booking-return:v1";
-const returnLifetime = 30 * 60_000;
 const bookingTimePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
 const weightPattern = /^\d{1,3}(?:\.\d)?$/;
 const controlCharacters = /[\x00-\x1f\x7f]/;
 const handoffFormat = new Intl.DateTimeFormat("en-US", {
@@ -43,50 +33,6 @@ export function isDogDraft(value: unknown): value is DogDraft {
 export function completeDog(dog: DogDraft) {
   return isDogDraft(dog) && Boolean(dog.dogName.trim() && weightPattern.test(dog.dogWeight) &&
     Number(dog.dogWeight) > 0 && dog.crateTrained);
-}
-
-function validTimes(value: unknown): value is HandoffTimes {
-  return isObject(value) && [value.dropoffTime, value.pickupTime].every(time =>
-    typeof time === "string" && (time === "" || bookingTimePattern.test(time)));
-}
-
-function validStay(value: unknown, today: string): value is BookingStay {
-  return isObject(value) && (value.service === "boarding" || value.service === "daycare") &&
-    typeof value.first === "string" && dayPattern.test(value.first) &&
-    typeof value.last === "string" && dayPattern.test(value.last) &&
-    stayLength(value as BookingStay, today) !== null;
-}
-
-export function storeHandoffDraft(draft: HandoffDraft, now = Date.now()) {
-  try {
-    // Project known fields only, including when the form draft contains an email.
-    const { dropoffTime, pickupTime } = draft.times;
-    sessionStorage.setItem(storageKey, JSON.stringify({ ...draft, times: { dropoffTime, pickupTime }, savedAt: now }));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function takeHandoffDraft(today: string, now = Date.now()): HandoffDraft | null {
-  try {
-    const raw = sessionStorage.getItem(storageKey);
-    if (!raw) return null;
-    sessionStorage.removeItem(storageKey);
-    if (raw.length > 32_000) return null;
-    const value: unknown = JSON.parse(raw);
-    if (!isObject(value) || (value.channel !== "nextdoor" && value.channel !== "rover") ||
-      typeof value.savedAt !== "number" || value.savedAt > now || now - value.savedAt >= returnLifetime ||
-      !validStay(value.stay, today) || !validTimes(value.times) || !Array.isArray(value.dogs) ||
-      value.dogs.length > maxCapacity || !value.dogs.every(isDogDraft)) return null;
-    const { dropoffTime, pickupTime } = value.times;
-    return { channel: value.channel, stay: value.stay, times: {
-      dropoffTime: bookingHandoffTimePattern.test(dropoffTime) ? dropoffTime : "",
-      pickupTime: bookingHandoffTimePattern.test(pickupTime) ? pickupTime : "",
-    }, dogs: value.dogs };
-  } catch {
-    return null;
-  }
 }
 
 export function windowText(date: string, time: string) {

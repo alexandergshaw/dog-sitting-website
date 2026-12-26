@@ -1,29 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { allowedTimes, bookingHandoffMessage, bookingTimeIssue, emptyTimes,
-  storeHandoffDraft, takeHandoffDraft, type HandoffDraft } from "./booking-handoff";
-import { forgetBookingDetails, readSavedBookingDetails, saveBookingDetails } from "./saved-booking-details";
+import { describe, expect, it } from "vitest";
+import { allowedTimes, bookingHandoffMessage, bookingTimeIssue, emptyTimes } from "./booking-handoff";
 import type { BookingStay } from "./availability";
 
-function memoryStorage(): Storage {
-  const entries = new Map<string, string>();
-  return {
-    get length() { return entries.size; },
-    clear: () => entries.clear(),
-    getItem: key => entries.get(key) ?? null,
-    key: index => [...entries.keys()][index] ?? null,
-    removeItem: key => { entries.delete(key); },
-    setItem: (key, value) => { entries.set(key, value); },
-  };
-}
-
-const today = "2027-04-01";
 const times = { dropoffTime: "07:00", pickupTime: "17:30" };
 const milo = { dogName: "Milo", dogWeight: "12.5", crateTrained: "yes" };
 const george = { dogName: "George", dogWeight: "60", crateTrained: "no" };
 const dates = ["2027-04-06", "2027-04-20"];
 const weekly: BookingStay = { service: "daycare", first: dates[0], last: dates[1], visits: dates, dogs: 2 };
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("dates and times step", () => {
   const beforeVisit = Date.parse("2027-04-05T12:00:00Z");
@@ -89,63 +72,5 @@ describe("booking handoff", () => {
     const dst: BookingStay = { service: "daycare", first: "2027-03-07", last: "2027-03-14",
       visits: ["2027-03-07", "2027-03-14"] };
     expect(bookingHandoffMessage("rover", dst, { ...times, dropoffTime: "02:30" }, [])).toBe("");
-  });
-
-  it("restores a valid tab draft once, strips email, and discards expired and malformed drafts", () => {
-    const storage = memoryStorage();
-    vi.stubGlobal("sessionStorage", storage);
-    const form = { ...times, email: "guest@example.test" };
-    const draft = { channel: "nextdoor", stay: weekly, times: form, dogs: [milo, george] } satisfies HandoffDraft;
-    expect(storeHandoffDraft(draft, 1000)).toBe(true);
-    const key = storage.key(0)!;
-    expect(storage.getItem(key)).not.toContain(form.email);
-    expect(takeHandoffDraft(today, 1001)).toEqual({ ...draft, times });
-    expect(takeHandoffDraft(today, 1002)).toBeNull();
-    storage.setItem(key, JSON.stringify({ ...draft, times: { ...times, dropoffTime: "07:10" }, savedAt: 1000 }));
-    expect(takeHandoffDraft(today, 1001)).toEqual({ ...draft, times: { ...times, dropoffTime: "" } });
-    storeHandoffDraft(draft, 1000);
-    expect(takeHandoffDraft(today, 1000 + 30 * 60_000)).toBeNull();
-    storage.setItem(key, JSON.stringify({ ...draft, stay: { ...weekly, visits: {} }, savedAt: 1000 }));
-    expect(takeHandoffDraft(today, 1001)).toBeNull();
-    vi.stubGlobal("sessionStorage", { setItem: () => { throw new Error("Blocked"); } });
-    expect(storeHandoffDraft(draft, 1000)).toBe(false);
-  });
-});
-
-describe("saved booking details", () => {
-  it("keeps saved dogs across stays and stores email only when selected", () => {
-    const storage = memoryStorage();
-    const first = { dogs: [milo, milo], ...times, email: "guest@example.test" };
-    expect(readSavedBookingDetails(storage, 1000)).toBeNull();
-    expect(saveBookingDetails(storage, first, false, 1000)).toEqual({ ...first, email: "" });
-    const second = { ...first, dogs: [george, milo] };
-    expect(saveBookingDetails(storage, second, true, 1001)).toEqual({ ...second, dogs: [george, milo, milo] });
-    expect(readSavedBookingDetails(storage, 1002)?.email).toBe(first.email);
-    expect(saveBookingDetails(storage, { ...second, email: "" }, undefined, 1003)?.email).toBe(first.email);
-    expect(saveBookingDetails(storage, { ...second, email: "" }, true, 1003)?.email).toBe(first.email);
-    const blank = { dogs: [], dropoffTime: "", pickupTime: "", email: "" };
-    expect(saveBookingDetails(storage, blank, false, 1004)).toEqual({ ...times, dogs: [george, milo, milo], email: "" });
-    forgetBookingDetails(storage);
-    expect(readSavedBookingDetails(storage, 1005)).toBeNull();
-  });
-
-  it("drops expired and malformed data and skips incomplete or invalid fields", () => {
-    const storage = memoryStorage();
-    expect(saveBookingDetails(storage, { dogs: [{ ...milo, dogWeight: "-1" }], email: "oops",
-      dropoffTime: "", pickupTime: "25:00" }, true, 1000)).toBeNull();
-    saveBookingDetails(storage, { dogs: [milo], email: "", ...times }, false, 1000);
-    const key = storage.key(0)!;
-    expect(readSavedBookingDetails(storage, 1000 + 90 * 24 * 60 * 60_000)).toBeNull();
-    expect(storage.length).toBe(0);
-    storage.setItem(key, "malformed");
-    expect(readSavedBookingDetails(storage, 1001)).toBeNull();
-  });
-
-  it("keeps prior dogs and quarter-hour times when reading older saved details", () => {
-    const storage = memoryStorage();
-    saveBookingDetails(storage, { dogs: [milo], email: "", ...times }, false, 1000);
-    const key = storage.key(0)!;
-    storage.setItem(key, JSON.stringify({ dogs: [milo], email: "", dropoffTime: "07:15", pickupTime: "17:10", savedAt: 1000 }));
-    expect(readSavedBookingDetails(storage, 1001)).toEqual({ dogs: [milo], email: "", dropoffTime: "07:15", pickupTime: "" });
   });
 });

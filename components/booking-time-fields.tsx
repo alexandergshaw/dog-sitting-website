@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { bookingDateText, isCalendarDay } from "@/lib/availability";
 import { BookingIcon } from "./booking-icon";
 import { ongoingHandoffTimeAllowed } from "@/lib/booking-details";
 import { timeOptions, withinBookingHours, type BookingHours } from "@/lib/booking-hours";
-import { allowedTimes, type HandoffTimes } from "@/lib/booking-handoff";
-import { readSavedBookingDetails } from "@/lib/saved-booking-details";
+import type { HandoffTimes } from "@/lib/booking-handoff";
 
 export function timeLabel(value: string) {
   return timeOptions.find(option => option.value === value)?.label;
@@ -37,21 +36,9 @@ export function BookingTimeFields({ firstDate, lastDate, times, hours, ongoing, 
   onChange: (times: HandoffTimes) => void;
   onRover?: () => void;
 }) {
-  const [saved, setSaved] = useState<HandoffTimes | null>(null);
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      try {
-        const details = readSavedBookingDetails(window.localStorage);
-        if (details) setSaved({ dropoffTime: details.dropoffTime, pickupTime: details.pickupTime });
-      } catch { /* Storage can be unavailable in private browsing. */ }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
-  const reusable = saved && allowedTimes(ongoing, saved, hours);
   const skipsTimes = hours && ongoing?.includes(0) && timeOptions.some(({ value }) =>
     !ongoingHandoffTimeAllowed(ongoing, value) &&
     (withinBookingHours(hours, "dropoffTime", value) || withinBookingHours(hours, "pickupTime", value)));
-  const canReuse = reusable && ((!times.dropoffTime && reusable.dropoffTime) || (!times.pickupTime && reusable.pickupTime));
 
   function timeField(field: keyof HandoffTimes, label: string) {
     return <label className="booking-time-control">
@@ -80,10 +67,6 @@ export function BookingTimeFields({ firstDate, lastDate, times, hours, ongoing, 
     </div>
     <div className="booking-time-help">
       <small id="booking-time-help"><BookingIcon name="zone" />{weekly ? "Same times each visit · " : ""}Omaha time</small>
-      {canReuse && <button className="text-link" type="button" onClick={() => onChange({
-        dropoffTime: times.dropoffTime || reusable.dropoffTime,
-        pickupTime: times.pickupTime || reusable.pickupTime,
-      })}>Use Saved Times</button>}
       {onRover && <button className="text-link" type="button" onClick={onRover}>Set Times on Rover</button>}
     </div>
     {skipsTimes && <small>Sunday series skip 1:00–3:15 AM due to clock changes.</small>}

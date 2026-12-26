@@ -4,14 +4,13 @@ import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { requestBooking } from "@/app/request-actions";
 import { bookingDateText, bookingDateWithYear, recurringWeekdayNames, type BookingStay } from "@/lib/availability";
-import { blankDog, bookingTimeIssue, bookingHandoffMessage, serviceLabel, storeHandoffDraft,
-  type BookingChannel, type DogDraft, type HandoffDraft, type HandoffTimes } from "@/lib/booking-handoff";
+import { blankDog, bookingTimeIssue, bookingHandoffMessage, serviceLabel,
+  type BookingChannel, type DogDraft, type HandoffTimes } from "@/lib/booking-handoff";
 import { bookingFollowUp } from "@/lib/booking-channels";
 import { contactPhone, nextdoorUrl, roverUrl } from "@/lib/site";
 import { BookingPriceSummary, estimateText } from "./booking-price-summary";
 import { BookingIcon } from "./booking-icon";
-import { SavedBookingDetails } from "./saved-booking-details";
-import { emptyDog } from "@/lib/saved-booking-details";
+import { SavedBookingDetails, type DogShortcut } from "./saved-booking-details";
 import { bookingPhone, bookingPhoneError, bookingPhoneExample } from "@/lib/booking-phone";
 import { CopyBookingMessage } from "./copy-booking-message";
 import { timeLabel } from "./booking-time-fields";
@@ -44,18 +43,18 @@ function StayDate({ date }: { date: string }) {
   return <time dateTime={date} aria-label={label}><span className="stay-weekday">{weekday}, </span>{rest.join(", ")}</time>;
 }
 
-export function BookingRequestForm({ stay, duration, price, restored, times, hours, channel, onChannelChange, onEditDates, onDepart, dogLimit, checkingDogCount, dogCountStatus,
+export function BookingRequestForm({ stay, duration, price, shortcut, initialDogs, times, hours, channel, onChannelChange, onEditDates, dogLimit, checkingDogCount, dogCountStatus,
   onDogCountChange, onClearDogCountStatus, onPending, onReceipt }: {
   stay: BookingStay | null;
   duration: number;
   price: number | null;
-  restored: HandoffDraft | null;
+  shortcut: DogShortcut;
+  initialDogs: DogDraft[];
   times: HandoffTimes;
   hours: BookingHours | null;
   channel: BookingChannel;
   onChannelChange: (channel: BookingChannel) => void;
   onEditDates: (recheck?: "availability" | "hours") => void;
-  onDepart: (stay: BookingStay) => void;
   checkingDogCount: boolean;
   dogLimit: number;
   dogCountStatus: string;
@@ -66,7 +65,7 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
 }) {
   const [email, setEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [dogDrafts, setDogDrafts] = useState<DogDraft[]>(() => restored?.dogs ?? []);
+  const [dogDrafts, setDogDrafts] = useState<DogDraft[]>(initialDogs);
   const [message, setMessage] = useState("");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [pending, startTransition] = useTransition();
@@ -149,16 +148,13 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
     setCopyingStay(checked);
     setMessage("");
     setCopyResult(null);
-    let departing = false;
     try {
       await navigator.clipboard.writeText(platformMessage);
       if (copyAttempt.current !== attempt) return;
       setCopyResult("copied");
-      if (storeHandoffDraft({ channel: "rover", stay: checked, times, dogs: selectedDogs })) {
-        onDepart(checked);
-        window.location.assign(roverDestination.url);
-        departing = true;
-      } else if (preview.current) preview.current.open = true;
+      // Keep the live form in this tab. If popups are blocked, the visible
+      // Open Rover link works without saving a copy of the stay.
+      window.open(roverDestination.url, "_blank", "noopener,noreferrer");
     } catch {
       if (copyAttempt.current !== attempt) return;
       if (preview.current) preview.current.open = true;
@@ -167,7 +163,7 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
       setCopyResult("manual");
     } finally {
       clipboardWriting.current = false;
-      if (copyAttempt.current === attempt && !departing) {
+      if (copyAttempt.current === attempt) {
         copyAttempt.current = null;
         setCopyingStay(null);
       }
@@ -222,6 +218,7 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
         {channel === "text" ? <a className="button" href={followUp.href}>{followUp.label}</a> :
           <a className="button" href={followUp.href} target="_blank" rel="noopener noreferrer">{followUp.label}</a>}
       </div>}
+      <SavedBookingDetails shortcut={shortcut} dogs={selectedDogs} />
       <button className="text-link" type="button" onClick={() => {
         setReceipt(null);
         onReceipt(false);
@@ -334,21 +331,17 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
           ))}</div>
           {followUp && <p className="booking-channel-note">{channels.find(option => option.id === channel)?.description}</p>}
         </fieldset>
-        {(hasTimes || !destination) && <fieldset disabled={pending} className="booking-inputs">
-          <legend className="sr-only">{destination ? "Saved Times" : "Dog and Contact Details"}</legend>
+        {!destination && <fieldset disabled={pending} className="booking-inputs">
+          <legend className="sr-only">Dog and Contact Details</legend>
           <div className="booking-pet-heading">
-            {!destination && <h4>{dogs > 1 ? "Your Dogs" : "Your Dog"}</h4>}
-            {hasTimes && <SavedBookingDetails current={{ email, ...times, dogs: destination ? [] : selectedDogs }}
-              reuseDogs={!destination} useEmail={channel === "website"} disabled={pending || busy || checkingDogCount} onUse={saved => {
-                let next = 0;
-                const filled = selectedDogs.map(dog => emptyDog(dog) && next < saved.dogs.length ? saved.dogs[next++] : dog);
-                if (!destination && next > 0) setDogDrafts([...filled, ...dogDrafts.slice(dogs)]);
-                if (!email && channel === "website") setEmail(saved.email);
+            <h4>{dogs > 1 ? "Your Dogs" : "Your Dog"}</h4>
+            <SavedBookingDetails shortcut={shortcut} dogs={selectedDogs} disabled={busy || checkingDogCount}
+              onUse={filled => {
+                setDogDrafts([...filled, ...dogDrafts.slice(dogs)]);
                 resetCopy();
                 setMessage("");
-              }} />}
+              }} />
           </div>
-          {!destination && <>
             {selectedDogs.map((dog, index) => {
               const dogName = dog.dogName.trim();
               const dogLabel = dogName || `Dog ${index + 1}`;
@@ -364,11 +357,11 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
                   <div className="booking-dog-fields">
                     <label>Dog Name<input ref={input => { dogNameInputs.current[index] = input; }}
                       aria-describedby={dogs > 1 ? `dog-position-${index}` : undefined}
-                      name={index === 0 ? "dogName" : undefined} maxLength={80} required value={dog.dogName}
+                      name={index === 0 ? "dogName" : undefined} maxLength={80} autoComplete="off" required value={dog.dogName}
                       onChange={event => updateDog(index, "dogName", event.target.value)} /></label>
                     <label>Weight
                       <span className="booking-weight">
-                        <input name={index === 0 ? "dogWeight" : undefined} type="number" inputMode="decimal" min={0.1} max={20} step={0.1} required
+                        <input name={index === 0 ? "dogWeight" : undefined} type="number" inputMode="decimal" min={0.1} max={20} step={0.1} autoComplete="off" required
                           placeholder="Max 20" aria-label="Dog Weight in pounds, maximum 20 pounds"
                           aria-describedby={dogs > 1 ? `dog-weight-help-${index}` : undefined} value={dog.dogWeight}
                           onChange={event => updateDog(index, "dogWeight", event.target.value)} />
@@ -382,7 +375,7 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
                     <span>Crate-Trained?</span>
                     <div>
                       {["yes", "no"].map(value => <label key={value}>
-                        <input name={index === 0 ? "crateTrained" : `crateTrained-${index}`} type="radio" value={value} required checked={dog.crateTrained === value}
+                        <input name={index === 0 ? "crateTrained" : `crateTrained-${index}`} type="radio" autoComplete="off" value={value} required checked={dog.crateTrained === value}
                           onChange={() => updateDog(index, "crateTrained", value)} />
                         {dog.crateTrained === value && <BookingIcon name="check" />}{value === "yes" ? "Yes" : "No"}
                       </label>)}
@@ -411,7 +404,6 @@ export function BookingRequestForm({ stay, duration, price, restored, times, hou
               <p id="booking-mobile-help">For texts about this booking.</p>
               <div className="sr-only" aria-hidden="true"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
             </div>
-          </>}
         </fieldset>}
         <div className="booking-review">
           {destination ? <>

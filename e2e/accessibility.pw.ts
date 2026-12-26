@@ -41,6 +41,18 @@ for (const width of [390, 1280]) {
     await send.press('Enter');
     await expect(page.locator('#booking-receipt-title')).toBeFocused();
     await guestAudit(page, 'receipt');
+    await button(page, 'Save for Next Time').press('Enter');
+    await button(page, 'Request Another Booking').press('Enter');
+    await button(page, 'Book Again').press('Enter');
+    await expect(button(page, 'Book Again')).toHaveAttribute('aria-pressed', 'true');
+    await guestAudit(page, 'book-again');
+    await start(page);
+    await details(page);
+    await page.locator('.booking-saved-details summary').press('Enter');
+    await expect(button(page, 'Use Saved Details')).toBeEnabled();
+    const target = await page.locator('.booking-saved-dogs label').boundingBox();
+    expect(target?.height).toBeGreaterThanOrEqual(44);
+    await guestAudit(page, 'saved-settings');
   });
 }
 

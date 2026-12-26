@@ -27,7 +27,9 @@
     "test:accessibility": "playwright test --project=accessibility",
     "test:browsers": "playwright test --project=firefox --project=webkit",
     "test:smoke": "playwright test --config=e2e/live.config.ts",
-    "test:orca": "bash e2e/orca.sh"
+    "test:orca": "bash e2e/orca.sh",
+    "ci:check": "node ci/verify.mjs && node --test ci/negative.mjs",
+    "ci:vitest": "node ci/results.mjs"
   },
   "dependencies": {
     "@js-temporal/polyfill": "^0.5.1",
@@ -53,6 +55,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.5.2",
+    "js-yaml": "4.1.1",
     "tailwindcss": "^4",
     "typescript": "^5",
     "undici": "6.29.2",

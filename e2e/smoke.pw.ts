@@ -67,6 +67,33 @@ for (const width of [390, 1280]) {
     await expect(page.getByRole('button', { name: 'Send Booking Request' }))
       .toHaveAccessibleDescription(/Pay after approval/);
     expect(allowed).toBe('');
+    // Exercise the same-browser shortcut in this disposable context. The
+    // single availability read above consumed the only permitted POST.
+    const local = () => page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }));
+    const key = 'omaha-dog-den:saved-dogs:v2';
+    await page.locator('[name=dogWeight]').fill('12.5');
+    await page.getByRole('radio', { name: 'No', exact: true }).press('Space');
+    await page.locator('.booking-saved-details summary').press('Enter');
+    expect(await local()).toEqual({ local: {}, session: {} });
+    const todayUTC = Math.floor(Date.now() / 86_400_000);
+    await page.getByRole('button', { name: 'Save for Next Time' }).press('Enter');
+    const saved = await local();
+    expect(Object.keys(saved.local)).toEqual([key]);
+    expect(saved.session).toEqual({});
+    const record = JSON.parse(saved.local[key]);
+    expect(record).toEqual({ dogs: [{ pounds: 12.5, crate: false }], expiresDay: expect.any(Number) });
+    expect(record.expiresDay).toBeGreaterThanOrEqual(todayUTC + 30);
+    expect(record.expiresDay).toBeLessThanOrEqual(Math.floor(Date.now() / 86_400_000) + 30);
+    await page.reload({ waitUntil: 'networkidle' });
+    const again = page.getByRole('button', { name: 'Book Again', exact: true });
+    await expect(again).toHaveAttribute('aria-pressed', 'false');
+    await again.press('Enter');
+    await expect(again).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Drop-Off Time')).toHaveValue('');
+    await expect(page.getByLabel('Pickup Time')).toHaveValue('');
+    await page.getByRole('button', { name: 'Forget Saved Details' }).press('Enter');
+    await expect(again).toHaveCount(0);
+    expect(await local()).toEqual({ local: {}, session: {} });
     expect(issues).toEqual([]);
   });
 }

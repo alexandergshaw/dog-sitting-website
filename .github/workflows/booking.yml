@@ -9,8 +9,55 @@ permissions:
 
 env:
   NEXT_TELEMETRY_DISABLED: '1'
+  TZ: UTC
+  LANG: C.UTF-8
+  LC_ALL: C.UTF-8
+
+# Supersede obsolete PR runs. Every main revision keeps its own verification.
+concurrency:
+  group: booking-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+
+  safeguards:
+    name: Omaha / Safeguards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Verify integration commit and diff before installing packages
+        run: node ci/provenance.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Validate workflow syntax and shell expressions
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 -o lint.tgz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  lint.tgz' | sha256sum --check
+          tar xzf lint.tgz actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint" -shellcheck="" -pyflakes=""
+          bash -n e2e/orca.sh
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run ci:check
+      - name: Check Omaha bookings on opposite sides of UTC
+        run: |
+          for zone in Pacific/Kiritimati America/Los_Angeles
+          do
+            TZ="$zone" npm run test:paths -- lib/availability.test.ts lib/booking-date-check.test.ts lib/booking-hours.test.ts lib/booking-calendar-email.test.ts lib/saved-booking-details.test.ts
+          done
+
   linux:
     name: Omaha / Linux regression
     runs-on: ubuntu-24.04
@@ -21,14 +68,22 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: npm
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run backlog:check-generated
-      - run: npm run lint
+      - run: npm run lint -- --max-warnings=0
       - run: npm run typecheck
       - run: npm run build
-      - run: npm test
+      - run: npm test -- --reporter=default --reporter=json --outputFile.json=coverage/vitest.json
+      - run: npm run ci:vitest
+      - run: git diff --exit-code
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: Linux-test-inventory
+          path: coverage/vitest.json
+          retention-days: 7
 
   browser:
     name: Omaha / Playwright
@@ -40,10 +95,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: npm
-      - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/playwright/cli.js install --with-deps chromium
       - run: npm run build
       - run: npm run test:booking
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -65,10 +120,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: npm
-      - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/playwright/cli.js install --with-deps chromium
       - run: npm run build
       - run: npm run test:accessibility
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -87,25 +142,21 @@ jobs:
   release:
     name: Omaha / Release gate
     if: ${{ always() }}
-    needs: [linux, browser, accessibility, extended]
+    needs: [safeguards, linux, browser, accessibility, extended]
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 3
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
       - name: Require every job to succeed
         env:
-          LINUX: ${{ needs.linux.result }}
-          BROWSER: ${{ needs.browser.result }}
-          ACCESSIBILITY: ${{ needs.accessibility.result }}
-          EXTENDED: ${{ needs.extended.result }}
-          ENGINES: ${{ needs.extended.outputs.engines }}
-          SPEECH: ${{ needs.extended.outputs.speech }}
-        run: |
-          printf 'Linux %s, Playwright %s, accessibility %s\n' "$LINUX" "$BROWSER" "$ACCESSIBILITY"
-          printf 'Extended %s, Firefox and WebKit %s, Orca %s\n' "$EXTENDED" "$ENGINES" "$SPEECH"
-          for result in "$LINUX" "$BROWSER" "$ACCESSIBILITY" "$EXTENDED" "$ENGINES" "$SPEECH"
-          do
-            test "$result" = success || exit 1
-          done
+          RESULTS: ${{ toJSON(needs) }}
+        run: node ci/release.mjs
 
   production:
     name: Omaha / Live verification
@@ -119,10 +170,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: npm
-      - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/playwright/cli.js install --with-deps chromium
       - run: npm run test:smoke
         env:
           EXPECTED_REVISION: ${{ github.sha }}

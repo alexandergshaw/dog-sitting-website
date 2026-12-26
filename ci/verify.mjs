@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync } from "node:fs";
+import yaml from "js-yaml";
+
+const read = file => readFileSync(file, "utf8");
+const json = file => JSON.parse(read(file));
+const requiredRuns = {
+  safeguards: ["npm run ci:check"],
+  linux: ["npm run backlog:check-generated", "npm run lint -- --max-warnings=0",
+    "npm run typecheck", "npm run build",
+    "npm test -- --reporter=default --reporter=json --outputFile.json=coverage/vitest.json", "npm run ci:vitest"],
+  browser: ["npm run build", "npm run test:booking"],
+  accessibility: ["npm run build", "npm run test:accessibility"],
+  engines: ["npm run build", "npm run test:browsers"],
+  speech: ["npm run build", "npm run test:orca"],
+  production: ["npm run test:smoke"],
+};
+
+export function validateLock(lock) {
+  assert.equal(lock.lockfileVersion, 3);
+  for (const [name, pkg] of Object.entries(lock.packages)) {
+    if (!name) continue;
+    const url = new URL(pkg.resolved);
+    assert(url.origin === "https://registry.npmjs.org" && !url.username && !url.password &&
+      !url.hash && !url.search && url.pathname.endsWith(".tgz"), "Unexpected package source: " + name);
+    assert.match(pkg.integrity, /^sha512-[\w+/]{86}==$/, "Missing SHA-512 integrity: " + name);
+  }
+}
+
+export function workflow(file) {
+  // JSON schema keeps the Actions trigger "on" a string and rejects duplicate keys.
+  return yaml.load(read(".github/workflows/" + file + ".yml"), { schema: yaml.JSON_SCHEMA });
+}
+
+export function verifyWorkflow(primary, extended, security) {
+  for (const file of [primary, extended, security]) {
+    assert.deepEqual(file.permissions, { contents: "read" });
+    assert(!("pull_request_target" in file.on));
+    for (const [id, job] of Object.entries(file.jobs)) {
+      assert(!("continue-on-error" in job), id);
+      if (job.uses) {
+        assert.equal(job.uses, "./.github/workflows/extended.yml");
+        assert(!job.secrets);
+        continue;
+      }
+      assert.equal(job["runs-on"], "ubuntu-24.04");
+      assert(job["timeout-minutes"] > 0 && job["timeout-minutes"] <= 30);
+      for (const [permission, scope] of Object.entries(job.permissions ?? {})) {
+        assert(scope === "read" || (file === security && id === "codeql" &&
+          permission === "security-events" && scope === "write"), id + ": excessive permissions");
+      }
+      for (const step of job.steps) {
+        assert(!("continue-on-error" in step));
+        if (step.uses) {
+          assert.match(step.uses, /^(actions\/(checkout|setup-node|upload-artifact|dependency-review-action)|github\/codeql-action\/(init|analyze))@[a-f0-9]{40}$/);
+          if (step.uses.startsWith("actions/checkout@")) assert.equal(step.with["persist-credentials"], false);
+          if (step.uses.startsWith("actions/setup-node@")) assert.equal(step.with["node-version-file"], ".node-version");
+        }
+        if (step.run) assert.doesNotMatch(step.run, /--(update-snapshots|ignore-snapshots|passWithNoTests|pass-with-no-tests)|\$\{\{/);
+      }
+    }
+  }
+  assert.deepEqual(primary.on, { push: null, pull_request: null, workflow_dispatch: null });
+  assert("workflow_call" in extended.on && extended.on.schedule.length > 0);
+  assert.equal(primary.jobs.extended.uses, "./.github/workflows/extended.yml");
+  assert(!primary.jobs.extended.if);
+  for (const file of [primary, extended]) {
+    assert.equal(file.env.TZ, "UTC");
+    assert.equal(file.env.LC_ALL, "C.UTF-8");
+  }
+  for (const [id, commands] of Object.entries(requiredRuns)) {
+    const job = (["engines", "speech"].includes(id) ? extended : primary).jobs[id];
+    if (id !== "production") assert(!job.if, id + " cannot be conditional");
+    const runs = job.steps.filter(step => step.run && !step.if).map(step => step.run);
+    let previous = -1;
+    if (id === "safeguards") {
+      assert.equal(runs[0], "node ci/provenance.mjs");
+      previous = 0;
+    }
+    for (const cmd of ["npm ci --ignore-scripts --no-audit --no-fund", ...commands]) {
+      const index = runs.indexOf(cmd);
+      assert(index > previous, "Missing or out of order: " + cmd);
+      previous = index;
+    }
+  }
+  const { release, production } = primary.jobs;
+  assert.deepEqual(release.needs, ["safeguards", "linux", "browser", "accessibility", "extended"]);
+  assert.equal(release.if, "${{ always() }}");
+  const gate = release.steps.at(-1);
+  assert(!gate.if);
+  assert.equal(gate.env.RESULTS, "${{ toJSON(needs) }}");
+  assert.equal(gate.run, "node ci/release.mjs");
+  for (const id of ["engines", "speech"]) {
+    assert.equal(extended.on.workflow_call.outputs[id].value, "${{ jobs." + id + ".outputs.checked }}");
+    assert.equal(extended.jobs[id].outputs.checked, "${{ steps.check.outcome }}");
+    assert.equal(extended.jobs[id].steps.find(step => step.id === "check")?.run, requiredRuns[id].at(-1));
+  }
+  assert.equal(production.needs, "release");
+  assert.equal(production.if, "github.event_name == 'push' && github.ref == 'refs/heads/main'");
+  assert.equal(production.steps.at(-1).env.EXPECTED_REVISION, "${{ github.sha }}");
+}
+
+export function verifyPaths(files) {
+  for (const name of files) {
+    assert(!/(^|\/)(\.env($|\.)|\.vercel\/|\.agnostic-loop\/|\.npmrc$|id_rsa$)|\.(pem|key|pfx|p12)$/i.test(name),
+      "Unexpected credential or private state path: " + name);
+  }
+}
+
+if (import.meta.main) {
+  assert.match(read(".node-version").trim(), /^24\.\d+\.\d+$/);
+  validateLock(json("package-lock.json"));
+  const files = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
+  verifyPaths(files);
+  const floors = json("ci/required-tests.json");
+  for (const [file, count] of Object.entries(floors)) {
+    assert(files.includes(file) && Number.isInteger(count) && count > 0, "Invalid test inventory: " + file);
+  }
+  for (const file of files.filter(f => /\.(test|spec)\.[cm]?[tj]sx?$/.test(f))) {
+    assert(Object.hasOwn(floors, file), "Register new test file in ci/required-tests.json: " + file);
+  }
+  for (const [suite, minimum] of Object.entries({ "admin-visual": 17, "customer-visual": 48, "email-visual": 26, visual: 7 })) {
+    const images = files.filter(f => f.startsWith("e2e/" + suite + ".pw.ts-snapshots/") && f.endsWith("-visual-linux.png"));
+    assert(images.length >= minimum, "Missing references for " + suite);
+    for (const path of images) {
+      const data = readFileSync(path);
+      assert.equal(data.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", path);
+    }
+  }
+  assert.deepEqual(readdirSync(".github/workflows").sort(), ["booking.yml", "extended.yml", "security.yml"]);
+  verifyWorkflow(workflow("booking"), workflow("extended"), workflow("security"));
+  console.log("Verified workflows, lockfile, private-file exclusions, test inventory and screenshot references.");
+}

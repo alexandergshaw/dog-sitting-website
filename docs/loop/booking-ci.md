@@ -6,6 +6,11 @@ should receive the omahadogden.com domain.
 
 ## Required checks
 
+Use the [PR release policy](release-safeguards.md) on every change. GitHub
+requires all four jobs below plus both extended jobs on an up-to-date PR.
+The Release gate also requires Omaha / Safeguards. Keep the live check out
+of pre-merge and Vercel promotion requirements.
+
 Keep these exact GitHub job names configured for **Production** under
 Vercel → Settings → Build and Deployment → Deployment Checks.
 
@@ -14,7 +19,7 @@ Vercel → Settings → Build and Deployment → Deployment Checks.
 | Omaha / Linux regression | Clean install, generated backlog match, lint, nonincremental typecheck, production build and full Vitest |
 | Omaha / Playwright | Guest booking, admin decisions and Care Calendar in Chromium, with 48 booking flow, 7 control, 17 admin and 26 booking email screenshot comparisons on Linux |
 | Omaha / Accessibility | Guest and admin keyboard traversal and full-page axe scans, including phone and desktop admin workflows |
-| Omaha / Release gate | Requires the three jobs above, the extended workflow and both of its individual jobs to succeed. Runs even on failure. |
+| Omaha / Release gate | Requires Safeguards, the three jobs above, the extended workflow and both browser and speech step outcomes. Runs even on failure. |
 
 Do not filter the workflow by path. When renaming a job, import its replacement
 from a branch commit in Vercel first. The GitHub job name is the external link.
@@ -30,8 +35,9 @@ font as the GitHub runner. Check font fallback before updating any images.
 Install dependencies, then build before running the browser suites.
 
 ```sh
-npm ci
-npx playwright install --with-deps chromium
+npm ci --ignore-scripts --no-audit --no-fund
+npm run ci:check
+node node_modules/playwright/cli.js install --with-deps chromium
 npm run backlog:check-generated
 npm run lint
 npm run typecheck
@@ -197,16 +203,17 @@ listed in `extended.yml`.
 [Extended checks](../../.github/workflows/extended.yml) run as part of every
 release check, including pushes, version tags and pull requests. They also run
 nightly at 08:17 UTC and by manual dispatch. The release gate checks both
-[reusable workflow job results](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#jobs-context)
+[test step outcomes](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#steps-context)
 so missing or skipped jobs fail the gate. Firefox and WebKit repeat
 the guest and admin booking and accessibility tests. Orca runs with headed Chromium inside a
 disposable Linux desktop. The test checks the ordered speech from the booking steps.
 The artifact contains the resulting synthetic transcript. Listen to the reader
 separately when reviewing speech clarity, timing or duplicate announcements.
 
-After a push to main, the live verification job waits for the public revision
+After a PR merges into main, the live verification job waits for the public revision
 endpoint to match that commit. It checks two widths on omahadogden.com and
-stops at the request step. Only same-origin reads and a single date-only
+stops before sending. It checks opt-in, reload, Book Again, and Forget in
+a temporary browser context. Only same-origin reads and a single date-only
 availability check per browser context are permitted. If every date in the
 checked months is full, the test verifies the no-dates guidance. Run
 `npm run test:smoke` independently for the current site, or supply

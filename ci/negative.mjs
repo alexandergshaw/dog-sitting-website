@@ -77,6 +77,14 @@ const mutations = {
   "disabled dependency review": ([, , s]) => { s.jobs.dependencies.if = "false"; },
   "non-blocking high advisories": ([, , s]) => { s.jobs.dependencies.steps.at(-1).with["fail-on-severity"] = "critical"; },
   "missing parent history": ([w]) => { w.jobs.safeguards.steps[0].with["fetch-depth"] = 1; },
+  "wrong revision": ([w]) => { w.jobs.browser.steps[0].with.ref = "main"; },
+  "wrong repository": ([, e]) => { e.jobs.speech.steps[0].with.repository = "example/other"; },
+  "wrong checkout directory": ([w]) => { w.jobs.linux.steps[0].with.path = "other"; },
+  "second checkout": ([w]) => { w.jobs.linux.steps.push(w.jobs.linux.steps[0]); },
+  "conditional checkout": ([w]) => { w.jobs.linux.steps[0].if = false; },
+  "boolean skip": ([w]) => { w.jobs.accessibility.if = false; },
+  "disabled vulnerability checks": ([, , s]) => { s.jobs.dependencies.steps.at(-1).with["vulnerability-check"] = false; },
+  "dependency exception": ([, , s]) => { s.jobs.dependencies.steps.at(-1).with["allow-ghsas"] = "any"; },
 };
 for (const [name, change] of Object.entries(mutations)) {
   test("rejects " + name, () => {

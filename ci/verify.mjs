@@ -46,6 +46,16 @@ export function verifyWorkflow(primary, extended, security) {
       }
       assert.equal(job["runs-on"], "ubuntu-24.04");
       assert(job["timeout-minutes"] > 0 && job["timeout-minutes"] <= 30);
+      // A green test of main, another repository, or another checkout path
+      // does not verify the PR. Use the event revision in every job.
+      const checkouts = job.steps.filter(step => step.uses?.startsWith("actions/checkout@"));
+      assert.equal(checkouts.length, 1);
+      const checkout = checkouts[0];
+      assert.equal(checkout, job.steps[0]);
+      assert.deepEqual(Object.keys(checkout).sort(), ["uses", "with"]);
+      const expected = { "persist-credentials": false };
+      if (id === "safeguards") expected["fetch-depth"] = 2;
+      assert.deepEqual(checkout.with, expected, "Checkout must use the event revision: " + id);
       for (const [permission, scope] of Object.entries(job.permissions ?? {})) {
         assert(scope === "read" || (file === security && id === "codeql" &&
           permission === "security-events" && scope === "write"), id + ": excessive permissions");
@@ -54,8 +64,10 @@ export function verifyWorkflow(primary, extended, security) {
         assert(!("continue-on-error" in step));
         if (step.uses) {
           assert.match(step.uses, /^(actions\/(checkout|setup-node|upload-artifact|dependency-review-action)|github\/codeql-action\/(init|analyze))@[a-f0-9]{40}$/);
-          if (step.uses.startsWith("actions/checkout@")) assert.equal(step.with["persist-credentials"], false);
-          if (step.uses.startsWith("actions/setup-node@")) assert.equal(step.with["node-version-file"], ".node-version");
+          if (step.uses.startsWith("actions/setup-node@")) {
+            assert.equal(step.with["node-version-file"], ".node-version");
+            assert(!("node-version" in step.with) && !("if" in step));
+          }
         }
         if (step.run) assert.doesNotMatch(step.run, /--(update-snapshots|ignore-snapshots|passWithNoTests|pass-with-no-tests)|\$\{\{/);
       }
@@ -66,20 +78,19 @@ export function verifyWorkflow(primary, extended, security) {
   const review = security.jobs.dependencies;
   assert.equal(review.if, "github.event_name == 'pull_request'");
   const dependencyCheck = review.steps.find(step => step.uses?.startsWith("actions/dependency-review-action@"));
-  assert(!dependencyCheck.if);
-  assert.equal(dependencyCheck.with["fail-on-severity"], "high");
-  assert.equal(primary.jobs.safeguards.steps[0].with["fetch-depth"], 2);
+  assert.deepEqual(Object.keys(dependencyCheck).sort(), ["uses", "with"]);
+  assert.deepEqual(dependencyCheck.with, { "fail-on-severity": "high", "comment-summary-in-pr": "never" });
   assert("workflow_call" in extended.on && extended.on.schedule.length > 0);
   assert.equal(primary.jobs.extended.uses, "./.github/workflows/extended.yml");
-  assert(!primary.jobs.extended.if);
+  assert(!("if" in primary.jobs.extended));
   for (const file of [primary, extended]) {
     assert.equal(file.env.TZ, "UTC");
     assert.equal(file.env.LC_ALL, "C.UTF-8");
   }
   for (const [id, commands] of Object.entries(requiredRuns)) {
     const job = (["engines", "speech"].includes(id) ? extended : primary).jobs[id];
-    if (id !== "production") assert(!job.if, id + " cannot be conditional");
-    const runs = job.steps.filter(step => step.run && !step.if).map(step => step.run);
+    if (id !== "production") assert(!("if" in job), id + " cannot be conditional");
+    const runs = job.steps.filter(step => step.run && !("if" in step)).map(step => step.run);
     let previous = -1;
     if (id === "safeguards") {
       assert.equal(runs[0], "node ci/provenance.mjs");
@@ -95,7 +106,7 @@ export function verifyWorkflow(primary, extended, security) {
   assert.deepEqual(release.needs, ["safeguards", "linux", "browser", "accessibility", "extended"]);
   assert.equal(release.if, "${{ always() }}");
   const gate = release.steps.at(-1);
-  assert(!gate.if);
+  assert(!("if" in gate));
   assert.equal(gate.env.RESULTS, "${{ toJSON(needs) }}");
   assert.equal(gate.run, "node ci/release.mjs");
   for (const id of ["engines", "speech"]) {

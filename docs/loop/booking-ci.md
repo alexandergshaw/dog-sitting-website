@@ -7,8 +7,9 @@ should receive the omahadogden.com domain.
 ## Required checks
 
 Use the [PR release policy](release-safeguards.md) on every change. GitHub
-requires all four jobs below plus both extended jobs on an up-to-date PR.
-The Release gate also requires Omaha / Safeguards. Keep the live check out
+requires all four jobs below plus both extended jobs, Omaha / Safeguards
+and Omaha / Dependency review on an up-to-date PR. The Release gate also
+requires Omaha / Safeguards. Keep the live check out
 of pre-merge and Vercel promotion requirements.
 
 Keep these exact GitHub job names configured for **Production** under

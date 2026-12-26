@@ -11,7 +11,7 @@ export function verifyBranch(rules) {
   const statuses = rule("required_status_checks")?.parameters;
   assert(statuses?.strict_required_status_checks_policy, "Require up-to-date pull requests");
   for (const name of ["Release gate", "Linux regression", "Playwright", "Accessibility",
-    "Extended / Firefox and WebKit", "Extended / Orca"]) {
+    "Extended / Firefox and WebKit", "Extended / Orca", "Safeguards", "Dependency review"]) {
     assert(statuses.required_status_checks.some(check =>
       check.integration_id === 15368 && check.context === "Omaha / " + name),
     "Missing required GitHub Actions check: " + name);

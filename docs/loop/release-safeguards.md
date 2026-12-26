@@ -30,8 +30,9 @@ The choices below reflect a small, single-maintainer booking website.
 - [Main via verified pull requests](https://github.com/alexandergshaw/dog-sitting-website/settings/rules/30585063)
   targets main with no bypass entries. It blocks force pushes and deletion,
   requires resolved review threads and up-to-date PR branches, and requires
-  the Linux, Chromium, accessibility, Firefox/WebKit, Orca and aggregate
-  Actions results. A new commit invalidates the previous candidate for review.
+  eight GitHub Actions checks. These cover Linux, Chromium, accessibility,
+  Firefox/WebKit, Orca, Safeguards, Dependency review and the Release gate.
+  A new commit invalidates the previous candidate for review.
 - [Booking](../../.github/workflows/booking.yml) runs on pushes and PRs
   without path filters. Obsolete PR runs can be cancelled. Main runs keep
   their own identity. The aggregate job always runs and requires all five
@@ -40,7 +41,7 @@ The choices below reflect a small, single-maintainer booking website.
   workflow syntax, provenance, diff hygiene, tracked private paths, reference
   counts, lockfile integrity and two additional time zones.
 - [Security](../../.github/workflows/security.yml) reports independently.
-  Inspect the dependency review for new high or critical advisories and check
+  New high or critical dependency advisories block PRs. Separately, check
   the CodeQL findings in Security and Quality. A completed scan alone does
   not mean all findings are resolved. The scheduled audit and main policy
   monitor need live GitHub or registry data. Investigate any failure.

@@ -45,12 +45,19 @@ test("a direct push, stale merge, modified tree or unrelated PR cannot count as 
 const workflows = ["booking", "extended", "security"].map(workflow);
 test("detects drift in live PR rules and untrusted check providers", () => {
   const checks = ["Release gate", "Linux regression", "Playwright", "Accessibility",
-    "Extended / Firefox and WebKit", "Extended / Orca"].map(name => ({ integration_id: 15368, context: "Omaha / " + name }));
+    "Extended / Firefox and WebKit", "Extended / Orca", "Safeguards", "Dependency review"]
+    .map(name => ({ integration_id: 15368, context: "Omaha / " + name }));
   const rules = [{ type: "deletion" }, { type: "non_fast_forward" },
     { type: "pull_request", parameters: { required_review_thread_resolution: true, allowed_merge_methods: ["merge"] } },
     { type: "required_status_checks", parameters: { strict_required_status_checks_policy: true, required_status_checks: checks } }];
   verifyBranch(rules);
   for (const rule of rules) assert.throws(() => verifyBranch(rules.filter(r => r !== rule)));
+  const required = rules.at(-1).parameters;
+  for (const removed of checks) {
+    required.required_status_checks = checks.filter(check => check !== removed);
+    assert.throws(() => verifyBranch(rules));
+  }
+  required.required_status_checks = checks;
   checks[0].integration_id = null;
   assert.throws(() => verifyBranch(rules));
 });
@@ -67,6 +74,9 @@ const mutations = {
   "replaced test": ([, e]) => { e.jobs.speech.steps.find(s => s.id === "check").run = "echo ok"; },
   "stale smoke test": ([w]) => { delete w.jobs.production.steps.at(-1).env.EXPECTED_REVISION; },
   "excessive permissions": ([, , s]) => { s.jobs.codeql.permissions.contents = "write"; },
+  "disabled dependency review": ([, , s]) => { s.jobs.dependencies.if = "false"; },
+  "non-blocking high advisories": ([, , s]) => { s.jobs.dependencies.steps.at(-1).with["fail-on-severity"] = "critical"; },
+  "missing parent history": ([w]) => { w.jobs.safeguards.steps[0].with["fetch-depth"] = 1; },
 };
 for (const [name, change] of Object.entries(mutations)) {
   test("rejects " + name, () => {

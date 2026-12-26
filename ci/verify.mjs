@@ -62,6 +62,13 @@ export function verifyWorkflow(primary, extended, security) {
     }
   }
   assert.deepEqual(primary.on, { push: null, pull_request: null, workflow_dispatch: null });
+  assert.equal(security.on.pull_request, null);
+  const review = security.jobs.dependencies;
+  assert.equal(review.if, "github.event_name == 'pull_request'");
+  const dependencyCheck = review.steps.find(step => step.uses?.startsWith("actions/dependency-review-action@"));
+  assert(!dependencyCheck.if);
+  assert.equal(dependencyCheck.with["fail-on-severity"], "high");
+  assert.equal(primary.jobs.safeguards.steps[0].with["fetch-depth"], 2);
   assert("workflow_call" in extended.on && extended.on.schedule.length > 0);
   assert.equal(primary.jobs.extended.uses, "./.github/workflows/extended.yml");
   assert(!primary.jobs.extended.if);
@@ -111,6 +118,16 @@ export function verifyPaths(files) {
 if (import.meta.main) {
   assert.match(read(".node-version").trim(), /^24\.\d+\.\d+$/);
   validateLock(json("package-lock.json"));
+  const { scripts } = json("package.json");
+  const commands = {
+    test: "vitest run", "ci:vitest": "node ci/results.mjs",
+    "ci:check": "node ci/verify.mjs && node --test ci/negative.mjs",
+    "test:booking": "playwright test --project=booking --project=visual",
+    "test:accessibility": "playwright test --project=accessibility",
+    "test:browsers": "playwright test --project=firefox --project=webkit",
+    "test:orca": "bash e2e/orca.sh", "test:smoke": "playwright test --config=e2e/live.config.ts",
+  };
+  for (const [key, command] of Object.entries(commands)) assert.equal(scripts[key], command, key);
   const files = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
   verifyPaths(files);
   const floors = json("ci/required-tests.json");

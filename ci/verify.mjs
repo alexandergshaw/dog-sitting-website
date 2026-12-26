@@ -56,6 +56,9 @@ export function verifyWorkflow(primary, extended, security) {
       const expected = { "persist-credentials": false };
       if (id === "safeguards") expected["fetch-depth"] = 2;
       assert.deepEqual(checkout.with, expected, "Checkout must use the event revision: " + id);
+      if (id !== "dependencies" && id !== "codeql") {
+        assert(job.steps[1]?.uses?.startsWith("actions/setup-node@"), "Missing pinned setup-node: " + id);
+      }
       for (const [permission, scope] of Object.entries(job.permissions ?? {})) {
         assert(scope === "read" || (file === security && id === "codeql" &&
           permission === "security-events" && scope === "write"), id + ": excessive permissions");
@@ -79,7 +82,9 @@ export function verifyWorkflow(primary, extended, security) {
   assert.equal(review.if, "github.event_name == 'pull_request'");
   const dependencyCheck = review.steps.find(step => step.uses?.startsWith("actions/dependency-review-action@"));
   assert.deepEqual(Object.keys(dependencyCheck).sort(), ["uses", "with"]);
-  assert.deepEqual(dependencyCheck.with, { "fail-on-severity": "high", "comment-summary-in-pr": "never" });
+  assert.deepEqual(dependencyCheck.with, {
+    "fail-on-severity": "high", "fail-on-scopes": "runtime, development, unknown", "comment-summary-in-pr": "never",
+  });
   assert("workflow_call" in extended.on && extended.on.schedule.length > 0);
   assert.equal(primary.jobs.extended.uses, "./.github/workflows/extended.yml");
   assert(!("if" in primary.jobs.extended));
@@ -94,6 +99,9 @@ export function verifyWorkflow(primary, extended, security) {
     let previous = -1;
     if (id === "safeguards") {
       assert.equal(runs[0], "node ci/provenance.mjs");
+      assert(runs.some(run => run.includes("sha256sum --check") && run.includes('"$RUNNER_TEMP/actionlint"')));
+      assert(runs.some(run => run.includes("Pacific/Kiritimati America/Los_Angeles") &&
+        run.includes('TZ="$zone" npm run test:paths --') && run.includes("lib/saved-booking-details.test.ts")));
       previous = 0;
     }
     for (const cmd of ["npm ci --ignore-scripts --no-audit --no-fund", ...commands]) {
@@ -131,6 +139,7 @@ if (import.meta.main) {
   validateLock(json("package-lock.json"));
   const { scripts } = json("package.json");
   const commands = {
+    lint: "eslint", build: "next build", typecheck: "next typegen && tsc --noEmit --incremental false",
     test: "vitest run", "ci:vitest": "node ci/results.mjs",
     "ci:check": "node ci/verify.mjs && node --test ci/negative.mjs",
     "test:booking": "playwright test --project=booking --project=visual",

@@ -41,7 +41,8 @@ The choices below reflect a small, single-maintainer booking website.
   workflow syntax, provenance, diff hygiene, tracked private paths, reference
   counts, lockfile integrity and two additional time zones.
 - [Security](../../.github/workflows/security.yml) reports independently.
-  New high or critical dependency advisories block PRs. Separately, check
+  New high or critical dependency advisories block PRs for runtime,
+  development and unknown scopes. Separately, check
   the CodeQL findings in Security and Quality. A completed scan alone does
   not mean all findings are resolved. The scheduled audit and main policy
   monitor need live GitHub or registry data. Investigate any failure.

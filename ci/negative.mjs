@@ -85,6 +85,11 @@ const mutations = {
   "boolean skip": ([w]) => { w.jobs.accessibility.if = false; },
   "disabled vulnerability checks": ([, , s]) => { s.jobs.dependencies.steps.at(-1).with["vulnerability-check"] = false; },
   "dependency exception": ([, , s]) => { s.jobs.dependencies.steps.at(-1).with["allow-ghsas"] = "any"; },
+  "runtime-only review": ([, , s]) => { delete s.jobs.dependencies.steps.at(-1).with["fail-on-scopes"]; },
+  "warning-only review": ([, , s]) => { s.jobs.dependencies.steps.at(-1).with["warn-only"] = true; },
+  "removed runtime pin": ([w]) => { w.jobs.linux.steps.splice(1, 1); },
+  "removed timezone checks": ([w]) => { w.jobs.safeguards.steps.pop(); },
+  "removed actionlint": ([w]) => { w.jobs.safeguards.steps = w.jobs.safeguards.steps.filter(s => !s.run?.includes("actionlint")); },
 };
 for (const [name, change] of Object.entries(mutations)) {
   test("rejects " + name, () => {

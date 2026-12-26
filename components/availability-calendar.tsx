@@ -71,8 +71,12 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   const shortcut = useSavedDogs();
   const [reuse, setReuse] = useState<SavedDogs | null>(null);
   const [initialDogs, setInitialDogs] = useState<DogDraft[]>([]);
-  const [shortcutStatus, setShortcutStatus] = useState("");
-  const reusing = Boolean(reuse && JSON.stringify(reuse) === JSON.stringify(shortcut.saved));
+  const [notice, setNotice] = useState<{ saved: SavedDogs | null; message: string } | { saved: SavedDogs; capacity: true }>();
+  const preset = JSON.stringify(shortcut.saved);
+  const reusing = Boolean(reuse && JSON.stringify(reuse) === preset);
+  const activeReuse = useRef<SavedDogs | null>(null);
+  useLayoutEffect(() => { activeReuse.current = reuse; }, [reuse]);
+  if (notice && JSON.stringify(notice.saved) !== preset) setNotice(undefined);
   if (reuse && !reusing) {
     // A different tab forgot or replaced the preset. Drop unconfirmed
     // selections, but leave a request already being edited alone.
@@ -80,7 +84,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
     if (!verified) {
       setStay({ ...stay, dogs: 1 });
       setCheck(null);
-      setShortcutStatus("Saved settings changed or expired. Check the number of dogs.");
+      setNotice({ saved: shortcut.saved, message: "Saved settings changed or expired. Check the number of dogs." });
     }
   }
   const [expiredSnapshot, setExpiredSnapshot] = useState<number>();
@@ -139,6 +143,8 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   // the full stay is unresolved, or remove a guest's dogs after an edit.
   const dogLimit = length || firstNight ? (result?.status === "available" ? result.dogLimit : 0) :
     availabilityReady ? serviceLimit : 0;
+  const shortcutStatus = notice && ("message" in notice ? notice.message : notice.saved.dogs.length > dogLimit
+    ? "Your saved group exceeds the current limit. Choose individual dogs on the next step or try other dates." : "");
   const canAddDog = dogs < dogLimit;
   const dogSummary = `${dogs} ${dogs === 1 ? "dog" : "dogs"} selected.`;
   const dogHelp = dogLimit ? `${dogSummary} Maximum ${dogLimit} for ${length || firstNight ? "these dates" : labels[stay.service]}.` :
@@ -199,7 +205,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
         setVerified(null);
         setInitialDogs([]);
         setReuse(null);
-        setShortcutStatus("");
+        setNotice(undefined);
         setStay({ service, first: "", last: "" });
         setWeekly(false);
         setNeverEnds(false);
@@ -290,16 +296,14 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
     try {
       const result = await verifyStay(selected);
       if ("openings" in result) setLastCheck({ publishedAt, openings: result.openings });
+      // Openings belong to the dates, but both success and conflict results
+      // belong to the group that was checked. It may have changed mid-flight.
+      const group = !verified && reusing ? reuse : null;
+      if (group && (activeReuse.current !== group || !shortcut.current(group) ||
+        group.dogs.length !== (selected.dogs ?? 1))) return;
       if (result.status === "available") {
-        if (!verified && reusing && reuse) {
-          // The full stay must pass before any dog answers reach the request.
-          const current = shortcut.current(reuse);
-          if (!current || current.dogs.length !== (selected.dogs ?? 1)) {
-            changeDogCount(1);
-            setShortcutStatus("Saved settings changed or expired. Check the number of dogs.");
-            return;
-          }
-          setInitialDogs(current.dogs.map(draftFromSettings));
+        if (group) {
+          setInitialDogs(group.dogs.map(draftFromSettings));
           setDraftKey(key => key + 1);
         }
         setTimes(permitted);
@@ -315,11 +319,11 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   function reuseDogs() {
     const saved = shortcut.saved && shortcut.current(shortcut.saved);
     if (!saved) {
-      setShortcutStatus("Saved settings changed or expired.");
+      setNotice({ saved: null, message: "Saved settings changed or expired." });
       return;
     }
     if (saved.dogs.length > dogLimit) {
-      setShortcutStatus("Your saved group exceeds the current limit. Choose individual dogs on the next step or try other dates.");
+      setNotice({ saved, capacity: true });
       return;
     }
     changeDogCount(saved.dogs.length);
@@ -338,7 +342,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
 
   function changeDogCount(count: number) {
     setReuse(null);
-    setShortcutStatus("");
+    setNotice(undefined);
     setStay(previous => ({ ...previous, dogs: count }));
     setCheck(null);
     setChanged(false);
@@ -418,7 +422,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
                 </button>
                 <button type="button" className="text-link" aria-label="Forget Saved Details" onClick={() => {
                   if (reusing) changeDogCount(1);
-                  setShortcutStatus(shortcut.forget().message);
+                  setNotice(shortcut.forget());
                 }}>Forget</button>
               </div>}
               <p role="status" id="rebook-status">{shortcutStatus || (reusing
@@ -655,7 +659,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
             setVerified(null);
             setInitialDogs([]);
             setReuse(null);
-            setShortcutStatus("");
+            setNotice(undefined);
             setWeekly(false);
             setNeverEnds(false);
             setDaysSelected([]);

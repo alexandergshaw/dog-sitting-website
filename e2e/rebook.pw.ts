@@ -87,6 +87,7 @@ test('Clear earlier records, preserve unrelated keys and honor forget across tab
   expect(before.session).toEqual({});
   expect(Object.keys(before.local).sort()).toEqual([key, 'unrelated']);
   const tab = await context.newPage();
+  await limit(tab, '2035-05-15', 1);
   await calendar(tab);
   await button(tab, 'Book Again').press('Enter');
   await button(tab, 'Forget Saved Details').press('Enter');
@@ -96,6 +97,47 @@ test('Clear earlier records, preserve unrelated keys and honor forget across tab
   await expect(tab.locator('.booking-paws svg')).toHaveCount(1);
   await expect(page.locator('[name=dogName]')).toHaveValue('Maple');
   expect(await storage(tab)).toEqual({ local: { unrelated: 'keep' }, session: {} });
+
+  await expect(tab.locator('#rebook-status')).toContainText('removed');
+  await button(page, 'Save for Next Time').press('Enter');
+  await expect(button(tab, 'Book Again')).toBeVisible();
+  await expect(tab.locator('#rebook-status')).not.toContainText('removed');
+  await day(tab, 15).press('Enter');
+  await button(tab, 'Book Again').press('Enter');
+  await expect(tab.locator('#rebook-status')).toContainText('exceeds the current limit');
+  await button(tab, 'Clear Dates').press('Enter');
+  await expect(tab.locator('#rebook-status')).not.toContainText('exceeds the current limit');
+
+  // Pause a check for two dogs. The reply legitimately only has one spot,
+  // so the new one-dog selection should still be allowed to continue.
+  await button(tab, 'Book Again').press('Enter');
+  await expect(tab.locator('.booking-paws svg')).toHaveCount(2);
+  await day(tab, 22).press('Enter');
+  await times(tab);
+  await limit(tab, '2035-05-22', 1);
+  const paused = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await tab.route('**/*', async route => {
+    const req = route.request();
+    if (req.method() === 'POST' && req.headers()['next-action'] && req.postData()?.includes('2035-05-22')) {
+      paused.resolve();
+      await release.promise;
+    }
+    await route.fallback();
+  });
+  await button(tab, 'Continue').press('Enter');
+  try {
+    await paused.promise;
+    await button(page, 'Forget Saved Details').press('Enter');
+    await expect(tab.locator('.booking-paws svg')).toHaveCount(1);
+  } finally {
+    release.resolve();
+  }
+  await expect(button(tab, 'Continue')).toBeEnabled();
+  await expect(tab.locator('#booking-request-title')).toHaveCount(0);
+  await button(tab, 'Continue').press('Enter');
+  await expect(dogs(tab)).toHaveCount(1);
+  await expect(tab.locator('[name=dogWeight]')).toHaveValue('');
 });
 
 test('Choose just one dog, keep typed answers, and remove expired data on the next visit', async ({ page }) => {

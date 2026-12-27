@@ -137,7 +137,9 @@ test('Skipped dates survive weekday edits and stay out of the actual weekly requ
   await button(page, 'Edit Dates & Times').press('Enter');
   await expect(restore).toBeVisible();
   await next.press('Enter');
-  await expect(series(page)).toContainText('3 visits');
+  await expect(page.locator('#booking-request-title')).toBeFocused();
+  await expect(page.locator('.booking-summary .booking-visit-list summary')).toContainText('3 visits');
+  await expect(page.locator('.booking-summary .booking-visit-list p')).toHaveText('Tue, May 1 · Tue, May 8 · Tue, May 22');
   await page.getByRole('radio', { name: 'Request by Email' }).press('Space');
   await fillDog(page, 0);
   await fillDog(page, 1);

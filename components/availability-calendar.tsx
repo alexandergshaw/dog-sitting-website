@@ -8,6 +8,7 @@ import { BookingPriceSummary, estimateText } from "./booking-price-summary";
 import { BookingRequestForm } from "./booking-request-form";
 import { BookingDateField, BookingTimeFields } from "./booking-time-fields";
 import { BookingIcon } from "./booking-icon";
+import { respond } from "./interaction-motion";
 import type { BookingHours } from "@/lib/booking-hours";
 import { calendarCheck, dateGuidance, limitingConflict } from "@/lib/booking-date-check";
 import { allowedTimes, bookingTimeIssue, emptyTimes,
@@ -150,6 +151,23 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   const dogHelp = dogLimit ? `${dogSummary} Maximum ${dogLimit} for ${length || firstNight ? "these dates" : labels[stay.service]}.` :
     `${dogSummary} ${conflict ? "Change the dates or reduce the number of dogs." : "No additional spots verified."}`;
   const estimate = length ? estimateText(ongoing?.length ?? length, dogs, prices[stay.service], Boolean(ongoing)) : "";
+  // Only direct edits own the next response. A background refresh or another
+  // tab forgetting saved dogs must update the values without playing anything.
+  const beforeEdit = useRef<{ dogs: number; estimate: string } | null>(null);
+  function markEdit() {
+    beforeEdit.current = { dogs, estimate };
+  }
+  useLayoutEffect(() => {
+    const before = beforeEdit.current;
+    beforeEdit.current = null;
+    const form = dateForm.current;
+    if (!before || !form) return;
+    if (dogs !== before.dogs) {
+      const row = form.querySelector(".booking-paws");
+      if (row) respond(row.lastElementChild, dogs > before.dogs ? "paw" : "tap", { group: row });
+    }
+    if (estimate !== before.estimate) respond(form.querySelector(".booking-price strong + strong"), "settle");
+  });
   const alternative = conflict?.next;
   const canSkip = weeklyMode && !ongoing && conflict && visits.length - conflict.conflicts.length >= 2;
   const canContinue = Boolean(length && hours && !conflict && result?.status !== "invalid");
@@ -261,6 +279,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   }, [timeIssue, step, checking]);
 
   function updateStay(next: BookingStay) {
+    markEdit();
     setStay(next);
     setTimeIssue(null);
     setCheck(null);
@@ -316,7 +335,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
     }
   }
 
-  function reuseDogs() {
+  function reuseDogs(button: HTMLButtonElement) {
     const saved = shortcut.saved && shortcut.current(shortcut.saved);
     if (!saved) {
       setNotice({ saved: null, message: "Saved settings changed or expired." });
@@ -326,6 +345,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
       setNotice({ saved, capacity: true });
       return;
     }
+    respond(button.querySelector("svg"), "tick");
     changeDogCount(saved.dogs.length);
     setReuse(saved);
   }
@@ -341,6 +361,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   }
 
   function changeDogCount(count: number) {
+    markEdit();
     setReuse(null);
     setNotice(undefined);
     setStay(previous => ({ ...previous, dogs: count }));
@@ -417,7 +438,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
             {!verified && (shortcut.saved || shortcutStatus) && <div className="booking-return">
               {shortcut.saved && <div className="booking-saved-actions">
                 <button type="button" className="button" aria-pressed={reusing} aria-describedby="rebook-status"
-                  onClick={() => reusing ? changeDogCount(1) : reuseDogs()}>
+                  onClick={event => reusing ? changeDogCount(1) : reuseDogs(event.currentTarget)}>
                   <BookingIcon name={reusing ? "check" : "bookmark"} />Book Again
                 </button>
                 <button type="button" className="text-link" aria-label="Forget Saved Details" onClick={() => {
@@ -433,7 +454,14 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
               <div className="booking-service-options" role="group" aria-label="Care Service">
                 {(Object.keys(labels) as CareService[]).map(service => (
                   <button key={service} type="button" aria-pressed={stay.service === service}
-                    onClick={() => updateStay({ ...stay, service })}>
+                    onClick={event => {
+                      if (service !== stay.service) {
+                        const icon = event.currentTarget.querySelector("svg");
+                        if (icon && getComputedStyle(icon).display !== "none") respond(icon, "tick");
+                        else respond(event.currentTarget.querySelector("strong"), "settle");
+                      }
+                      updateStay({ ...stay, service });
+                    }}>
                     <BookingIcon name={service} />
                     <strong>{labels[service]}</strong><small>{rates[service]}</small>
                     <span aria-hidden="true"><BookingIcon name="check" /></span>
@@ -441,8 +469,14 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
                 ))}
               </div>
               {stay.service === "daycare" ? <div className="booking-frequency" role="group" aria-label="Daycare Frequency">
-                <button type="button" aria-pressed={!weeklyMode} onClick={() => chooseFrequency(false)}><BookingIcon name="once" />One-Time</button>
-                <button type="button" aria-pressed={weeklyMode} aria-label="Repeat Weekly" onClick={() => chooseFrequency(true)}>
+                <button type="button" aria-pressed={!weeklyMode} onClick={event => {
+                  if (weeklyMode) respond(event.currentTarget.querySelector("svg"), "tick");
+                  chooseFrequency(false);
+                }}><BookingIcon name="once" />One-Time</button>
+                <button type="button" aria-pressed={weeklyMode} aria-label="Repeat Weekly" onClick={event => {
+                  if (!weeklyMode) respond(event.currentTarget.querySelector("svg"), "tick");
+                  chooseFrequency(true);
+                }}>
                   <BookingIcon name="repeat" /><span><span className="booking-repeat-prefix">Repeat </span>Weekly</span>
                 </button>
               </div> : <div className="booking-nights"><BookingIcon name={length ? "time" : "date"} />
@@ -480,6 +514,8 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
                 <div className="booking-weekday-options">
                   {weekdayNames.map((name, index) => <label key={name}>
                     <input type="checkbox" checked={daysSelected.includes(index)} onChange={event => {
+                      markEdit();
+                      respond(event.currentTarget.parentElement?.lastElementChild, "tap");
                       setDaysSelected(event.target.checked ? [...daysSelected, index] : daysSelected.filter(day => day !== index));
                       setTimeIssue(null);
                       setSkipped([]);
@@ -491,9 +527,15 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
                 </div>
               </div>}
               <div className="calendar-heading">
-                <button type="button" onClick={() => setOffset(offset - 1)} disabled={offset === 0} aria-label="Previous Month"><BookingIcon name="previous" /></button>
+                <button type="button" onClick={event => {
+                  respond(event.currentTarget.nextElementSibling, "previous");
+                  setOffset(offset - 1);
+                }} disabled={offset === 0} aria-label="Previous Month"><BookingIcon name="previous" /></button>
                 <h4 aria-live="polite">{monthLabel.format(first)}</h4>
-                <button type="button" onClick={() => setOffset(offset + 1)} disabled={visibleMonth === finalCalendarDate.slice(0, 7)} aria-label="Next Month"><BookingIcon name="next" /></button>
+                <button type="button" onClick={event => {
+                  respond(event.currentTarget.previousElementSibling, "next");
+                  setOffset(offset + 1);
+                }} disabled={visibleMonth === finalCalendarDate.slice(0, 7)} aria-label="Next Month"><BookingIcon name="next" /></button>
               </div>
               <div className="calendar-grid" role="group" aria-label="Day-by-Day Availability"
                 aria-describedby={conflict || check ? "date-check-message" : "calendar-status"}>
@@ -531,7 +573,8 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
                       data-range-position={rangePosition} data-range-before={rangeBefore || undefined}
                       data-range-after={rangeAfter || undefined} aria-pressed={edge || contiguous}
                       aria-label={`${date.slice(0, 4)}, ${dateText(date)}: ${availabilityText}${seriesLabel}${rangeLabel}${extra}`}
-                      onClick={() => {
+                      onClick={event => {
+                        respond(event.currentTarget.querySelector("time"), "tap");
                         if (!ongoing && pickEnd && date >= stay.first && !(stay.service === "boarding" && date === stay.first)) {
                           updateStay({ ...stay, last: date });
                           setPickEnd(false);
@@ -582,12 +625,14 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
                 {canSkip &&
                   <button className="text-link" type="button" onClick={() => {
                     focusAfterCorrection.current = true;
+                    markEdit();
                     setSkipped([...skipped, ...conflict.conflicts.map(item => item.date)]);
                     setCheck(null); setPickEnd(false); setTimeIssue(null);
                   }}>Skip {conflict.conflicts.length === 1 ? "This Visit" : "These Visits"}</button>}
                 {skipped.length > 0 && weeklyMode && <button type="button" className="text-link"
                   onClick={() => {
                     focusAfterCorrection.current = true;
+                    markEdit();
                     setSkipped([]); setCheck(null); setTimeIssue(null);
                   }}>Restore {skipped.length} Skipped {skipped.length === 1 ? "Visit" : "Visits"}</button>}
                 {!availabilityReady && !monthLoading && <button className="text-link" type="button" disabled={refreshing}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { respond } from "./interaction-motion";
 import { SitePhoto } from "@/components/site-photo";
 import { roverUrl } from "@/lib/site";
 import type { CustomerReview } from "@/lib/site-editor";
@@ -12,9 +13,26 @@ function useCarousel(items: readonly { id: string }[]) {
   const indexOf = (id: string | undefined) => Math.max(0, items.findIndex(item => item.id === id));
   const index = indexOf(selected);
   const multiple = items.length > 1;
+  const slide = useRef<HTMLDivElement>(null);
+  const direction = useRef(0);
+
+  useLayoutEffect(() => {
+    const frame = slide.current;
+    if (!frame || !direction.current) return;
+    const forward = direction.current > 0;
+    direction.current = 0;
+    const image = frame.querySelector("img");
+    if (!image) return respond(frame, forward ? "next" : "previous");
+    const show = () => respond(image, forward ? "photoNext" : "photoPrevious");
+    if (image.complete && image.naturalWidth) return show();
+    image.addEventListener("load", show, { once: true });
+    return () => image.removeEventListener("load", show);
+  }, [index]);
 
   function move(delta: number) {
-    if (multiple) setSelected(previous => items[(indexOf(previous) + delta + items.length) % items.length].id);
+    if (!multiple) return;
+    direction.current = delta;
+    setSelected(previous => items[(indexOf(previous) + delta + items.length) % items.length].id);
   }
 
   function startSwipe(event: PointerEvent) {
@@ -36,6 +54,7 @@ function useCarousel(items: readonly { id: string }[]) {
 
   return {
     index,
+    slide,
     move,
     multiple,
     changed: items[index]?.id === selected && selected !== undefined,
@@ -62,7 +81,7 @@ function CarouselControls({ kind, index, total, onMove, announcement }: {
 }
 
 export function HeroPhotos({ photos, hasGallery }: { photos: Photo[]; hasGallery: boolean }) {
-  const { index, move, multiple, changed, position, swipe } = useCarousel(photos);
+  const { index, slide, move, multiple, changed, position, swipe } = useCarousel(photos);
   const photo = photos[index];
   if (!photo) return null;
 
@@ -71,7 +90,7 @@ export function HeroPhotos({ photos, hasGallery }: { photos: Photo[]; hasGallery
       aria-label={multiple ? "Dog Photos" : undefined}>
       <figure className="hero-photo-slide" role={multiple ? "group" : undefined} aria-roledescription={multiple ? "slide" : undefined}
         aria-label={multiple ? position : undefined}>
-        <div className={multiple ? "hero-photo-frame hero-swipe" : "hero-photo-frame"} {...swipe}>
+        <div ref={slide} className={multiple ? "hero-photo-frame hero-swipe" : "hero-photo-frame"} {...swipe}>
           <SitePhoto photo={photo} fill preload={index === 0} sizes="(max-width: 760px) 92vw, (max-width: 1300px) 56vw, 710px" />
         </div>
         <figcaption aria-hidden={!photo.caption || undefined}>{photo.caption || photo.alt}</figcaption>
@@ -96,7 +115,7 @@ function reviewExcerpt(quote: string) {
 }
 
 export function HeroReviews({ reviews }: { reviews: CustomerReview[] }) {
-  const { index, move, multiple, changed, position, swipe } = useCarousel(reviews);
+  const { index, slide, move, multiple, changed, position, swipe } = useCarousel(reviews);
   const review = reviews[index];
   if (!review) return null;
   const { text, shortened } = reviewExcerpt(review.quote);
@@ -104,7 +123,7 @@ export function HeroReviews({ reviews }: { reviews: CustomerReview[] }) {
   return (
     <div className="hero-review" role={multiple ? "group" : undefined} aria-roledescription={multiple ? "carousel" : undefined}
       aria-label={multiple ? "Customer Reviews" : undefined}>
-      <div role={multiple ? "group" : undefined} aria-roledescription={multiple ? "slide" : undefined}
+      <div ref={slide} role={multiple ? "group" : undefined} aria-roledescription={multiple ? "slide" : undefined}
         aria-label={multiple ? position : undefined}>
         <article data-review-id={review.id}>
           <blockquote className={multiple ? "hero-swipe" : undefined} {...swipe}>“{text}”</blockquote>

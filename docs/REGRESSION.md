@@ -3,6 +3,22 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Guest Interaction Feedback
+
+- Run `npm run test:booking` and `npm run test:browsers`. The seven cases in
+  `e2e/motion.pw.ts` run with motion enabled in Chromium, Firefox and WebKit.
+  Existing reduced-motion visual references remain unchanged.
+- Check the [interaction plan](loop/interaction-motion.md). The local Chromium
+  and WebKit runs passed all seven cases per browser. Rapid additions leave
+  only the newest paw moving. A change to reduced motion cancels the response,
+  and forgetting dogs in another tab silently updates the count and price.
+- Use document coordinates for the calendar because focusing a button may
+  scroll the viewport. Hold a press near the edge of a carousel control and
+  verify that its entire hit area remains available through release.
+- Exercise a fresh request only on loopback. Verify the brief marks leave no
+  layout or accessibility change. The heading still describes a pending
+  request. Live checks stop before submission.
+
 ## Returning Customers
 
 - Run `npm run test:paths -- lib/saved-booking-details.test.ts lib/booking-handoff.test.ts`

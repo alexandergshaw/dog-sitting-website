@@ -124,3 +124,20 @@ test("rejects private state and unexpected dependency sources", () => {
   assert.throws(() => check({ resolved: "https://example.invalid/test.tgz" }));
   assert.throws(() => check({ integrity: "" }));
 });
+
+test("only accept named bundled children covered by the verified parent archive", () => {
+  const parent = { resolved: "https://registry.npmjs.org/example/-/example-1.0.0.tgz",
+    integrity: "sha512-" + "b".repeat(86) + "==", bundleDependencies: ["@example/child"] };
+  const child = { version: "1.0.0", inBundle: true };
+  const verify = (upper, lower) => validateLock({ lockfileVersion: 3, packages: {
+    "node_modules/example": upper, "node_modules/example/node_modules/@example/child": lower,
+  } });
+  verify(parent, child);
+  for (const change of [{ bundleDependencies: [] }, { integrity: "" }, { inBundle: true }]) {
+    assert.throws(() => verify({ ...parent, ...change }, child));
+  }
+  for (const change of [{ link: true }, { inBundle: false }, { resolved: "file:other" }]) {
+    assert.throws(() => verify(parent, { ...child, ...change }));
+  }
+  assert.throws(() => validateLock({ lockfileVersion: 3, packages: { "node_modules/example": child } }));
+});

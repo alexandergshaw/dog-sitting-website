@@ -750,7 +750,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .hero .actions .button { padding-inline: .5rem; text-align: center; }
 }
 /* Guest feedback stays within its control. Focus, input and layout are immediate. */
-.booking-paw-trail, .booking-puppy, .booking-heart { display: none; }
+.booking-paw-trail, .booking-heart { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   body:has(.home-opening) :is(#main .button, .site-nav .nav-booking, .hero-carousel-controls button,
       .booking-dog-controls button, .calendar-heading button) {
@@ -764,20 +764,16 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   }
   .booking-saved-details summary svg { transition: rotate 160ms ease-out; }
   .booking-saved-details[open] summary svg { rotate: -12deg; }
-  .booking-receipt h3:has(.booking-paw-trail), .booking-request h3:has(.booking-puppy),
+  .booking-receipt h3:has(.booking-paw-trail),
   .booking-saved-details [role="status"]:has(.booking-heart) { display: flex; align-items: center; }
-  .booking-paw-trail, .booking-puppy, .booking-heart {
+  .booking-paw-trail, .booking-heart {
     display: flex; flex: 1; min-width: 0; height: 0; align-items: center;
     container-type: inline-size; pointer-events: none; color: var(--accent);
   }
-  .booking-paw-trail svg, .booking-puppy svg, .booking-heart svg { display: none; opacity: 0; }
+  .booking-paw-trail svg, .booking-heart svg { display: none; opacity: 0; }
   /* Only use free space after the text, even with enlarged type. */
-  .booking-puppy { height: 36px; margin-block: -18px; overflow: clip; }
   @container (min-width: 32px) {
     .booking-heart svg { display: block; width: 21px; height: 21px; margin-left: 6px; }
-  }
-  @container (min-width: 56px) {
-    .booking-puppy svg { display: block; width: 44px; height: 33px; margin-left: 9px; }
   }
   @container (min-width: 74px) {
     .booking-paw-trail svg {

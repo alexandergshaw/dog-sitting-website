@@ -15,11 +15,11 @@ scenario, the command or observation that checked it, and any coverage gaps.
 - Start a weekly stay and add a weekday. Only newly selected open dates in view
   ripple, in order. Removing a weekday (even after skipping a day and reducing
   the group size) and paging the month add no new cues.
-  Fill a date between selection and Continue. Only a successful retry shows
-  the puppy, once per entry into Request Your Stay. Check the heading name
-  and focus with keyboard navigation. An incomplete save stays quiet, saving
+  Fill a date between selection and Continue. Check that the retry moves focus
+  to the plain Request Your Stay heading without adding an animation. Verify
+  keyboard navigation. An incomplete save stays quiet, saving
   or replacing settings shows one heart, and forgetting them shows none.
-  Repeat the booking with reduced motion and confirm all three cues are absent.
+  Repeat the booking with reduced motion and confirm both cues are absent.
 - Use document coordinates for the calendar because focusing a button may
   scroll the viewport. Hold a press near the edge of a carousel control and
   verify that its entire hit area remains available through release.

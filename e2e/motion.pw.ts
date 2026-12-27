@@ -99,7 +99,6 @@ test('Reduced motion takes effect during an accent and leaves all controls usabl
   await day(page, 8).press('Enter');
   await button(page, 'One-Time').press('Enter');
   await details(page);
-  await expect(page.locator('.booking-puppy')).toBeHidden();
   await fillGuest(page);
   await page.locator('.booking-saved-details summary').press('Enter');
   await button(page, 'Save for Next Time').press('Enter');
@@ -162,33 +161,33 @@ test('Removing a weekday stays quiet when it also restores a skipped visit', asy
   expect((await names(page)).filter(id => id === 'guest-series')).toEqual(before);
 });
 
-test('A puppy greets a successful date check once and leaves typing and group edits alone', async ({ page }) => {
+test('The request heading stays plain and still after a failed date check and successful retry', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await start(page);
   const date = await day(page, 8).locator('time').getAttribute('datetime');
   await day(page, 8).press('Enter');
   await times(page);
   await limit(page, date!, 0);
+  const beforeFailure = await cues(page);
   await button(page, 'Continue').press('Enter');
   await expect(page.getByRole('group', { name: 'Date Check Result' })).toBeVisible();
-  expect(await names(page)).not.toContain('guest-peek');
+  expect(await cues(page)).toEqual(beforeFailure);
   await button(page, 'Clear Dates').press('Enter');
   await day(page, 10).press('Enter');
   await times(page);
+  const beforeSuccess = await cues(page);
   await button(page, 'Continue').press('Enter');
   const title = page.locator('#booking-request-title');
   await expect(title).toBeFocused();
   await expect(title).toHaveAccessibleName('Request Your Stay');
-  const puppy = title.locator('.booking-puppy svg');
-  await expect(puppy).toBeVisible();
-  await expect(puppy).toHaveCSS('opacity', '0');
+  await expect(title.locator('*')).toHaveCount(0);
+  expect(await cues(page)).toEqual(beforeSuccess);
   expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await fillGuest(page);
   await button(page, 'Add Another Dog').press('Enter');
   await expect(page.getByRole('textbox', { name: 'Dog Name' }).nth(1)).toBeFocused();
-  const greetings = (await cues(page)).filter(c => c.id === 'guest-peek');
-  expect(greetings).toHaveLength(1);
-  expect(greetings[0]).toMatchObject({ tag: 'svg', ink: true, duration: 880 });
+  await expect(title.locator('*')).toHaveCount(0);
+  expect(await title.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
 });
 
 test('A heart acknowledges successful local saves and replacements only', async ({ page }) => {

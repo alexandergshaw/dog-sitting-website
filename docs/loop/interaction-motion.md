@@ -23,15 +23,14 @@ Help a guest see what changed while booking a stay. Reuse the site's own ink-blu
 
 ## Second pass · feedback during a booking
 
-The first pass already covers taps, counts, prices, photo navigation and receipts. Keep the next three responses local to a guest's decision. Keep the rest of the page still.
+The first pass already covers taps, counts, prices, photo navigation and receipts. Keep the next two responses local to a guest's decision. Keep the rest of the page still.
 
 | Guest action | Response and acceptance criteria | Research |
 | --- | --- | --- |
 | Add a weekday or start a repeating stay | Turn just the newly added, available ↻ marks in reading order. Limit the gesture to five marks in the visible month, 28 ms apart, finishing within 312 ms. Keep labels, slot counts and hit targets fixed. Skip paging, passive updates and removals. | [Spectrum on choreography](https://spectrum.adobe.com/foundations/motion/choreography) and [Fluent on timing and hierarchy](https://fluent2.microsoft.design/motion/) suggest coordinating a short sequence around one change. |
-| Move past a successful availability check | Let a floppy-eared pup peek up and tilt its head beside Request Your Stay. Keep focus and the summary immediate. Suppress the pup on failures, edits within the step and the receipt. | [Carbon's expressive motion](https://carbondesignsystem.com/elements/motion/overview/) suits an occasional milestone. [Delight by Motion](https://www.tzec.com/files/delight-by-motion-animation-and-microinteractions.pdf) discusses giving everyday actions personality. A friendly greeting here leaves the existing paw trail for a received request. |
 | Save or replace dog settings on this device | Pop a small heart alongside the existing success text. Leave actions stationary. Ignore failures, stale data, removal and other tabs. | A [91-person controlled website study](https://iadisportal.org/digital-library/to-animate-or-not-website-interface-micro-animation-and-user-perceptions) found perceived distraction moderated design ratings. Use spare space and avoid persistent decorations or simultaneous effects on the same button. |
 
-No feedback delays input or the first paint of the result ([web.dev on responsiveness](https://web.dev/articles/inp)). The puppy and heart are original, noninteractive ink drawings. Omit them where space is tight, preserve screen-reader output and respect [reduced motion](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) even mid-gesture. Verify with real browser animations, rapid re-selection, failed checks, a failed save, exact final layout, keyboard and mobile navigation. These sources inform the design. None establish a conversion lift for this site.
+Keep Request Your Stay plain and still on a successful date check. No feedback delays input or the first paint of the result ([web.dev on responsiveness](https://web.dev/articles/inp)). Omit the heart where space is tight, preserve screen-reader output and respect [reduced motion](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) even mid-gesture. Verify with real browser animations, rapid re-selection, failed checks, a failed save, exact final layout, keyboard and mobile navigation. These sources inform the design. None establish a conversion lift for this site.
 
 ## Verification plan
 

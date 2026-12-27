@@ -83,6 +83,12 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   const stayIdentity = stay && JSON.stringify([stay.service, stay.first, stay.last, stay.visits, stay.ongoing]);
   const dogs = stay?.dogs ?? 1;
 
+  // Only a successful date check enters this step. Edits inside it keep it open.
+  const requesting = Boolean(stay) && !receipt;
+  useLayoutEffect(() => {
+    if (requesting) return respond(heading.current?.querySelector(".booking-puppy svg"), "peek");
+  }, [requesting]);
+
   useLayoutEffect(() => {
     if (receipt?.status === "requested") {
       heading.current?.querySelectorAll(".booking-paw-trail svg").forEach((paw, i) => {
@@ -249,7 +255,23 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
 
   return (
     <section className="booking-request" aria-labelledby="booking-request-title">
-      <h3 ref={heading} tabIndex={-1} id="booking-request-title" aria-describedby="booking-request-summary">Request Your Stay</h3>
+      <h3 ref={heading} tabIndex={-1} id="booking-request-title" aria-describedby="booking-request-summary">
+        Request Your Stay
+        <span className="booking-puppy" aria-hidden="true">
+          <svg viewBox="0 0 48 36" focusable="false" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+            <path fill="var(--white)" d="M9 19C9 8 15 4 24 4s15 5 15 15c2 9-5 13-15 13S7 28 9 19Z" />
+            <path d="M17 6Q11 2 5 11T5 22Q11 24 17 6ZM32 6Q39 2 44 13T41 23Q36 21 32 6Z" />
+            <ellipse cx="31" cy="16" rx="5" ry="6" />
+            <g stroke="none">
+              <circle cx="17" cy="16" r="2" />
+              <circle cx="31" cy="16" r="2" fill="var(--white)" />
+              <path d="M20 21C20 18 28 18 28 21Q24 28 20 21Z" />
+            </g>
+            <path d="M19 25Q21 28 24 24Q27 28 29 25" strokeLinecap="round" fill="none" />
+            <path fill="var(--white)" d="M6 32a5 5 0 0 1 10 0q0 2-5 2t-5-2Zm26 0a5 5 0 0 1 10 0q0 2-5 2t-5-2Z" />
+          </svg>
+        </span>
+      </h3>
       <span id="booking-request-summary" hidden>{requestSummary}</span>
       <form className="admin-form booking-details-form" data-channel={channel} onSubmit={event => {
         event.preventDefault();

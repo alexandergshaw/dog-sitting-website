@@ -1,8 +1,8 @@
-import { button, day, details, expect, fillGuest, start, test } from './flow';
+import { button, day, details, expect, fillGuest, limit, start, test, times } from './flow';
 import { pair } from './customer-flow';
 import type { Page } from '@playwright/test';
 
-type Cue = { id: string; tag: string; duration: number; delay: number; ink: boolean };
+type Cue = { id: string; tag: string; duration: number; delay: number; ink: boolean; date?: string };
 type GuestWindow = Window & { cues: Cue[] };
 const cues = (page: Page) => page.evaluate(() => (window as unknown as GuestWindow).cues);
 const names = async (page: Page) => (await cues(page)).map(cue => cue.id);
@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
       if (typeof options === 'object' && options?.id?.startsWith('guest-')) {
         const ink = animation.effect instanceof KeyframeEffect &&
           animation.effect.getKeyframes().some(frame => Number(frame.opacity) > 0);
-        log.push({ id: options.id, tag: this.tagName.toLowerCase(), ink,
+        log.push({ id: options.id, tag: this.tagName.toLowerCase(), ink, date: this.closest('time')?.dateTime,
           duration: Number(options.duration), delay: options.delay ?? 0 });
       }
       return animation;
@@ -95,12 +95,124 @@ test('Reduced motion takes effect during an accent and leaves all controls usabl
   const prior = await cues(page);
   await button(page, 'Remove a Dog').press('Enter');
   await button(page, 'Remove a Dog').press('Enter');
+  await button(page, 'Repeat Weekly').press('Enter');
+  await day(page, 8).press('Enter');
+  await button(page, 'One-Time').press('Enter');
   await details(page);
   await fillGuest(page);
+  await page.locator('.booking-saved-details summary').press('Enter');
+  await button(page, 'Save for Next Time').press('Enter');
+  await expect(button(page, 'Saved for Next Time')).toBeDisabled();
+  await expect(page.locator('.booking-heart')).toBeHidden();
   await button(page, 'Send Booking Request').press('Enter');
   await expect(page.locator('#booking-receipt-title')).toBeFocused();
   await expect(page.locator('.booking-paw-trail')).toBeHidden();
   expect(await cues(page)).toEqual(prior);
+});
+
+test('Weekly visits ripple in order only for newly added days in view', async ({ page }) => {
+  await start(page);
+  const series = async () => (await cues(page)).filter(c => c.id === 'guest-series');
+  const visible = () => page.locator('.calendar-open:enabled .calendar-series-mark')
+    .evaluateAll(marks => marks.map(el => el.closest('time')!.dateTime));
+  await button(page, 'Repeat Weekly').press('Enter');
+  expect(await series()).toEqual([]);
+  await day(page, 8).press('Enter');
+  await expect(page.locator('.booking-visit-list summary')).toContainText('4 visits');
+  const dates = await visible();
+  expect(dates.length).toBeGreaterThanOrEqual(3);
+  const first = await series();
+  expect(first.map(c => c.date)).toEqual(dates);
+  expect(first.map(c => c.delay)).toEqual(dates.map((_, i) => i * 28));
+  expect(first.every(c => c.tag === 'span' && c.duration + c.delay <= 312)).toBe(true);
+  const weekdays = page.locator('.booking-weekday-options input');
+  const extra = weekdays.nth(await weekdays.first().isChecked() ? 1 : 0);
+  await extra.press('Space');
+  const added = (await visible()).filter(date => !dates.includes(date));
+  expect(added.length).toBeGreaterThan(0);
+  expect((await series()).slice(first.length).map(c => c.date)).toEqual(added);
+  const prior = await series();
+  await extra.press('Space');
+  await button(page, 'Next Month').press('Enter');
+  await button(page, 'Previous Month').press('Enter');
+  expect(await visible()).toEqual(dates);
+  expect(await series()).toEqual(prior);
+});
+
+test('Removing a weekday stays quiet when it also restores a skipped visit', async ({ page }) => {
+  await start(page);
+  const skipped = day(page, 15);
+  const date = await skipped.locator('time').getAttribute('datetime');
+  await limit(page, date!, 1);
+  await start(page);
+  await button(page, 'Add a Dog').press('Enter');
+  await button(page, 'Repeat Weekly').press('Enter');
+  await day(page, 8).press('Enter');
+  const weekdays = page.locator('.booking-weekday-options input');
+  const extra = weekdays.nth(await weekdays.first().isChecked() ? 1 : 0);
+  await extra.press('Space');
+  await button(page, 'Skip This Visit').press('Enter');
+  await button(page, 'Remove a Dog').press('Enter');
+  await expect(skipped).toBeEnabled();
+  await expect(skipped).toHaveAttribute('aria-pressed', 'false');
+  const before = (await names(page)).filter(id => id === 'guest-series');
+  await extra.press('Space');
+  await expect(skipped).toHaveAttribute('aria-pressed', 'true');
+  expect((await names(page)).filter(id => id === 'guest-series')).toEqual(before);
+});
+
+test('The request heading stays plain and still after a failed date check and successful retry', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await start(page);
+  const date = await day(page, 8).locator('time').getAttribute('datetime');
+  await day(page, 8).press('Enter');
+  await times(page);
+  await limit(page, date!, 0);
+  const beforeFailure = await cues(page);
+  await button(page, 'Continue').press('Enter');
+  await expect(page.getByRole('group', { name: 'Date Check Result' })).toBeVisible();
+  expect(await cues(page)).toEqual(beforeFailure);
+  await button(page, 'Clear Dates').press('Enter');
+  await day(page, 10).press('Enter');
+  await times(page);
+  const beforeSuccess = await cues(page);
+  await button(page, 'Continue').press('Enter');
+  const title = page.locator('#booking-request-title');
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAccessibleName('Request Your Stay');
+  await expect(title.locator('*')).toHaveCount(0);
+  expect(await cues(page)).toEqual(beforeSuccess);
+  expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await fillGuest(page);
+  await button(page, 'Add Another Dog').press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Dog Name' }).nth(1)).toBeFocused();
+  await expect(title.locator('*')).toHaveCount(0);
+  expect(await title.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test('A heart acknowledges successful local saves and replacements only', async ({ page }) => {
+  await start(page);
+  await details(page);
+  const hearts = async () => (await cues(page)).filter(c => c.id === 'guest-heart');
+  await page.locator('.booking-saved-details summary').press('Enter');
+  await button(page, 'Save for Next Time').press('Enter');
+  await expect(page.getByText(/Enter a valid weight/)).toBeVisible();
+  expect(await hearts()).toEqual([]);
+  await fillGuest(page);
+  await button(page, 'Save for Next Time').press('Enter');
+  await expect(page.locator('.booking-saved-details [role=status]')).toHaveText('Choose Book Again when you return.');
+  const heart = page.locator('.booking-heart svg');
+  await expect(heart).toBeVisible();
+  await expect(heart).toHaveCSS('opacity', '0');
+  expect(await hearts()).toHaveLength(1);
+  await page.getByRole('spinbutton', { name: 'Dog Weight in pounds' }).fill('13');
+  await button(page, 'Replace Saved Settings').press('Enter');
+  await expect(button(page, 'Saved for Next Time')).toBeDisabled();
+  await button(page, 'Forget Saved Details').press('Enter');
+  await expect(heart).toHaveCount(0);
+  const acknowledgments = await hearts();
+  expect(acknowledgments).toHaveLength(2);
+  expect(acknowledgments.every(c => c.tag === 'svg' && c.ink && c.duration === 520)).toBe(true);
 });
 
 test('Mobile receipt leaves three brief prints only after a new request', async ({ page }) => {

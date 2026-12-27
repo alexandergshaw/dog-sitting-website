@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BookingIcon } from "./booking-icon";
 import { respond } from "./interaction-motion";
 import type { DogDraft } from "@/lib/booking-handoff";
@@ -84,7 +84,11 @@ export function SavedBookingDetails({ shortcut, dogs, disabled, onUse }: {
   const { saved } = shortcut;
   // Another tab can replace the dogs while this panel is open. Neither a
   // success message nor the selected indexes belong to the new group.
-  const [notice, setNotice] = useState<{ saved: SavedDogs | null; message: string }>();
+  const [notice, setNotice] = useState<{ saved: SavedDogs | null; message: string; wrote?: boolean }>();
+  const heart = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => {
+    if (notice?.wrote) return respond(heart.current, "heart");
+  }, [notice]);
   const [selection, setSelection] = useState<{ saved: SavedDogs; indexes: number[] }>();
   const preset = JSON.stringify(saved);
   const status = notice && JSON.stringify(notice.saved) === preset ? notice.message : "";
@@ -123,10 +127,9 @@ export function SavedBookingDetails({ shortcut, dogs, disabled, onUse }: {
       </fieldset>}
       <div className="booking-saved-actions">
         {(!saved || !slots) && <button className="text-link" type="button" disabled={Boolean(unchanged)}
-          onClick={event => {
+          onClick={() => {
             const result = shortcut.save(dogs);
-            setNotice(result);
-            if (result.saved && result.saved !== saved) respond(event.currentTarget, "settle");
+            setNotice({ ...result, wrote: Boolean(result.saved && result.saved !== saved) });
           }}>
           {unchanged ? "Saved for Next Time" : saved ? "Replace Saved Settings" : "Save for Next Time"}
         </button>}
@@ -136,7 +139,13 @@ export function SavedBookingDetails({ shortcut, dogs, disabled, onUse }: {
         }}>Forget Saved Details</button>}
       </div>
     </fieldset>
-    <p role="status">{status}</p>
+    <p role="status">{status}{status && notice?.wrote && (
+      <span className="booking-heart" aria-hidden="true">
+        <svg ref={heart} viewBox="0 0 24 24" focusable="false" fill="currentColor">
+          <path d="M12 21C10 19 3 15 3 10a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 5-7 9-9 11Z" />
+        </svg>
+      </span>
+    )}</p>
   </>;
 
   return onUse ? <details className="booking-saved-details">

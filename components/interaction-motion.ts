@@ -6,7 +6,11 @@ const cues = {
     "translateY(-3px) rotate(-16deg) scale(.66)", "translateY(1px) rotate(7deg) scale(1.14)",
     "translateY(-1px) rotate(-3deg) scale(.98)", "none",
   ] },
-  print: { duration: 475, poses: ["scale(.65)", "scale(1.08)", "scale(1)", "scale(.94)"] },
+  print: { duration: 475, poses: ["scale(.65)", "scale(1.08)", "scale(1)", "scale(.94)"], opacity: [0, 1, 1, 0] },
+  series: { duration: 200, poses: ["rotate(-65deg) scale(.8)", "rotate(8deg) scale(1.12)", "none"] },
+  heart: { duration: 520, poses: [
+    "translateY(3px) scale(.45)", "rotate(-9deg) scale(1.1)", "none", "translateY(-1px)", "translateY(-5px) scale(.86)",
+  ], opacity: [0, 1, 1, 1, 0] },
   settle: { duration: 160, poses: ["translateY(2px)", "none"] },
   next: { duration: 185, poses: ["translateX(4px)", "none"] },
   previous: { duration: 185, poses: ["translateX(-4px)", "none"] },
@@ -23,15 +27,16 @@ export function respond(target: Element | null | undefined, cue: keyof typeof cu
   if (!motion?.matches || !motion.addEventListener) return;
   const owner = group ?? target;
   active.get(owner)?.cancel();
-  const { poses, duration } = cues[cue];
+  const spec = cues[cue];
+  const { poses, duration } = spec;
   const frames: Keyframe[] = poses.map(transform => ({ transform }));
+  if ("opacity" in spec) frames.forEach((frame, i) => { frame.opacity = spec.opacity[i]; });
   if (target.tagName === "IMG") frames[0].opacity = .78;
-  if (cue === "print") frames.forEach((frame, i) => { frame.opacity = [0, 1, 1, 0][i]; });
   let animation: Animation;
   try {
     animation = target.animate(frames, {
       id: "guest-" + cue, duration, delay,
-      easing: cue === "print" ? "ease-out" : "cubic-bezier(.22,.7,.32,1)",
+      easing: cue === "print" || cue === "heart" ? "ease-out" : "cubic-bezier(.22,.7,.32,1)",
     });
   } catch {
     // Partial Web Animations support must never interrupt a user action.
@@ -45,4 +50,5 @@ export function respond(target: Element | null | undefined, cue: keyof typeof cu
   };
   motion.addEventListener("change", stop);
   animation.onfinish = animation.oncancel = release;
+  return stop;
 }

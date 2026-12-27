@@ -5,13 +5,21 @@ scenario, the command or observation that checked it, and any coverage gaps.
 
 ## Guest Interaction Feedback
 
-- Run `npm run test:booking` and `npm run test:browsers`. The seven cases in
+- Run `npm run test:booking` and `npm run test:browsers`. The eleven cases in
   `e2e/motion.pw.ts` run with motion enabled in Chromium, Firefox and WebKit.
   Existing reduced-motion visual references remain unchanged.
 - Check the [interaction plan](loop/interaction-motion.md). The local Chromium
-  and WebKit runs passed all seven cases per browser. Rapid additions leave
+  and WebKit checks cover the following behaviors. Rapid additions leave
   only the newest paw moving. A change to reduced motion cancels the response,
   and forgetting dogs in another tab silently updates the count and price.
+- Start a weekly stay and add a weekday. Only newly selected open dates in view
+  ripple, in order. Removing a weekday (even after skipping a day and reducing
+  the group size) and paging the month add no new cues.
+  Fill a date between selection and Continue. Check that the retry moves focus
+  to the plain Request Your Stay heading without adding an animation. Verify
+  keyboard navigation. An incomplete save stays quiet, saving
+  or replacing settings shows one heart, and forgetting them shows none.
+  Repeat the booking with reduced motion and confirm both cues are absent.
 - Use document coordinates for the calendar because focusing a button may
   scroll the viewport. Hold a press near the edge of a carousel control and
   verify that its entire hit area remains available through release.

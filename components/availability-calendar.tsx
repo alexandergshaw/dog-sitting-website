@@ -153,15 +153,31 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   const estimate = length ? estimateText(ongoing?.length ?? length, dogs, prices[stay.service], Boolean(ongoing)) : "";
   // Only direct edits own the next response. A background refresh or another
   // tab forgetting saved dogs must update the values without playing anything.
-  const beforeEdit = useRef<{ dogs: number; estimate: string } | null>(null);
-  function markEdit() {
-    beforeEdit.current = { dogs, estimate };
+  const beforeEdit = useRef<{ dogs: number; estimate: string; marks?: Set<Element> } | null>(null);
+  const ripple = useRef<Array<() => void>>([]);
+  useLayoutEffect(() => () => {
+    ripple.current.splice(0).forEach(stop => stop());
+  }, [visibleMonth, step]);
+  function markEdit(showVisits = false) {
+    const marks = showVisits ? new Set(dateForm.current?.querySelectorAll(".calendar-series-mark")) : undefined;
+    beforeEdit.current = { dogs, estimate, marks };
   }
   useLayoutEffect(() => {
     const before = beforeEdit.current;
     beforeEdit.current = null;
     const form = dateForm.current;
     if (!before || !form) return;
+    // Cells are keyed by date. Only greet visits added by this edit.
+    ripple.current.splice(0).forEach(stop => stop());
+    const previous = before.marks;
+    if (weeklyMode && previous) {
+      const added = Array.from(form.querySelectorAll(".calendar-open:enabled .calendar-series-mark"))
+        .filter(mark => !previous.has(mark));
+      added.slice(0, 5).forEach((mark, i) => {
+        const stop = respond(mark, "series", { delay: i * 28 });
+        if (stop) ripple.current.push(stop);
+      });
+    }
     if (dogs !== before.dogs) {
       const row = form.querySelector(".booking-paws");
       if (row) respond(row.lastElementChild, dogs > before.dogs ? "paw" : "tap", { group: row });
@@ -278,8 +294,8 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
     }
   }, [timeIssue, step, checking]);
 
-  function updateStay(next: BookingStay) {
-    markEdit();
+  function updateStay(next: BookingStay, showVisits = next.first !== stay.first || next.last !== stay.last) {
+    markEdit(showVisits && next.service === "daycare");
     setStay(next);
     setTimeIssue(null);
     setCheck(null);
@@ -413,7 +429,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
     setWeekly(next);
     setNeverEnds(false);
     const first = stay.first;
-    updateStay({ ...stay, last: next && isCalendarDay(first) ? advanceBookingDate(first, 27) : first });
+    updateStay({ ...stay, last: next && isCalendarDay(first) ? advanceBookingDate(first, 27) : first }, next);
     if (next && isCalendarDay(first) && !daysSelected.length) setDaysSelected([weekday(first)]);
   }
 
@@ -508,13 +524,14 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
                   <label className="booking-never-ends"><input type="checkbox" checked={neverEnds} onChange={event => {
                     setNeverEnds(event.target.checked);
                     setPickEnd(false);
-                    updateStay(stay);
+                    updateStay(stay, event.target.checked);
                   }} /><span>Never Ends</span></label>
                 </div>
                 <div className="booking-weekday-options">
                   {weekdayNames.map((name, index) => <label key={name}>
                     <input type="checkbox" checked={daysSelected.includes(index)} onChange={event => {
-                      markEdit();
+                      // Removing a weekday can also reset old skips. Keep that change quiet.
+                      markEdit(event.target.checked);
                       respond(event.currentTarget.parentElement?.lastElementChild, "tap");
                       setDaysSelected(event.target.checked ? [...daysSelected, index] : daysSelected.filter(day => day !== index));
                       setTimeIssue(null);
@@ -574,7 +591,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
                       data-range-after={rangeAfter || undefined} aria-pressed={edge || contiguous}
                       aria-label={`${date.slice(0, 4)}, ${dateText(date)}: ${availabilityText}${seriesLabel}${rangeLabel}${extra}`}
                       onClick={event => {
-                        respond(event.currentTarget.querySelector("time"), "tap");
+                        if (!weeklyMode) respond(event.currentTarget.querySelector("time"), "tap");
                         if (!ongoing && pickEnd && date >= stay.first && !(stay.service === "boarding" && date === stay.first)) {
                           updateStay({ ...stay, last: date });
                           setPickEnd(false);
@@ -632,7 +649,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
                 {skipped.length > 0 && weeklyMode && <button type="button" className="text-link"
                   onClick={() => {
                     focusAfterCorrection.current = true;
-                    markEdit();
+                    markEdit(true);
                     setSkipped([]); setCheck(null); setTimeIssue(null);
                   }}>Restore {skipped.length} Skipped {skipped.length === 1 ? "Visit" : "Visits"}</button>}
                 {!availabilityReady && !monthLoading && <button className="text-link" type="button" disabled={refreshing}

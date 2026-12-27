@@ -30,6 +30,13 @@ export default class RequiredReporter implements Reporter {
     const issues = [];
     for (const name of projects) {
       const project = this.suite.suites.find(s => s.project()?.name === name);
+      if (!project || !required[name]) {
+        issues.push('Missing or unregistered project: ' + name);
+        continue;
+      }
+      if (project.project()?.retries !== 0 || project.project()?.repeatEach !== 1) {
+        issues.push('The release suite requires one attempt per scenario: ' + name);
+      }
       const tests = project?.allTests() ?? [];
       if (name === 'visual' && project?.project()?.ignoreSnapshots) {
         issues.push('Visual comparisons cannot be disabled');
@@ -49,7 +56,22 @@ export default class RequiredReporter implements Reporter {
         if (scans[file]) {
           const reports = cases.flatMap(t => t.results.flatMap(r => r.attachments))
             .filter(a => a.contentType === 'application/json' && a.name.endsWith('.json'));
-          if (reports.length < scans[file]) issues.push(name + ' requires ' + scans[file] + ' axe reports from ' + file);
+          const states = new Set(cases.flatMap(t => t.results.flatMap(r => r.attachments
+            .filter(a => a.contentType === 'application/json' && a.name.endsWith('.json'))
+            .map(a => t.id + ':' + a.name))));
+          if (states.size < scans[file] || states.size !== reports.length) {
+            issues.push(name + ' requires ' + scans[file] + ' distinct axe reports from ' + file);
+          }
+          for (const report of reports) {
+            try {
+              const scan = JSON.parse(report.body?.toString('utf8') ?? '');
+              if (!Array.isArray(scan.incomplete) || !Array.isArray(scan.violations) || scan.violations.length) {
+                issues.push('Missing or failing axe results: ' + report.name);
+              }
+            } catch {
+              issues.push('Unreadable axe results: ' + report.name);
+            }
+          }
         }
       }
       for (const test of tests) {

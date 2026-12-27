@@ -3,6 +3,27 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Keeping skipped weekly visits
+
+- In the guest calendar, keep exceptions by date within the current finite
+  daycare series. Adding or removing a weekday, rechecking the same service,
+  editing dog count or revisiting dates must never undo an exception. Turning
+  a weekday off hides its exceptions. Turning it back on reapplies them.
+- Count and restore only exceptions on selected weekdays. Restoring an
+  unavailable visit must recheck capacity and block Continue. Keep skips
+  within an edited date range. A fresh series, another service, a frequency
+  change, Never Ends or Clear Dates starts with no skips.
+- Use the isolated server to test two dogs on Tuesdays and Thursdays with
+  one spot on May 15, 2035. Verify calendar selection, focus, series totals,
+  request summary and exact queued dates after edits. Check multiple skips,
+  explicit restore and new-series boundaries. Run `npm run test:booking` and
+  `npm run test:browsers`. Keep real capacity and customer data untouched.
+- Before the fix, the three focused Playwright cases failed in Chromium.
+  Adding Friday yielded 12 visits instead of 11, hiding a weekday erased
+  the restore option for a different day, and removing a weekday reselected
+  a skipped date. The corrected cases passed in Chromium and WebKit, including
+  a pending two-dog request for only May 1, 8 and 22 at a total of $120.
+
 ## Guest Interaction Feedback
 
 - Run `npm run test:booking` and `npm run test:browsers`. The eleven cases in

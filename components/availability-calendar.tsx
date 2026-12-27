@@ -118,9 +118,13 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
   const weeklyThrough = isCalendarDay(stay.first) ? advanceBookingDate(stay.first, weeklyDaycareLimit - 1) : undefined;
   const ongoing = weeklyMode && neverEnds ? [...daysSelected].sort((a, b) => a - b) : undefined;
   const seriesStart = ongoing && weeklyThrough ? weeklyVisitDates(stay.first, weeklyThrough, ongoing)[0] : stay.first;
+  // A weekday can be switched off and back on. Keep its skipped dates in the
+  // draft, but only count or restore the ones in the current selection.
+  const scheduled = weeklyMode && !ongoing && weeklyThrough && stay.last <= weeklyThrough ?
+    datesInRange(stay.first, stay.last, today).filter(date => daysSelected.includes(weekday(date))) : [];
+  const activeSkips = skipped.filter(date => scheduled.includes(date));
   const visits = ongoing && seriesStart ? weeklyVisitDates(seriesStart, advanceBookingDate(seriesStart, weeklyDaycareLimit - 1), ongoing) :
-    weeklyMode && !ongoing && weeklyThrough && stay.last <= weeklyThrough ?
-      datesInRange(stay.first, stay.last, today).filter(date => daysSelected.includes(weekday(date)) && !skipped.includes(date)) : [];
+    scheduled.filter(date => !skipped.includes(date));
   const visitWeekdays = new Set(visits.map(weekday));
   const selection: BookingStay = weeklyMode ? {
     service: "daycare", first: visits[0] ?? "", last: visits.at(-1) ?? "", visits, dogs, ...(ongoing && { ongoing }),
@@ -234,6 +238,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
       window.history.replaceState(null, "", "#availability");
       document.getElementById("availability")?.focus({ preventScroll: true });
       if (checkInFlight.current || requestSending.current) return;
+      if (requestReceived.current || service !== stay.service) setSkipped([]);
       if (requestReceived.current) {
         requestReceived.current = false;
         setVerified(null);
@@ -258,7 +263,6 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
       setCheck(null);
       setDogCountStatus("");
       setChanged(false);
-      setSkipped([]);
     }
     // Native links also work when the visitor clicks before React is ready.
     const initialLink = window.setTimeout(chooseService, 0);
@@ -267,7 +271,7 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
       window.clearTimeout(initialLink);
       window.removeEventListener("hashchange", chooseService);
     };
-  }, [step]);
+  }, [step, stay.service]);
 
   useEffect(() => {
     if (step === "dates" && editFocus.current) {
@@ -294,13 +298,19 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
     }
   }, [timeIssue, step, checking]);
 
-  function updateStay(next: BookingStay, showVisits = next.first !== stay.first || next.last !== stay.last) {
+  function updateStay(next: BookingStay, {
+    showVisits = next.first !== stay.first || next.last !== stay.last, resetSeries = false,
+  } = {}) {
     markEdit(showVisits && next.service === "daycare");
     setStay(next);
     setTimeIssue(null);
     setCheck(null);
     setChanged(false);
-    setSkipped([]);
+    if (resetSeries || next.service !== stay.service || !next.first) {
+      setSkipped([]);
+    } else if (skipped.length && next.last >= next.first) {
+      setSkipped(skipped.filter(date => date >= next.first && date <= next.last));
+    }
   }
 
   function showDateMonth(date: string) {
@@ -429,7 +439,8 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
     setWeekly(next);
     setNeverEnds(false);
     const first = stay.first;
-    updateStay({ ...stay, last: next && isCalendarDay(first) ? advanceBookingDate(first, 27) : first }, next);
+    updateStay({ ...stay, last: next && isCalendarDay(first) ? advanceBookingDate(first, 27) : first },
+      { showVisits: next, resetSeries: true });
     if (next && isCalendarDay(first) && !daysSelected.length) setDaysSelected([weekday(first)]);
   }
 
@@ -524,18 +535,16 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
                   <label className="booking-never-ends"><input type="checkbox" checked={neverEnds} onChange={event => {
                     setNeverEnds(event.target.checked);
                     setPickEnd(false);
-                    updateStay(stay, event.target.checked);
+                    updateStay(stay, { showVisits: event.target.checked, resetSeries: true });
                   }} /><span>Never Ends</span></label>
                 </div>
                 <div className="booking-weekday-options">
                   {weekdayNames.map((name, index) => <label key={name}>
                     <input type="checkbox" checked={daysSelected.includes(index)} onChange={event => {
-                      // Removing a weekday can also reset old skips. Keep that change quiet.
                       markEdit(event.target.checked);
                       respond(event.currentTarget.parentElement?.lastElementChild, "tap");
                       setDaysSelected(event.target.checked ? [...daysSelected, index] : daysSelected.filter(day => day !== index));
                       setTimeIssue(null);
-                      setSkipped([]);
                       setCheck(null);
                       setChanged(false);
                     }} />
@@ -646,12 +655,13 @@ export function AvailabilityCalendar({ today, slots, limits, publishedAt, canReq
                     setSkipped([...skipped, ...conflict.conflicts.map(item => item.date)]);
                     setCheck(null); setPickEnd(false); setTimeIssue(null);
                   }}>Skip {conflict.conflicts.length === 1 ? "This Visit" : "These Visits"}</button>}
-                {skipped.length > 0 && weeklyMode && <button type="button" className="text-link"
+                {activeSkips.length > 0 && <button type="button" className="text-link"
                   onClick={() => {
                     focusAfterCorrection.current = true;
                     markEdit(true);
-                    setSkipped([]); setCheck(null); setTimeIssue(null);
-                  }}>Restore {skipped.length} Skipped {skipped.length === 1 ? "Visit" : "Visits"}</button>}
+                    setSkipped(skipped.filter(date => !activeSkips.includes(date)));
+                    setCheck(null); setTimeIssue(null);
+                  }}>Restore {activeSkips.length} Skipped {activeSkips.length === 1 ? "Visit" : "Visits"}</button>}
                 {!availabilityReady && !monthLoading && <button className="text-link" type="button" disabled={refreshing}
                   onClick={() => {
                     focusAfterCorrection.current = true;

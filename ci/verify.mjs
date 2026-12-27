@@ -21,6 +21,19 @@ export function validateLock(lock) {
   assert.equal(lock.lockfileVersion, 3);
   for (const [name, pkg] of Object.entries(lock.packages)) {
     if (!name) continue;
+    // npm records bundled children without a second download. Their bytes
+    // belong to the parent tarball, which must pass the registry and hash
+    // checks below. A standalone package cannot exempt itself via inBundle.
+    if (pkg.inBundle === true) {
+      const split = name.lastIndexOf("/node_modules/");
+      const parent = lock.packages[name.slice(0, split)];
+      const child = name.slice(split + "/node_modules/".length);
+      assert(split > 0 && parent?.inBundle !== true && Array.isArray(parent?.bundleDependencies) &&
+        parent.bundleDependencies.includes(child) && !("resolved" in pkg) && !("integrity" in pkg) &&
+        !pkg.link, "Unverified bundled dependency: " + name);
+      continue;
+    }
+    assert(typeof pkg.resolved === "string" && !pkg.link, "Unresolved or linked dependency: " + name);
     const url = new URL(pkg.resolved);
     assert(url.origin === "https://registry.npmjs.org" && !url.username && !url.password &&
       !url.hash && !url.search && url.pathname.endsWith(".tgz"), "Unexpected package source: " + name);

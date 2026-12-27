@@ -139,7 +139,7 @@ test('Weekly visits ripple in order only for newly added days in view', async ({
   expect(await series()).toEqual(prior);
 });
 
-test('Removing a weekday stays quiet when it also restores a skipped visit', async ({ page }) => {
+test('Removing a weekday leaves skipped visits unselected and still until explicitly restored', async ({ page }) => {
   await start(page);
   const skipped = day(page, 15);
   const date = await skipped.locator('time').getAttribute('datetime');
@@ -157,8 +157,13 @@ test('Removing a weekday stays quiet when it also restores a skipped visit', asy
   await expect(skipped).toHaveAttribute('aria-pressed', 'false');
   const before = (await names(page)).filter(id => id === 'guest-series');
   await extra.press('Space');
-  await expect(skipped).toHaveAttribute('aria-pressed', 'true');
+  await expect(skipped).toHaveAttribute('aria-pressed', 'false');
+  await expect(button(page, 'Continue')).toHaveAccessibleDescription(/\$60\.00/);
   expect((await names(page)).filter(id => id === 'guest-series')).toEqual(before);
+  await button(page, 'Restore 1 Skipped Visit').press('Enter');
+  await expect(skipped).toHaveAttribute('aria-pressed', 'true');
+  await expect(button(page, 'Continue')).toHaveAccessibleDescription(/\$80\.00/);
+  expect((await names(page)).filter(id => id === 'guest-series')).toHaveLength(before.length + 1);
 });
 
 test('The request heading stays plain and still after a failed date check and successful retry', async ({ page }) => {

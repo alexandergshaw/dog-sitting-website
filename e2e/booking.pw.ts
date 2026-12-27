@@ -1,4 +1,5 @@
 import { button, day, details, expect, fillGuest, limit, start, test, times } from './flow';
+import { choose, fillDog, limited, send, series } from './customer-flow';
 
 for (const boarding of [true, false]) {
   test((boarding ? 'Boarding' : 'Daycare') + ' respects the service limit on every activation', async ({ page }) => {
@@ -101,6 +102,85 @@ test('Weekly daycare switches from a finite estimate to ongoing weekly pricing',
   await expect(button(page, 'Continue')).toHaveAccessibleDescription(/per week.*\$20\.00/i);
   await button(page, 'Add a Dog').press('Space');
   await expect(button(page, 'Continue')).toHaveAccessibleDescription(/per week.*\$40\.00/i);
+});
+
+test('Skipped dates survive weekday edits and stay out of the actual weekly request', async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await limit(page, limited, 1);
+  await choose(page, 'weekly', 2);
+  await button(page, 'Skip This Visit').press('Enter');
+  const restore = button(page, 'Restore 1 Skipped Visit');
+  const tuesday = page.getByRole('checkbox', { name: 'Tuesday' });
+  const friday = page.getByRole('checkbox', { name: 'Friday' });
+  const next = button(page, 'Continue');
+  await friday.press('Space');
+  await expect(friday).toBeFocused();
+  await expect(series(page)).toContainText('11 visits');
+  await expect(next).toHaveAccessibleDescription(/\$440\.00/);
+  await tuesday.press('Space');
+  await expect(series(page)).toContainText('8 visits');
+  await expect(restore).toHaveCount(0);
+  await tuesday.press('Space');
+  await expect(restore).toBeVisible();
+  await friday.press('Space');
+  await page.getByRole('checkbox', { name: 'Thursday' }).press('Space');
+  await button(page, /Doggy Daycare/).press('Enter');
+  await page.getByRole('link', { name: 'Check Daycare Dates' }).press('Enter');
+  await expect(page).toHaveURL(/#availability$/);
+  await expect(restore).toBeVisible();
+  await expect(day(page, 15)).toHaveAttribute('aria-pressed', 'false');
+  await expect(day(page, 15).locator('.calendar-series-mark')).toHaveCount(0);
+  await expect(series(page)).toContainText('3 visits');
+  await expect(next).toHaveAccessibleDescription(/\$120\.00/);
+  await next.press('Enter');
+  await expect(page.locator('#booking-request-title')).toBeFocused();
+  await button(page, 'Edit Dates & Times').press('Enter');
+  await expect(restore).toBeVisible();
+  await next.press('Enter');
+  await expect(page.locator('#booking-request-title')).toBeFocused();
+  await expect(page.locator('.booking-summary .booking-visit-list summary')).toContainText('3 visits');
+  await expect(page.locator('.booking-summary .booking-visit-list p')).toHaveText('Tue, May 1 · Tue, May 8 · Tue, May 22');
+  await page.getByRole('radio', { name: 'Request by Email' }).press('Space');
+  await fillDog(page, 0);
+  await fillDog(page, 1);
+  await page.locator('[name=email]').fill('guest@example.invalid');
+  await expect(send(page)).toHaveAccessibleDescription(/\$120\.00/);
+  await send(page).press('Enter');
+  await expect(page.locator('#booking-receipt-title')).toBeFocused();
+  const { queue, writes } = await (await request.get('/_fixture')).json();
+  expect(writes).toEqual([]);
+  expect(queue).toHaveLength(1);
+  expect(queue[0]).toMatchObject({ status: 'pending', dogs: 2, first: '2035-05-01', last: '2035-05-22',
+    visits: ['2035-05-01', '2035-05-08', '2035-05-22'] });
+});
+
+test('Restore only returns active weekday skips and rechecks their capacity', async ({ page }) => {
+  await limit(page, limited, 1);
+  await limit(page, '2035-05-17', 1);
+  await choose(page, 'weekly', 2);
+  const thursday = page.getByRole('checkbox', { name: 'Thursday' });
+  const next = button(page, 'Continue');
+  await button(page, 'Skip These Visits').press('Enter');
+  await expect(button(page, 'Restore 2 Skipped Visits')).toBeVisible();
+  await thursday.press('Space');
+  await button(page, 'Restore 1 Skipped Visit').press('Enter');
+  await expect(page.locator('#calendar-guidance')).toBeFocused();
+  await expect(day(page, 15)).toHaveAttribute('data-conflict', 'true');
+  await expect(next).toBeDisabled();
+  await thursday.press('Space');
+  await expect(day(page, 17)).toHaveAttribute('aria-pressed', 'false');
+  await expect(button(page, 'Restore 1 Skipped Visit')).toBeVisible();
+  await button(page, 'Skip This Visit').press('Enter');
+  await expect(series(page)).toContainText('6 visits');
+  await expect(next).toBeEnabled();
+  await page.getByLabel('Repeats Through', { exact: true }).fill('2035-05-16');
+  await expect(button(page, 'Restore 1 Skipped Visit')).toBeVisible();
+  await expect(day(page, 15)).toHaveAttribute('aria-pressed', 'false');
+  await button(page, 'Clear Dates').press('Enter');
+  await day(page, 1).press('Enter');
+  await expect(button(page, /Restore .*Skipped/)).toHaveCount(0);
+  await expect(button(page, 'Skip These Visits')).toBeVisible();
+  await expect(next).toBeDisabled();
 });
 
 test('Rover uses its own rates and leaves the local queue empty', async ({ page, request }) => {

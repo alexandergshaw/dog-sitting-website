@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BookingIcon } from "./booking-icon";
+import { respond } from "./interaction-motion";
 import type { DogDraft } from "@/lib/booking-handoff";
 import { dogSettings, draftFromSettings, readDogs, savedDogsKey, saveDogs, type SavedDogs } from "@/lib/saved-booking-details";
 
@@ -122,7 +123,11 @@ export function SavedBookingDetails({ shortcut, dogs, disabled, onUse }: {
       </fieldset>}
       <div className="booking-saved-actions">
         {(!saved || !slots) && <button className="text-link" type="button" disabled={Boolean(unchanged)}
-          onClick={() => setNotice(shortcut.save(dogs))}>
+          onClick={event => {
+            const result = shortcut.save(dogs);
+            setNotice(result);
+            if (result.saved && result.saved !== saved) respond(event.currentTarget, "settle");
+          }}>
           {unchanged ? "Saved for Next Time" : saved ? "Replace Saved Settings" : "Save for Next Time"}
         </button>}
         {saved && <button className="text-link" type="button" onClick={() => {

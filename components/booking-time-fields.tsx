@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { bookingDateText, isCalendarDay } from "@/lib/availability";
 import { BookingIcon } from "./booking-icon";
+import { respond } from "./interaction-motion";
 import { ongoingHandoffTimeAllowed } from "@/lib/booking-details";
 import { timeOptions, withinBookingHours, type BookingHours } from "@/lib/booking-hours";
 import type { HandoffTimes } from "@/lib/booking-handoff";
@@ -45,7 +46,10 @@ export function BookingTimeFields({ firstDate, lastDate, times, hours, ongoing, 
       <BookingIcon name="time" />
       <select name={field} aria-label={label} value={times[field]} required disabled={!hours} aria-invalid={issue?.field === field || undefined}
         aria-describedby={issue?.field === field ? "booking-time-error" : "booking-time-help"}
-        onChange={event => onChange({ ...times, [field]: event.target.value })}>
+        onChange={event => {
+          respond(event.currentTarget.previousElementSibling, "tick");
+          onChange({ ...times, [field]: event.target.value });
+        }}>
         <option value="">Select time</option>
         {hours && timeOptions.filter(option => withinBookingHours(hours, field, option.value)).map(option => <option key={option.value} value={option.value}
           disabled={!ongoingHandoffTimeAllowed(ongoing, option.value)}>{option.label}</option>)}

@@ -10,6 +10,7 @@ import { bookingFollowUp } from "@/lib/booking-channels";
 import { contactPhone, nextdoorUrl, roverUrl } from "@/lib/site";
 import { BookingPriceSummary, estimateText } from "./booking-price-summary";
 import { BookingIcon } from "./booking-icon";
+import { respond } from "./interaction-motion";
 import { SavedBookingDetails, type DogShortcut } from "./saved-booking-details";
 import { bookingPhone, bookingPhoneError, bookingPhoneExample } from "@/lib/booking-phone";
 import { CopyBookingMessage } from "./copy-booking-message";
@@ -82,6 +83,14 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   const stayIdentity = stay && JSON.stringify([stay.service, stay.first, stay.last, stay.visits, stay.ongoing]);
   const dogs = stay?.dogs ?? 1;
 
+  useLayoutEffect(() => {
+    if (receipt?.status === "requested") {
+      heading.current?.querySelectorAll(".booking-paw-trail svg").forEach((paw, i) => {
+        respond(paw, "print", { delay: i * 80 });
+      });
+    }
+  }, [receipt]);
+
   useEffect(() => {
     const target = heading.current;
     if (!stayIdentity || !target) return;
@@ -93,7 +102,12 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   useEffect(() => { if (message) error.current?.focus(); }, [message]);
   useEffect(() => {
     const index = focusDog.current;
-    if (index !== null && index < dogs) dogNameInputs.current[index]?.focus();
+    if (index !== null && index < dogs) {
+      const input = dogNameInputs.current[index];
+      input?.focus();
+      respond(input?.closest(".booking-dog")?.querySelector(".booking-dog-heading strong"), "settle");
+      respond(input?.form?.querySelector(".booking-price strong + strong"), "settle");
+    }
     focusDog.current = null;
   }, [dogs]);
   useLayoutEffect(() => () => { copyAttempt.current = null; }, [stay]);
@@ -201,6 +215,9 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
     <section className="booking-receipt" aria-labelledby="booking-receipt-title">
       <h3 ref={heading} tabIndex={-1} id="booking-receipt-title" aria-describedby="booking-decision">
         {receipt.status === "already-requested" ? "Request Already on File" : "Request Received"}
+        {receipt.status === "requested" && <span className="booking-paw-trail" aria-hidden="true">
+          <BookingIcon name="paw" /><BookingIcon name="paw" /><BookingIcon name="paw" />
+        </span>}
       </h3>
       <p>{label} · {dates}{dogs > 1 && ` · ${dogs} dogs`}</p>
       {stay.visits && <div className="booking-series-details">
@@ -316,7 +333,8 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
           <div className="booking-channel-list">{channels.map(option => (
             <label className="booking-channel" key={option.id}>
               <input type="radio" name="booking-channel" value={option.id} checked={channel === option.id}
-                aria-label={option.label} aria-describedby={`booking-channel-${option.id}-help`} onChange={() => {
+                aria-label={option.label} aria-describedby={`booking-channel-${option.id}-help`} onChange={event => {
+                  respond(event.currentTarget.nextElementSibling, "tap");
                   resetCopy();
                   setMessage("");
                   if (option.id === "rover") onClearDogCountStatus();
@@ -376,8 +394,11 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
                     <div>
                       {["yes", "no"].map(value => <label key={value}>
                         <input name={index === 0 ? "crateTrained" : `crateTrained-${index}`} type="radio" autoComplete="off" value={value} required checked={dog.crateTrained === value}
-                          onChange={() => updateDog(index, "crateTrained", value)} />
-                        {dog.crateTrained === value && <BookingIcon name="check" />}{value === "yes" ? "Yes" : "No"}
+                          onChange={event => {
+                            respond(event.currentTarget.parentElement?.querySelector("span"), "tap");
+                            updateDog(index, "crateTrained", value);
+                          }} />
+                        {dog.crateTrained === value && <BookingIcon name="check" />}<span>{value === "yes" ? "Yes" : "No"}</span>
                       </label>)}
                     </div>
                   </div>

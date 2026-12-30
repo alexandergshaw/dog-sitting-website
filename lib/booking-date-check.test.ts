@@ -38,9 +38,9 @@ describe("guest date guidance", () => {
     expect(hint("")).toContain("pickup date");
     expect(hint(stay.first)).toContain("after");
     expect(hint("2027-01-28")).toContain("after");
-    expect(hint("2027-06-01")).toContain("92 nights");
+    expect(prompt({ ...stay, last: "2027-06-01" })).toBe("122 nights selected.");
     expect(hint(stay.last, true)).toContain("Repeat On");
     expect(hint(stay.last, true, 1)).toContain("two visits");
-    expect(hint("2027-06-01", true, 1)).toContain("eight weeks");
+    expect(hint("2027-06-01", true, 1)).toContain("two visits");
   });
 });

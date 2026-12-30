@@ -10,7 +10,8 @@ export type CareService = "daycare" | "boarding";
 export type BookingStay = { service: CareService; first: string; last: string; visits?: string[]; ongoing?: number[]; dogs?: number };
 export type BookingConflict = { date: string; reason: "full" | "unknown" } |
   { date: string; reason: "insufficient"; available: number };
-export const weeklyDaycareLimit = 56;
+// Only Never Ends needs a finite preview. Fixed series use their selected end.
+export const ongoingPreviewDays = 56;
 export type BookingDateRange = Pick<BookingStay, "first" | "last">;
 export const finalCalendarDate = "9999-12-31";
 export type BookedDogs = { service?: CareService; dogs?: number };
@@ -34,12 +35,14 @@ export function isCalendarDay(value: string): boolean {
   return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
 }
 
+export function calendarDayCount(start: string, end: string, today: string) {
+  if (!isCalendarDay(start) || !isCalendarDay(end) || start < today || end < start) return 0;
+  return (Date.parse(end) - Date.parse(start)) / 86_400_000 + 1;
+}
+
 export function datesInRange(start: string, end: string, today: string): string[] {
-  if (!isCalendarDay(start) || !isCalendarDay(end) || start < today || end < start) return [];
-  const first = Date.parse(start + "T00:00:00Z");
-  const last = Date.parse(end + "T00:00:00Z");
-  const days = (last - first) / 86_400_000 + 1;
-  if (days > 366) return [];
+  const days = calendarDayCount(start, end, today);
+  const first = Date.parse(start);
   return Array.from({ length: days }, (_, index) =>
     new Date(first + index * 86_400_000).toISOString().slice(0, 10));
 }
@@ -112,15 +115,15 @@ export function stayLength(stay: BookingStay, today: string): number | null {
   if (stay.dogs !== undefined && !validDogCount(stay.dogs)) return null;
   if (stay.ongoing !== undefined && (stay.service !== "daycare" || !isCalendarDay(stay.first) ||
       !validRecurringWeekdays(stay.ongoing) || !Array.isArray(stay.visits) ||
-      weeklyVisitDates(stay.first, advanceBookingDate(stay.first, weeklyDaycareLimit - 1), stay.ongoing).join() !== stay.visits?.join())) return null;
+      weeklyVisitDates(stay.first, advanceBookingDate(stay.first, ongoingPreviewDays - 1), stay.ongoing).join() !== stay.visits?.join())) return null;
   if (stay.visits !== undefined) {
     return stay.service === "daycare" && validDaycareVisits(stay.visits, today) &&
       stay.visits[0] === stay.first && stay.visits.at(-1) === stay.last ? stay.visits.length : null;
   }
-  const days = datesInRange(stay.first, stay.last, today).length;
+  const days = calendarDayCount(stay.first, stay.last, today);
   if (!days) return null;
   const length = days - (stay.service === "boarding" ? 1 : 0);
-  return length >= 1 && length <= 92 ? length : null;
+  return length >= 1 ? length : null;
 }
 
 export function bookingWeekday(date: string) {
@@ -133,7 +136,18 @@ export function validRecurringWeekdays(value: unknown): value is number[] {
 }
 
 export function weeklyVisitDates(first: string, last: string, weekdays: number[]) {
-  return datesInRange(first, last, first).filter(date => date < finalCalendarDate && weekdays.includes(bookingWeekday(date)));
+  const days = calendarDayCount(first, last, first);
+  if (!days || !weekdays.length) return [];
+  const start = Date.parse(first);
+  const weekday = bookingWeekday(first);
+  const visits: string[] = [];
+  for (let i = 0; i < days; i++) {
+    if (weekdays.includes((weekday + i) % 7)) {
+      const date = new Date(start + i * 86_400_000).toISOString().slice(0, 10);
+      if (date < finalCalendarDate) visits.push(date);
+    }
+  }
+  return visits;
 }
 
 export function bookingOccursOn(stay: BookingStay, date: string) {
@@ -156,13 +170,9 @@ export function recurringWeekdayNames(weekdays: number[]) {
 }
 
 export function validDaycareVisits(value: unknown, today: string): value is string[] {
-  if (!Array.isArray(value) || value.length < 2 || value.length > weeklyDaycareLimit ||
-    !value.every((day, index) => typeof day === "string" && isCalendarDay(day) &&
-      (index === 0 || day > value[index - 1]))) return false;
-  const first = value[0] as string;
-  const last = value.at(-1) as string;
-  const days = datesInRange(first, last, today).length;
-  return last < finalCalendarDate && days >= 2 && days <= weeklyDaycareLimit;
+  return Array.isArray(value) && value.length >= 2 &&
+    value.every((day, index) => typeof day === "string" && isCalendarDay(day) &&
+      (index === 0 ? day >= today : day > value[index - 1])) && value.at(-1) < finalCalendarDate;
 }
 
 export function bookingDays(stay: BookingStay, today: string) {

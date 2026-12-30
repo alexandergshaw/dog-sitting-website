@@ -204,8 +204,31 @@ describe("Google Calendar credentials", () => {
     const ranges = request.mock.calls.map(([url]) => new URL(url).searchParams);
     expect(ranges).toHaveLength(2);
     expect(ranges.every(params => params.get("timeMin")! >= "2039-10" && params.get("timeMax")! <= "2040-07")).toBe(true);
-    await expect(googleBookings(calendars, "2026-12-16", "2040-03-01")).rejects.toThrow("Invalid Calendar availability range");
+    await expect(googleBookings(calendars, "2040-03-02", "2040-03-01")).rejects.toThrow("Invalid Calendar availability range");
     expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks every window of a long stay once and refuses partial Google results", async () => {
+    configure(audience, "long-calendar@example.iam.gserviceaccount.com");
+    const calendars = { ...settings, roverCalendarId: "rover@example.com", oneDogPerBooking: true };
+    let failLast = false;
+    const request = vi.fn(async (input: string) => {
+      const url = new URL(input);
+      const start = url.searchParams.get("timeMin")!.slice(0, 10);
+      const end = url.searchParams.get("timeMax")!.slice(0, 10);
+      if (failLast && !input.includes("rover%40") && end > "2028-02-05") return new Response(null, { status: 503 });
+      const stay = { id: "long", status: "confirmed", summary: "Poppy: 1 dog boarding",
+        start: { date: "2026-12-29" }, end: { date: "2028-02-08" } };
+      return Response.json({ accessRole: "writer", items: input.includes("rover%40") && start < stay.end.date ? [stay] : [] });
+    });
+    vi.stubGlobal("fetch", request);
+    const result = await googleBookings(calendars, "2027-01-01", "2028-02-05");
+    expect(Object.keys(result.byDate)).toHaveLength(401);
+    expect(Object.values(result.byDate).every(records => records.length === 1)).toBe(true);
+    expect(result.byDate["2028-02-05"]).toEqual([{ service: "boarding", dogs: 1 }]);
+    expect(request.mock.calls.length).toBeGreaterThan(2);
+    failLast = true;
+    await expect(googleBookings(calendars, "2027-01-01", "2028-02-05")).rejects.toThrow();
   });
 
   it("uses the Vercel OIDC supplier and a Calendar-scoped service account token", async () => {

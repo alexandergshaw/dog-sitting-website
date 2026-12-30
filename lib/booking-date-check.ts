@@ -1,4 +1,4 @@
-import { advanceBookingDate, bookingDateText, isCalendarDay, weeklyDaycareLimit, type BookingStay } from "./availability";
+import { bookingDateText, finalCalendarDate, isCalendarDay, type BookingStay } from "./availability";
 
 export function dateGuidance(stay: BookingStay, today: string, weekly: boolean, ongoing: boolean,
   weekdayCount: number, length: number | null) {
@@ -15,13 +15,11 @@ export function dateGuidance(stay: BookingStay, today: string, weekly: boolean, 
     if (last < first || (boarding && last === first)) {
       return boarding ? "Pickup must be after the drop-off date." : "Choose an end date on or after the first day.";
     }
-    if (weekly && last > advanceBookingDate(first, weeklyDaycareLimit - 1)) {
-      return "Choose up to eight weeks or select Never Ends.";
-    }
+    if (!isCalendarDay(last) || last >= finalCalendarDate) return "Choose a valid end date.";
   }
   if (length === null) {
     if (weekly) return "Choose at least two visits or switch to One-Time.";
-    return boarding ? "Choose up to 92 nights." : "Choose up to 92 days.";
+    return "Check your dates.";
   }
   if (weekly) return ongoing ? "Repeats weekly until cancelled." : length + " visits selected.";
   if (boarding) return length + (length === 1 ? " night selected." : " nights selected.");

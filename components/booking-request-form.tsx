@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { requestBooking } from "@/app/request-actions";
 import { bookingDateText, bookingDateWithYear, recurringWeekdayNames, validDogCount, type BookingStay } from "@/lib/availability";
 import { blankDog, bookingTimeIssue, bookingHandoffMessage, serviceLabel,
@@ -76,6 +76,11 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   const preview = useRef<HTMLDetailsElement>(null);
   const focusDog = useRef<number | null>(null);
   const dogNameInputs = useRef<Array<HTMLInputElement | null>>([]);
+  const seriesDates = useMemo(() => {
+    if (!stay?.visits) return;
+    const format = stay.first.slice(0, 4) === stay.last.slice(0, 4) ? bookingDateText : bookingDateWithYear;
+    return stay.visits.map(format).join(" · ");
+  }, [stay]);
   const stayIdentity = stay && JSON.stringify([stay.service, stay.first, stay.last, stay.visits, stay.ongoing]);
   const dogs = stay?.dogs ?? 1;
 
@@ -203,9 +208,6 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
     onDogCountChange(index === undefined ? 1 : -1);
   }
 
-  const visitDateText = stay.first.slice(0, 4) === stay.last.slice(0, 4) ? bookingDateText : bookingDateWithYear;
-  const seriesDates = stay.visits?.map(visitDateText).join(" · ");
-
   if (receipt) return (
     <section className="booking-receipt" aria-labelledby="booking-receipt-title">
       <h3 ref={heading} tabIndex={-1} id="booking-receipt-title" aria-describedby="booking-decision">
@@ -215,7 +217,10 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
         </span>}
       </h3>
       <p>{label} · {dates}{dogs > 1 && ` · ${dogs} dogs`}</p>
-      {stay.visits && <div className="booking-series-details">
+      {stay.visits && !stay.ongoing && stay.visits.length > 12 ? <details className="booking-visit-list">
+        <summary>Weekly Daycare Series · {stay.visits.length} visits</summary>
+        <p>{seriesDates}</p>
+      </details> : stay.visits && <div className="booking-series-details">
         <strong>{stay.ongoing ? "First Eight Weeks" : `Weekly Daycare Series · ${stay.visits.length} visits`}</strong>
         <p>{seriesDates}</p>
       </div>}

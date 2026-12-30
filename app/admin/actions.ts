@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import sharp from "sharp";
 import { adminSignedIn, endAdminSession, startAdminSession } from "@/lib/admin-auth";
 import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
-import { datesInRange, omahaToday, readDayPlan } from "@/lib/availability";
+import { calendarDayCount, datesInRange, omahaToday, readDayPlan } from "@/lib/availability";
 import { validBookingHours } from "@/lib/booking-hours";
 import { scheduleDate } from "@/lib/schedule-obligations";
 import { beginCalendarEdit, finishCalendarEdit, stillCalendarEditing } from "@/lib/booking-requests";
@@ -105,6 +105,8 @@ export async function saveCalendar(form: FormData) {
   const today = omahaToday();
   const date = field(form, "date");
   const end = field(form, "end") || date;
+  // The bulk edit limit applies to owner overrides only.
+  if (calendarDayCount(date, end, today) > 366) returnTo("calendar", "invalid-date");
   const dates = datesInRange(date, end, today);
   if (dates.length === 0) returnTo("calendar", "invalid-date");
   const clear = form.get("intent") === "clear";

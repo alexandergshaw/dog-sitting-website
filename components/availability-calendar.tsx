@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { contactEmail } from "@/lib/site";
-import { advanceBookingDate, bookingDateText as dateText, bookingDateWithYear, bookingWeekday as weekday, datesInRange, finalCalendarDate, isCalendarDay, omahaToday, validDogCount, stayLength, weeklyDaycareLimit, weeklyVisitDates, type BookingStay, type CareService } from "@/lib/availability";
+import { advanceBookingDate, bookingDateText as dateText, bookingDateWithYear, bookingWeekday as weekday, finalCalendarDate, isCalendarDay, omahaToday, validDogCount, stayLength, ongoingPreviewDays, weeklyVisitDates, type BookingStay, type CareService } from "@/lib/availability";
 import { BookingPriceSummary, estimateText } from "./booking-price-summary";
 import { BookingRequestForm } from "./booking-request-form";
 import { BookingDateField, BookingTimeFields } from "./booking-time-fields";
@@ -22,21 +21,7 @@ const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "F
 const labels = { daycare: "Doggy Daycare", boarding: "Overnight Boarding" } as const;
 const defaultChannel: BookingChannel = "text";
 
-// The calendar writer supports bounded fixed stays. Send longer custom
-// schedules straight to the owner without truncating or splitting the dates.
-function customRequestLink(stay: BookingStay, dogs: number, repeat: number[], times: HandoffTimes, skipped: string[]) {
-  const subject = labels[stay.service] + " request";
-  const body = [
-    "Hi! I’d like to request " + labels[stay.service] + " for " + dogs + (dogs === 1 ? " dog." : " dogs."),
-    bookingDateWithYear(stay.first) + " – " + bookingDateWithYear(stay.last),
-    repeat.length ? "Weekly on " + weekdayNames.filter((_, i) => repeat.includes(i)).join(", ") : "",
-    skipped.length ? "Please skip " + [...skipped].sort().map(bookingDateWithYear).join(" · ") : "",
-    times.dropoffTime && "Drop-off: " + times.dropoffTime,
-    times.pickupTime && "Pickup: " + times.pickupTime,
-    "Can we arrange these dates?",
-  ].filter(Boolean).join("\n");
-  return "mailto:" + contactEmail + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
-}
+const visitPageSize = 120;
 
 export function AvailabilityCalendar({ today, rates, prices, hours }: {
   hours: BookingHours | null;
@@ -56,6 +41,8 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
   const [neverEnds, setNeverEnds] = useState(false);
   const [daysSelected, setDaysSelected] = useState<number[]>([]);
   const [skipped, setSkipped] = useState<string[]>([]);
+  const firstAddedVisit = useRef<number | null>(null);
+  const [visibleVisits, setVisibleVisits] = useState(visitPageSize);
   const [pickEnd, setPickEnd] = useState(false);
   const [step, setStep] = useState<"dates" | "details">("dates");
   const [changed, setChanged] = useState<"hours" | false>(false);
@@ -89,17 +76,19 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
   const weeklyMode = weekly && stay.service === "daycare";
   const hasRange = !weeklyMode && isCalendarDay(stay.first) && isCalendarDay(stay.last) && stay.first >= today && stay.first < stay.last;
   const dogs = stay.dogs ?? 1;
-  const weeklyThrough = isCalendarDay(stay.first) ? advanceBookingDate(stay.first, weeklyDaycareLimit - 1) : undefined;
   const ongoing = weeklyMode && neverEnds ? [...daysSelected].sort((a, b) => a - b) : undefined;
-  const seriesStart = ongoing && weeklyThrough ? weeklyVisitDates(stay.first, weeklyThrough, ongoing)[0] : stay.first;
+  const seriesStart = ongoing && isCalendarDay(stay.first)
+    ? weeklyVisitDates(stay.first, advanceBookingDate(stay.first, 6), ongoing)[0] : stay.first;
   // A weekday can be switched off and back on. Keep its skipped dates in the
   // draft, but only count or restore the ones in the current selection.
-  const scheduled = weeklyMode && !ongoing && weeklyThrough && stay.last <= weeklyThrough ?
-    datesInRange(stay.first, stay.last, today).filter(date => daysSelected.includes(weekday(date))) : [];
+  const scheduled = useMemo(() => weeklyMode && !neverEnds && stay.first >= today ?
+    weeklyVisitDates(stay.first, stay.last, daysSelected) : [],
+  [weeklyMode, neverEnds, stay.first, stay.last, daysSelected, today]);
+  const skipSet = useMemo(() => new Set(skipped), [skipped]);
   const activeSkips = weeklyMode && !ongoing ? skipped.filter(date =>
     date >= stay.first && date <= stay.last && daysSelected.includes(weekday(date))) : [];
-  const visits = ongoing && seriesStart ? weeklyVisitDates(seriesStart, advanceBookingDate(seriesStart, weeklyDaycareLimit - 1), ongoing) :
-    scheduled.filter(date => !skipped.includes(date));
+  const visits = ongoing && seriesStart ? weeklyVisitDates(seriesStart, advanceBookingDate(seriesStart, ongoingPreviewDays - 1), ongoing) :
+    scheduled.filter(date => !skipSet.has(date));
   const visitWeekdays = new Set(visits.map(weekday));
   const selection: BookingStay = weeklyMode ? {
     service: "daycare", first: visits[0] ?? "", last: visits.at(-1) ?? "", visits, dogs, ...(ongoing && { ongoing }),
@@ -209,6 +198,13 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
     }
   }, [step]);
 
+  useLayoutEffect(() => {
+    const index = firstAddedVisit.current;
+    if (index === null) return;
+    firstAddedVisit.current = null;
+    dateForm.current?.querySelectorAll<HTMLButtonElement>(".booking-visit-options button")[index]?.focus();
+  }, [visibleVisits]);
+
   // Keep focus on guidance after an activated control disappears.
   useLayoutEffect(() => {
     if (!focusAfterCorrection.current) return;
@@ -227,6 +223,7 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
   } = {}) {
     markEdit(showVisits && next.service === "daycare");
     setStay(next);
+    if (resetSeries || next.first !== stay.first) setVisibleVisits(visitPageSize);
     setTimeIssue(null);
     setChanged(false);
     if (resetSeries || next.service !== stay.service || !next.first) {
@@ -323,9 +320,6 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
     if (next && isCalendarDay(first) && !daysSelected.length) setDaysSelected([weekday(first)]);
   }
 
-  const customSchedule = !ongoing && isCalendarDay(stay.first) && stay.first >= today &&
-    isCalendarDay(stay.last) && stay.last > stay.first && stay.last < finalCalendarDate &&
-    (weeklyMode ? Boolean(daysSelected.length && weeklyThrough && stay.last > weeklyThrough) : !length);
   const days = new Date(Date.UTC(year, month + offset, 0)).getUTCDate();
   const cells = Array.from({ length: first.getUTCDay() + days }, (_, index) => {
     const day = index - first.getUTCDay() + 1;
@@ -492,7 +486,7 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
                 aria-describedby="calendar-status">
                 <div id="calendar-status" role="status" aria-atomic="true">
                   {changed === "hours" && <p>Booking hours changed. Choose an available time. Your other details are still here.</p>}
-                  {!changed && <p>{customSchedule ? "Email us your preferred dates for a custom schedule." : guidance}</p>}
+                  {!changed && <p>{guidance}</p>}
                 </div>
                 {activeSkips.length > 0 && <button type="button" className="text-link"
                   onClick={() => {
@@ -528,8 +522,8 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
                   {" · "}{weekdays.filter((_, index) => visitWeekdays.has(index)).join(", ")}</summary>
                 {ongoing ? <p>{visits.map(visits.at(-1)!.slice(0, 4) === today.slice(0, 4) ? dateText : bookingDateWithYear).join(" · ")}</p> :
                   <ul className="booking-visit-options">
-                    {scheduled.map(date => {
-                      const skipped = activeSkips.includes(date);
+                    {scheduled.slice(0, visibleVisits).map(date => {
+                      const skipped = skipSet.has(date);
                       const action = skipped ? "Restore" : "Skip";
                       return <li key={date}>
                         <time dateTime={date}>{bookingDateWithYear(date)}{skipped && " · Skipped"}</time>
@@ -537,6 +531,11 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
                           onClick={() => toggleVisit(date)}>{action}</button>
                       </li>;
                     })}
+                    {scheduled.length > visibleVisits && <li><button type="button" className="text-link"
+                      onClick={() => {
+                        firstAddedVisit.current = visibleVisits;
+                        setVisibleVisits(count => count + visitPageSize);
+                      }}>Show More Visits</button></li>}
                   </ul>}
               </details>}
               <div className="booking-check">
@@ -545,11 +544,9 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
                     : <span className="booking-date-prompt">Estimated Total —</span>}
                 </div>
                 <span className="sr-only" id="booking-estimate" aria-live="polite" aria-atomic="true">{estimate}</span>
-                {customSchedule ? <a className="button" href={customRequestLink(stay, dogs, weeklyMode ? daysSelected : [], selectedTimes, activeSkips)}>
-                  Email Your Dates<BookingIcon name="arrow" />
-                </a> : <button className="button" type="submit" aria-describedby="booking-estimate" disabled={!canContinue}>
+                <button className="button" type="submit" aria-describedby="booking-estimate" disabled={!canContinue}>
                   Continue<BookingIcon name="arrow" />
-                </button>}
+                </button>
               </div>
             </div>
           </fieldset>

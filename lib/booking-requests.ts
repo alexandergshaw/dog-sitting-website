@@ -65,7 +65,7 @@ export function requestFromForm(form: FormData, today: string): BookingRequest |
   const rawOngoing = form.get("ongoing");
   let visits: string[] | undefined;
   if (rawVisits !== null) {
-    if (service !== "daycare" || typeof rawVisits !== "string" || rawVisits.length > 800 || selected.last !== first) return null;
+    if (service !== "daycare" || typeof rawVisits !== "string" || form.getAll("visits").length !== 1 || selected.last !== first) return null;
     let parsed: unknown;
     try { parsed = JSON.parse(rawVisits); } catch { return null; }
     if (!validDaycareVisits(parsed, today) || parsed[0] !== first ||

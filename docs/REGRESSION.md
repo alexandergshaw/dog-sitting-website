@@ -19,9 +19,18 @@ scenario, the command or observation that checked it, and any coverage gaps.
   calendar data, receipt delivery is independent of Google and mail, and
   invalid input or a failed write never produces a new request. All four
   cases passed in Linux Vitest. The public smoke test permits only reads.
-- Fixed weekly schedules longer than eight weeks and stays longer than
-  92 days or nights open a prefilled email with the dates, times and any
-  active skips. This is a direct inquiry. A receipt requires a site submission.
+- Long fixed stays and fixed weekly daycare use the same pending request,
+  estimate, receipt and owner review as short stays. Only Never Ends uses an
+  eight-week preview and weekly pricing. The series editor shows 120 visits
+  at a time, with all selected visits included in pricing and submission.
+- In `e2e/booking.pw.ts`, submit boarding and daycare across a leap year,
+  extend a fixed series while preserving skips, and skip a visit after the
+  first page. Expect exactly one pending request and no calendar writes.
+  The Linux visual references for short stays remain unchanged.
+- `lib/booking-requests.test.ts` covers 93 and 1,001 units, dense fixed
+  schedules, duplicate submissions, malformed payloads and final-day conflicts.
+  `lib/google-calendar.test.ts` checks all 401 days across private calendar
+  queries. A failed later query must fail the entire lookup.
 
 ## Keeping skipped weekly visits
 

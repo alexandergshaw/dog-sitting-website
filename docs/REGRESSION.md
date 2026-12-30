@@ -3,14 +3,34 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Request Care and Private Capacity
+
+- The public calendar and request action accept the guest's full selection
+  without fetching or returning occupancy. Full days, a lost spot, extra dogs,
+  a saved group and a disconnected calendar all reach the same pending queue.
+  Only a successful save earns a reference. The owner's notification checks
+  capacity after the response. A duplicate submission reuses the request.
+- Run `npm run test:booking` and `npm run test:accessibility` with the isolated
+  fixtures. Linux Chromium passed all 46 functional and accessibility cases.
+  Review the guest desktop and phone images, including the expanded list of
+  visits, plus both admin request previews. The failed approval scenario
+  preserves the pending request and offers private date and reply links.
+- `lib/request-flow.test.ts` verifies that public content never reads private
+  calendar data, receipt delivery is independent of Google and mail, and
+  invalid input or a failed write never produces a new request. All four
+  cases passed in Linux Vitest. The public smoke test permits only reads.
+- Fixed weekly schedules longer than eight weeks and stays longer than
+  92 days or nights open a prefilled email with the dates, times and any
+  active skips. This is a direct inquiry. A receipt requires a site submission.
+
 ## Keeping skipped weekly visits
 
 - In the guest calendar, keep exceptions by date within the current finite
   daycare series. Adding or removing a weekday, rechecking the same service,
   editing dog count or revisiting dates must never undo an exception. Turning
   a weekday off hides its exceptions. Turning it back on reapplies them.
-- Count and restore only exceptions on selected weekdays. Restoring an
-  unavailable visit must recheck capacity and block Continue. Keep skips
+- Count and restore only exceptions on selected weekdays. Restoring a
+  visit updates the estimate even when the date is privately full. Keep skips
   within an edited date range. A fresh series, another service, a frequency
   change, Never Ends or Clear Dates starts with no skips.
 - Use the isolated server to test two dogs on Tuesdays and Thursdays with

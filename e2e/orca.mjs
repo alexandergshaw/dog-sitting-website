@@ -40,6 +40,8 @@ try {
   // Wait for Chromium to publish the new controls to AT-SPI after the month swap.
   await wait(1200);
   const day = page.locator('.calendar-open:enabled').first();
+  const dateName = await day.getAttribute('aria-label');
+  expect(dateName).toMatch(/^\d{4}, \w{3}, \w{3} 1$/);
   await page.keyboard.press('Tab');
   await expect(day).toBeFocused();
   await wait(1200);
@@ -58,15 +60,23 @@ try {
     await wait(1000);
   }
   await expect(weight).toBeFocused();
-  await btn('Send Booking Request').focus();
+  await weight.pressSequentially('12', { delay: 260 });
+  // Let Orca finish announcing the weight field before moving focus again.
+  await wait(1600);
+  await btn('Send Request').focus();
   await wait(2000);
+  // Move back to a field so the reader flushes the button's description
+  // before leaving this document. Never activate the submit button.
+  await page.keyboard.press('Shift+Tab');
+  await wait(1000);
   // Orca buffers its debug output. Finish the interaction before validating
   // ordered speech so that a pending log write never stalls keyboard navigation.
   await page.goto('about:blank');
   await expect.poll(speech, { timeout: 10_000 }).toMatch(/Pay after approval/i);
   let transcript = await speech();
+  expect(transcript).not.toMatch(/open spots?|spots? open|maximum reached|too few for|closed for online booking/i);
   for (const phrase of [
-    /Add a Dog/i, /2 dogs selected/i, /Maximum reached/i, /3 open spots/i,
+    /Add a Dog/i, /2 dogs selected/i, /3 dogs selected/i, new RegExp(dateName.replaceAll(', ', ',?\\s+'), 'i'),
     /Request Your Stay/i, /Pickup 5:15 PM/i, /Estimated total \$60\.00/i,
     /Text Us/i, /Saved Details/i, /Dog Name/i, /Dog Weight in pounds/i,
     /Maximum 20 pounds/i, /Pay after approval/i,
@@ -75,7 +85,7 @@ try {
     const hit = transcript.match(phrase);
     transcript = transcript.slice(hit.index + hit[0].length);
   }
-  console.log('Orca announced count, cap, date availability, times, estimate, weight and payment.');
+  console.log('Orca announced count, requested date, times, estimate, weight and payment without capacity.');
 
   // Start over with one synthetic weekly request and use the real sign-in
   // form. Only match announcements recorded after opening the booking queue.
@@ -105,8 +115,11 @@ try {
   await page.keyboard.press('Tab');
   await wait(1000);
   await page.keyboard.press('Enter');
+  await wait(1000);
   await btn('Confirm Skip').focus();
   await wait(1200);
+  await page.keyboard.press('Shift+Tab');
+  await wait(1000);
   await page.goto('about:blank');
   await expect.poll(async () => (await speech()).slice(adminOffset), { timeout: 10_000 }).toMatch(
     /Approve Booking.*Send Confirmation.*Decline.*Email Customer.*Manage Visit for Maple.*Reschedule This Visit.*Skip This Visit.*Confirm Skip/is,

@@ -50,8 +50,8 @@ The choices below reflect a small, single-maintainer booking website.
   SHA, tested head as second parent, equal head and merge trees, and a matching
   merged GitHub PR targeting main. The release gate is a required Vercel
   deployment check. Live verification waits for the exact public revision
-  and uses disposable browser storage. It allows same-origin reads and one
-  precisely matched availability query. Never send a test booking to production.
+  and uses disposable browser storage. It allows same-origin GET and HEAD
+  requests only. Never send a test booking to production.
 
 ## Reproduce and maintain
 

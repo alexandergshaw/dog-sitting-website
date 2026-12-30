@@ -143,14 +143,3 @@
   instrument: ''
   from: 'Owner request, December 15, 2026'
   note: 'Place the daycare and boarding service descriptions and pricing within the opening Boarding and Daycare section. Put the availability and booking calendar immediately after it. Preserve all other sections in their current relative order, with their current content and styling. Keep top navigation and existing service, rate, and availability anchors working. Verify the layout on desktop and mobile.'
-- id: 'calendar-select-and-email-request'
-  state: 'unscoped'
-  kind: 'feature'
-  area: 'booking-and-contact'
-  title: 'Let visitors select an available date and service and email the owner a booking request'
-  owns: []
-  verify: null
-  blocked_by: []
-  instrument: ''
-  from: 'Owner request, December 15, 2026'
-  note: 'Make available dates selectable in the public calendar and carry the selected date and daycare or boarding service into the request form. Before sending, collect the dog name, weight, whether the dog is crate-trained, duration of stay, drop-off time, pickup time, and a reply email address. Use the selected start date and duration to determine the end date so visitors enter the stay length only once. Recheck availability on submission, save the request for owner approval, and send the owner an email with these details. Verify keyboard selection, shared and separate capacity, zero and unknown dates, and duplicate submission through an isolated email provider.'

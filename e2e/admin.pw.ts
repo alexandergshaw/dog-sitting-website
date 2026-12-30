@@ -88,6 +88,9 @@ test('Approval rechecks capacity and keeps the request pending if the last spot 
   await approve(page).press('Enter');
   await expect(page.getByRole('status')).toContainText('no longer enough verified slots');
   await expect(decline(page)).toBeEnabled();
+  await expect(page.locator('.admin-availability-rows')).toContainText('Short by 1');
+  await expect(page.getByRole('link', { name: /Edit Capacity/ }).first()).toHaveAttribute('href', new RegExp('date=' + first));
+  await expect(page.getByRole('link', { name: 'Email About Dates' })).toHaveAttribute('href', /^mailto:/);
   const state = await readState(page);
   expect(state.queue[0].status).toBe('pending');
   expect(state.approval).toBeUndefined();

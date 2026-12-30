@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { button, day, expect, limit, test, times } from './flow';
-import { addDog, calendar, choose, dogs, limited, pair, price, receipt, requestStay, send, series } from './customer-flow';
+import { addDog, calendar, choose, dogs, limited, pair, price, receipt, requestStay, send, series, skipVisit } from './customer-flow';
 
 async function capture(page: Page, name: string) {
   const target = page.locator('#availability');
@@ -46,10 +46,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
   test.describe('Customer at ' + viewport.width, () => {
     test.use({ viewport });
 
-    test('Choose care with daily openings and a full date', async ({ page }) => {
+    test('Choose care without revealing which dates are full', async ({ page }) => {
       await calendar(page);
       await expect(button(page, 'Continue')).toBeDisabled();
-      await expect(day(page, 1)).toHaveAccessibleName(/3 open spots/);
+      await expect(day(page, 1)).toHaveAccessibleName('2035, Tue, May 1');
+      await expect(page.locator('.calendar-day small')).toHaveCount(0);
       await capture(page, 'choose-care');
     });
 
@@ -64,7 +65,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await choose(page, 'day', 3);
       await day(page, 14).press('Enter');
       await expect(page.locator('[data-range-position]')).toHaveCount(4);
-      await expect(button(page, 'Add a Dog')).toBeDisabled();
+      await expect(button(page, 'Add a Dog')).toBeEnabled();
       await expect(price(page)).toContainText('$240.00');
       await capture(page, 'daycare-range');
     });
@@ -95,15 +96,17 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     });
 
     for (const skip of [false, true]) {
-      test(skip ? 'Weekly dates after skipping a visit' : 'Weekly capacity conflict for two dogs', async ({ page }) => {
+      test(skip ? 'Weekly dates after skipping a visit' : 'Weekly request keeps all dates despite private conflicts', async ({ page }) => {
         await limit(page, limited, 1);
         await choose(page, 'weekly', 2);
-        await expect(day(page, 15)).toHaveAttribute('data-conflict', 'true');
-        await expect(button(page, 'Continue')).toBeDisabled();
-        await expect(button(page, 'Skip This Visit')).toBeVisible();
+        await expect(day(page, 15)).toHaveAttribute('aria-pressed', 'true');
+        await expect(day(page, 15)).toHaveAccessibleName('2035, Tue, May 15, visit 5 of 8 in your weekly series');
+        await expect(button(page, 'Continue')).toBeEnabled();
+        await expect(price(page)).toContainText('$320.00');
         if (skip) {
-          await button(page, 'Skip This Visit').press('Enter');
+          await skipVisit(page, limited);
           await expect(button(page, 'Restore 1 Skipped Visit')).toBeVisible();
+          await expect(day(page, 15)).toHaveAttribute('aria-pressed', 'false');
           await expect(button(page, 'Continue')).toBeEnabled();
           await expect(series(page)).toContainText('7 visits');
           await expect(price(page)).toContainText('$280.00');
@@ -136,13 +139,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await capture(page, 'request-text');
     });
 
-    test('Three dogs at capacity with weekly summary and anonymous preset', async ({ page }) => {
+    test('Three dogs with weekly summary and anonymous preset', async ({ page }) => {
       await pair(page, 'weekly');
       await addDog(page, 2);
       await page.getByRole('radio', { name: 'Request by Email' }).press('Space');
       await series(page).press('Enter');
       await saveProfiles(page);
-      await expect(button(page, 'Add Another Dog')).toBeDisabled();
+      await expect(button(page, 'Add Another Dog')).toBeEnabled();
       await expect(price(page)).toContainText('$480.00');
       await capture(page, 'request-email');
     });
@@ -192,13 +195,15 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await capture(page, 'remove-dog');
     });
 
-    test('Lower availability while adding another dog', async ({ page }) => {
+    test('Adding another dog updates the request even when capacity falls', async ({ page }) => {
       await pair(page, 'weekly');
       await limit(page, limited, 1);
       await button(page, 'Add Another Dog').press('Enter');
-      await expect(page.getByText(/Only 1 spot on/)).toBeVisible();
-      await expect(send(page)).toBeDisabled();
-      await expect(dogs(page)).toHaveCount(2);
+      await expect(page.locator('.booking-request')).not.toContainText(/spots?|full|capacity/i);
+      await expect(dogs(page)).toHaveCount(3);
+      await expect(dogs(page).last().getByLabel('Dog Name')).toBeFocused();
+      await expect(send(page)).toBeEnabled();
+      await expect(price(page)).toContainText('$480.00');
       await capture(page, 'capacity-changed');
     });
 

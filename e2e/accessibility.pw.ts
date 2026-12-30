@@ -31,7 +31,7 @@ for (const width of [390, 1280]) {
     await guestAudit(page, 'details');
     await fillGuest(page);
     await page.locator('input[name=customerPhone]').fill('234');
-    const send = button(page, 'Send Booking Request');
+    const send = button(page, 'Send Request');
     await send.press('Enter');
     const error = page.locator('.booking-request [role=alert]');
     await expect(error).toBeFocused();
@@ -56,15 +56,16 @@ for (const width of [390, 1280]) {
   });
 }
 
-test('Keyboard announces date, service maximum, time correction and approval terms', async ({ page }) => {
+test('Keyboard announces date, dog count, time correction and approval terms without capacity', async ({ page }) => {
   await start(page);
   const plus = button(page, 'Add a Dog');
-  await expect(plus).toHaveAccessibleDescription(/1 dog selected. Maximum 3/);
+  await expect(plus).toHaveAccessibleDescription('1 dog selected.');
   await plus.press('Enter');
   await plus.press('Space');
   await expect(plus).toBeFocused();
-  await expect(page.locator('.booking-dog-count [aria-live=polite]')).toHaveText('3 dogs selected. Maximum reached.');
-  await expect(day(page, 8)).toHaveAccessibleName(/^\d{4}, \w{3}, \w{3} 8: 3 open spots$/);
+  await expect(plus).toBeEnabled();
+  await expect(page.locator('.booking-dog-count [aria-live=polite]')).toHaveText('3 dogs selected.');
+  await expect(day(page, 8)).toHaveAccessibleName(/^\d{4}, \w{3}, \w{3} 8$/);
   await day(page, 8).press('Enter');
   const submit = button(page, 'Continue');
   await expect(submit).toHaveAccessibleDescription(/\$60\.00/);
@@ -88,8 +89,8 @@ test('Keyboard announces date, service maximum, time correction and approval ter
   const weight = page.getByRole('spinbutton').first();
   await expect(weight).toHaveAccessibleName(/Dog Weight in pounds, maximum 20 pounds/i);
   await expect(weight).toHaveAccessibleDescription('Dog 1');
-  const send = button(page, 'Send Booking Request');
-  await expect(send).toHaveAccessibleDescription(/\$60\.00.*email our decision.*Pay after approval/);
+  const send = button(page, 'Send Request');
+  await expect(send).toHaveAccessibleDescription(/\$60\.00.*email you to confirm your dates.*Pay after approval/);
   for (let i = 0; i < 35 && !await send.evaluate(el => document.activeElement === el); ++i) {
     await page.keyboard.press('Tab');
     await expect.poll(() => page.evaluate(() => {

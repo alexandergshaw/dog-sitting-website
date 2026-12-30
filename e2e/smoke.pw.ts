@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectRequestCalendar } from './request-calendar';
 
 const origin = 'https://omahadogden.com';
 test.beforeAll(async ({ request }) => {
@@ -14,61 +15,42 @@ test.beforeAll(async ({ request }) => {
 });
 
 for (const width of [390, 1280]) {
-  test('Public availability and request step at ' + width, async ({ page, context }) => {
+  test('Public date selection and request step use only reads at ' + width, async ({ page, context }) => {
     const issues: string[] = [];
-    let allowed = '';
     page.on('pageerror', error => issues.push(error.name));
     await context.route('**/*', route => {
       const req = route.request();
       const url = new URL(req.url());
-      if (url.origin === origin) {
-        if (['GET', 'HEAD'].includes(req.method())) return route.continue();
-        if (req.method() === 'POST' && url.pathname === '/' && req.headers()['next-action'] &&
-            allowed && req.postData() === allowed) {
-          allowed = '';
-          return route.continue();
-        }
-      }
+      if (url.origin === origin && ['GET', 'HEAD'].includes(req.method())) return route.continue();
       issues.push('Blocked ' + req.method() + ' request');
       return route.abort();
     });
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/', { waitUntil: 'networkidle' });
-    await page.getByRole('link', { name: 'Check Daycare Dates' }).press('Enter');
+    await page.getByRole('link', { name: 'Request Daycare' }).press('Enter');
     const panel = page.locator('.booking-date-form');
     await expect(panel.getByRole('button', { name: /Doggy Daycare/ })).toHaveAttribute('aria-pressed', 'true');
-    // The first time slot today may have elapsed in Omaha.
+    // Use next month for a stable, complete set of future dates.
     const today = await panel.locator('input[type=date]').first().getAttribute('min');
     expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    const open = panel.locator('button.calendar-open:enabled').filter({
-      hasNot: page.locator('time[datetime="' + today + '"]'),
-    });
-    for (let i = 0; !await open.count() && i < 2; ++i) {
-      await panel.getByRole('button', { name: 'Next Month' }).press('Enter');
-    }
-    if (!await open.count()) {
-      await expect(panel).toContainText('No dates fit');
-      expect(issues).toEqual([]);
-      return;
-    }
-    const day = open.first();
-    await expect(day).toHaveAccessibleName(/open spot/);
-    const first = await day.locator('time').getAttribute('datetime');
-    expect(first).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    await day.press('Enter');
+    const [year, month] = today!.split('-').map(Number);
+    await panel.getByRole('button', { name: 'Next Month' }).press('Enter');
+    const dates = panel.locator('button.calendar-open');
+    const first = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+    await expect(dates.first().locator('time')).toHaveAttribute('datetime', first);
+    await expect(dates).toHaveCount(new Date(Date.UTC(year, month + 1, 0)).getUTCDate());
+    await expectRequestCalendar(page);
+    await dates.first().press('Enter');
     const drop = panel.locator('select[name=dropoffTime]');
     const pick = panel.locator('select[name=pickupTime]');
     const choices = 'option:enabled:not([value=""])';
     await drop.selectOption(await drop.locator(choices).first().getAttribute('value'));
     await pick.selectOption(await pick.locator(choices).last().getAttribute('value'));
-    allowed = JSON.stringify([{ service: 'daycare', first, last: first }]);
     await panel.getByRole('button', { name: 'Continue' }).press('Enter');
     await expect(page.locator('#booking-request-title')).toBeFocused({ timeout: 25_000 });
-    await expect(page.getByRole('button', { name: 'Send Booking Request' }))
+    await expect(page.getByRole('button', { name: 'Send Request' }))
       .toHaveAccessibleDescription(/Pay after approval/);
-    expect(allowed).toBe('');
-    // Exercise the same-browser shortcut in this disposable context. The
-    // single availability read above consumed the only permitted POST.
+    // Exercise the same-browser shortcut in this disposable context.
     const local = () => page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }));
     const key = 'omaha-dog-den:saved-dogs:v2';
     await page.locator('[name=dogWeight]').fill('12.5');

@@ -13,7 +13,7 @@ export function CareOptions({ rates }: { rates: Record<CareService, string> }) {
           </p>
           <dl className="care-rate"><dt>Per Dog</dt><dd>{rates[care.service]}</dd></dl>
           <a className="text-link" href={`#availability-${care.service}`}>
-            {care.service === "daycare" ? "Check Daycare Dates" : "Check Boarding Dates"}
+            {care.service === "daycare" ? "Request Daycare" : "Request Boarding"}
           </a>
         </article>
       ))}

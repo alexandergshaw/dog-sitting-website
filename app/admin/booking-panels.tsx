@@ -17,6 +17,7 @@ import { decideBooking, saveGoogleCalendar, saveOwnerAlerts, sendGmailPreviewSam
 import { BookingChangeControls } from "./booking-change-controls";
 import { BookingTextControls } from "./booking-text-controls";
 import { bookingVoiceInbox } from "./booking-voice-link";
+import { EditCapacityLink } from "./boarding-timeline";
 
 function BookingReferenceSearch({ reference }: { reference?: string }) {
   return <form action="/admin" method="get" className="admin-form">
@@ -58,6 +59,12 @@ function BookingDecisionFollowUp({ request }: { request: BookingRequest }) {
 function replyTo(email: string) {
   const separator = email.lastIndexOf("@");
   return "mailto:" + encodeURIComponent(email.slice(0, separator)) + "@" + encodeURIComponent(email.slice(separator + 1));
+}
+
+function dateReply(request: BookingRequest) {
+  const subject = "Omaha Dog Den · " + bookingReference(request.id);
+  const body = "Thanks for your request! I’m checking my schedule. Do you have any flexibility on dates?";
+  return replyTo(request.email) + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
 }
 
 function BookingDateSummary({ booking }: { booking: BookingStay }) {
@@ -102,7 +109,7 @@ export async function GoogleCalendarAdmin({ date }: { date?: string }) {
           <input name="oneDogPerBooking" type="checkbox" defaultChecked={settings.oneDogPerBooking} />
           Assume One Dog When a Rover Title Gives No Count
         </label>
-        <p className="admin-help">Enable this only if your synced bookings without a dog count are for one dog. Dates with an unclear count stay closed for online booking.</p>
+        <p className="admin-help">Enable this only if your synced bookings without a dog count are for one dog. Guests can still request any date. Resolve unclear counts before approval.</p>
       </fieldset>
       <button className="button" type="submit">Test and Save Google Calendar</button>
     </form>
@@ -181,6 +188,7 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
   const rates = pending.length ? await readRates().then(result => result.data).catch(() => null) : null;
   const snapshot = selected?.status === "pending" ? await readBookingReviewAvailability(selected, today) : null;
   const calendar = selected && availabilityCopy(snapshot, selected.dogs, selected.includeDateYear);
+  const needsReview = !snapshot || calendar?.rows.some(row => row.reviewDate);
   const upcoming = requests.filter(request => request.status === "approved" && (!requestId || request.id === requestId) && (bookingHasFuture(request, today) || change?.id === request.id));
   const decided = requests.filter(request => request.status === "declined" || request.status === "cancelled" ||
     request.status === "approved" && !upcoming.includes(request));
@@ -216,10 +224,20 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
           {calendar ? (
             <section aria-label="Current Availability">
               <h4>Current Availability</h4>
-              <p>{snapshot ? calendar.caption : "Availability couldn’t be checked. Refresh this page to try again."}</p>
+              <p>{snapshot ? calendar.caption : request.first < today ? "The requested start date has passed." : <>
+                Availability couldn’t be verified. Refresh to retry or{" "}
+                <Link className="text-link" href="/admin?section=calendar&edit=sources#calendar-sources">check the calendar connection</Link>.
+              </>}</p>
               {calendar.rows.length > 0 && <ul className="admin-availability-rows">
-                {calendar.rows.map(row => <li key={row.dates}><strong>{row.dates}</strong> · {row.spots} · {row.fit}</li>)}
+                {calendar.rows.map(row => <li key={row.dates}>
+                  <strong>{row.dates}</strong> · {row.spots} · {row.reviewDate
+                    ? <><strong>{row.fit}</strong> · <EditCapacityLink date={row.reviewDate} /></>
+                    : row.fit}
+                </li>)}
               </ul>}
+              {needsReview && <div className="admin-status">
+                Request pending. <a className="text-link" href={dateReply(request)}>Email About Dates</a>
+              </div>}
             </section>
           ) : <p><Link className="text-link" href={"/admin?section=bookings&request=" + request.id}>Review Live Availability</Link></p>}
           <form action={decideBooking} className="admin-form">

@@ -153,8 +153,10 @@ export async function decideBooking(form: FormData) {
     updateTag(googleBookingsTag);
     revalidatePath("/");
   }
-  if (status === "approved" || status === "declined" || status === "calendar-cancelled") {
-    await notifyGuestOfApproval(id).catch(() => undefined);
+  const decided = status === "approved" || status === "declined" || status === "calendar-cancelled";
+  if (decided) await notifyGuestOfApproval(id).catch(() => undefined);
+  // Keep the affected dates and contact options in view after an unsuccessful calendar check.
+  if (decided || ["no-capacity", "google-error", "connect-google", "calendar-access", "elapsed-dropoff"].includes(status)) {
     redirect("/admin?" + new URLSearchParams({ section: "bookings", request: id, status }));
   }
   result("bookings", status);

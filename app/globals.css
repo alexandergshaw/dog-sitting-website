@@ -40,13 +40,17 @@ body { margin: 0; color: var(--ink); background: var(--paper); font: 1rem/1.65 v
 body:has(main:not(.admin-layout)) { background: var(--owner-background, var(--paper)); color: var(--owner-ink, var(--ink)); }
 body:has(main:not(.admin-layout)) :is(.button, .site-nav > .button) { border-radius: var(--owner-button-radius, .18rem); }
 body:has(main:not(.admin-layout)) :is(.hero-photo-frame, .dog-photo, .guest-photo-frame) { border-radius: var(--owner-photo-radius, 0); }
-body:has(main:not(.admin-layout)) :is(.hero-description, .hero-photo figcaption, .hero-review footer, .services-section p, .care-rate dt, .reviews-section footer, .site-footer p, #availability h2 + p) {
+body:has(main:not(.admin-layout)) :is(.hero-description, .hero-photo figcaption, .hero-review footer, .services-section p, .care-rate dt, .reviews-section footer, .site-footer p, .inner-page .intro, #availability h2 + p) {
   color: var(--owner-ink, var(--muted));
 }
 body:has(main:not(.admin-layout)) :is(.care-rate dd, .review-card footer strong) { color: var(--owner-ink, var(--ink)); }
 body:has(main:not(.admin-layout)) :is(.eyebrow, .home-opening .text-link, .hero-carousel-controls button, .services-section .text-link, #availability .text-link, .guest-header .text-link) { color: var(--owner-ink, var(--accent)); }
-body:has(main:not(.admin-layout)) :is(.site-header, .site-footer, .home-opening, .services-section, #availability, .guest-band) a:focus-visible { outline-color: var(--owner-ink, var(--accent)); }
-body:has(main:not(.admin-layout)) :is(.host-band, .contact-band, .availability-calendar, .booking-request form) { color: var(--ink); }
+body:has(main:not(.admin-layout)) :is(.site-header, .site-footer, .home-opening, .services-section, #availability, .guest-band, .inner-page) a:focus-visible { outline-color: var(--owner-ink, var(--accent)); }
+/* Fixed light surfaces need their own text and focus contrast even on a dark owner background. */
+body:has(main:not(.admin-layout)) :is(.host-band, .contact-band, .availability-calendar, .booking-request, .booking-receipt) {
+  --owner-ink: initial;
+  color: var(--ink);
+}
 body[data-custom-background]:has(main:not(.admin-layout)) .booking-request form { background: var(--paper); padding: .85rem; }
 p { margin: 0; }
 h1, h2, h3 { margin: 0; font-family: var(--font-site-serif), Georgia, serif; font-weight: 500; letter-spacing: -.025em; line-height: 1.04; }

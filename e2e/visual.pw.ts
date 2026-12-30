@@ -32,5 +32,15 @@ for (const width of [320, 390, 430, 768, 1024, 1440, 1920]) {
         animations: 'disabled', maxDiffPixelRatio: 0.002, threshold: 0.2,
       });
     }
+
+    // Owner colors apply to the page, while the booking card stays light.
+    await page.evaluate(() => {
+      document.body.dataset.customBackground = '';
+      document.body.style.setProperty('--owner-background', '#172435');
+      document.body.style.setProperty('--owner-ink', '#fff');
+    });
+    await page.locator('.calendar-open:enabled').first().press('Enter');
+    await expect(page.locator('.hero h1')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(page.getByRole('button', { name: 'Clear Dates' })).toHaveCSS('color', 'rgb(150, 71, 31)');
   });
 }

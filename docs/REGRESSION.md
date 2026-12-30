@@ -14,7 +14,8 @@ scenario, the command or observation that checked it, and any coverage gaps.
   images. The controls suite also checks computed colors outside the image
   crops. Run `npm run test:accessibility` for keyboard and contrast checks.
 - In Appearance, check that the default preview matches the customer page
-  and a custom background still takes precedence. The other admin screens
+  and a custom background still takes precedence. With a dark page, Clear
+  Dates must remain caramel on the light booking card. The other admin screens
   and booking emails retain their existing reference images.
 
 ## Customer Responses to Daycare Alternatives

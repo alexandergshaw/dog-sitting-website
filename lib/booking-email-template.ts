@@ -52,7 +52,7 @@ export function bookingEmail({ title, preview, blocks, action, note }: {
   <strong style="font-size:16px;">${siteName}</strong>
 </td></tr>
 <tr><td style="padding:22px;">
-  <h1 style="margin:0 0 12px;font:700 28px/1.24 Georgia,serif;">${escapeHtml(title)}</h1>
+  <h1 style="margin:0 0 12px;font:700 28px/1.24 Georgia,serif;overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(title)}</h1>
   <p style="${paragraph}">${escapeHtml(preview)}</p>
   ${blockMarkup}
   ${action ? actionMarkup(action) : ""}

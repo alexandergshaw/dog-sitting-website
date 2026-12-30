@@ -14,7 +14,9 @@ scenario, the command or observation that checked it, and any coverage gaps.
   the current task title, including after renaming a task.
 - Run `npm test -- lib/booking-requests.test.ts lib/booking-amp.test.ts` for
   HTML action styles and destinations, the live calendar email palette
-  and the plain-text alternative. Mail tests use local fixtures only.
+  and the plain-text alternative. Check that a name of 80 unbroken
+  characters wraps inside the heading on a 320 px screen in HTML and AMP.
+  Mail tests use local fixtures only.
 - In a Linux production build at 390 and 1440 px, the header and page share
   an oatmeal background. Check the coffee headline, caramel Request Care
   buttons, gold review rule, sand booking band and cream form. The selected

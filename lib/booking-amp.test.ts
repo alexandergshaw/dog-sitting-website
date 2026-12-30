@@ -40,6 +40,7 @@ describe("Gmail calendar pilot", () => {
     expect(amp).toContain("test?a=1&amp;b=2");
     expect(amp).toContain("background:#fcf6ec;color:#3e291d");
     expect(amp).toContain("background:#96471f;color:#fffaf2");
+    expect(amp).toMatch(/h1\{[^}]*overflow-wrap:anywhere;word-break:break-word/);
     const transport = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "windows" });
     const info = await transport.sendMail({ from: "booking@example.org", to: "owner@example.org", subject: "Booking", amp,
       text: "Snapshot", html: "<p>Snapshot</p>" });

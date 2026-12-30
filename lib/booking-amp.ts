@@ -82,7 +82,7 @@ export function bookingAmpEmail(title: string, preview: string, url: string, rev
 <style amp-custom>
 body{margin:0;background:${colors.paper};color:${colors.ink};font-family:Arial,sans-serif}
 main{margin:16px auto;padding:22px;max-width:550px;background:${colors.card}}
-h1{font-family:Georgia,serif;font-size:28px;margin:18px 0 10px}
+h1{font-family:Georgia,serif;font-size:28px;margin:18px 0 10px;overflow-wrap:anywhere;word-break:break-word}
 h2{font-size:18px}
 p,li{font-size:16px;line-height:1.5}
 ul{padding-left:20px}

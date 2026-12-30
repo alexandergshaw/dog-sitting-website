@@ -202,6 +202,7 @@ export async function recentGoogleBookings(settings: GoogleSettings, today: stri
 
 export type CalendarBooking = VisitSchedule & {
   id: string;
+  eventKey?: string;
   dogs: number;
   details?: BookingDetails;
 };
@@ -250,13 +251,13 @@ function icalUtc(value: string) {
   return new Date(value).toISOString().replace(".000", "").replaceAll(/[-:]/g, "");
 }
 
-function eventId(id: string) {
-  return "dogden" + id.replaceAll("-", "");
+function eventId(booking: CalendarBooking) {
+  return "dogden" + (booking.eventKey ?? booking.id).replaceAll("-", "");
 }
 
 export async function googleBookingState(calendarId: string, booking: CalendarBooking): Promise<"missing" | "matching" | "cancelled" | "different"> {
   const events = eventsUrl(calendarId);
-  const url = events + "/" + eventId(booking.id);
+  const url = events + "/" + eventId(booking);
   const signal = AbortSignal.timeout(16_000);
   const state = async () => {
     try {
@@ -287,7 +288,7 @@ export async function googleBookingState(calendarId: string, booking: CalendarBo
 export async function writeGoogleBooking(calendarId: string, booking: CalendarBooking) {
   try {
     const data = await authorized<GoogleEvent>(eventsUrl(calendarId) + "?sendUpdates=none", {
-      id: eventId(booking.id),
+      id: eventId(booking),
       summary: "Omaha Dog Den – " + serviceLabel[booking.service],
       start: { date: booking.first, ...(booking.visits && { timeZone: omahaTimeZone }) },
       end: { date: shiftDay(booking.visits ? booking.first : booking.last, 1),
@@ -323,7 +324,7 @@ function bookingHandoffs(booking: CalendarBooking): GoogleEvent[] {
   ] as const;
   return handoffs.map(({ kind, title, suffix, scheduled }) => {
     const { start, end } = handoffWindow(scheduled);
-    const id = eventId(booking.id) + suffix;
+    const id = eventId(booking) + suffix;
     const repeated = !booking.ongoing && booking.visits?.slice(1).map(date => {
       const visit = daycareVisitDetails(booking.details!, date);
       if (!visit) throw new Error("Invalid weekly daycare handoff");
@@ -350,8 +351,8 @@ function googleEvent(url: string, signal?: AbortSignal) {
 const visitParts = ["stay", "dropoff", "pickup"] as const;
 type VisitPart = typeof visitParts[number];
 
-function visitMaster(id: string, part: VisitPart) {
-  return eventId(id) + (part === "stay" ? "" : part === "dropoff" ? "d" : "p");
+function visitMaster(booking: CalendarBooking, part: VisitPart) {
+  return eventId(booking) + (part === "stay" ? "" : part === "dropoff" ? "d" : "p");
 }
 
 function visitEventTimes(part: VisitPart, times: VisitTimes) {
@@ -373,7 +374,7 @@ export async function findGoogleVisitInstances(calendarId: string, booking: Cale
   if (!booking.ongoing || !base) throw new Error("The original visit could not be identified");
   const signal = AbortSignal.timeout(16_000);
   const find = async (part: VisitPart) => {
-    const master = visitMaster(booking.id, part);
+    const master = visitMaster(booking, part);
     const expected = visitEventTimes(part, base).start;
     const query = new URLSearchParams({
       timeMin: shiftDay(original, -2) + "T00:00:00Z",
@@ -399,7 +400,7 @@ export async function syncGoogleVisit(calendarId: string, booking: CalendarBooki
   const signal = AbortSignal.timeout(22_000);
   const changes = await Promise.all(visitParts.map(async part => {
     const saved = instances[part];
-    const master = visitMaster(booking.id, part);
+    const master = visitMaster(booking, part);
     if (saved.id === master) throw new Error("The visit identifier points to the series");
     const url = eventsUrl(calendarId) + "/" + encodeURIComponent(saved.id);
     const original = part === "stay" ? { date: saved.originalStart } : { dateTime: saved.originalStart };
@@ -500,5 +501,5 @@ export async function removeGoogleBooking(calendarId: string, booking: CalendarB
 
   await Promise.all(bookingHandoffs(booking).map(event =>
     remove(event.id!, event.extendedProperties?.private?.dogDenHandoff)));
-  await remove(eventId(booking.id));
+  await remove(eventId(booking));
 }

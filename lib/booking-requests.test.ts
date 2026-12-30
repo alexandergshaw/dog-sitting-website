@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notifyGuestOfApproval, notifyOwnerOfRequest, retryGuestConfirmations, retryPendingRequestEmails } from "./booking-notification";
 import {
-  type BookingRequest, decideWithoutReservation, findExistingRequest, beginCalendarEdit, bookingDropoffs, claimApproval, claimBookingChange, claimOwnerAlert, declineRequest, finishApproval,
+  type BookingRequest, reopenVisitReview, decideWithoutReservation, findExistingRequest, beginCalendarEdit, bookingDropoffs, claimApproval, claimBookingChange, claimOwnerAlert, declineRequest, finishApproval,
   finishBookingChange, finishCalendarEdit, hasCapacity, markOwnerNotified, ongoingCapacityBeyond, queueRequest, readBookingRequests, requestFromForm,
   stillApproving, stillCalendarEditing, updateBookingPhone,
   abandonOngoingVisitChange, claimOngoingVisitChange, prepareOngoingVisitChange,
@@ -104,6 +104,7 @@ describe("per-visit decisions", () => {
     expect(requests).toHaveLength(2);
     expect(requests[1]).toMatchObject({ parentId: request.id, visits: [second], offers: { [second]: alternate } });
     expect((await findExistingRequest({ ...request, id: "2" }))?.id).toBe(request.id);
+    expect((await findExistingRequest({ ...request, id: "3", visits: [first, last] }))?.id).toBe(request.id);
     expect(await decideWithoutReservation(request.id, choices, "")).toBe("missing");
     expect((await claimApproval(requests[1].id, calendarId)).status).toBe("invalid-visits");
     expect(await declineRequest(requests[1].id)).toBe("missing");
@@ -130,6 +131,47 @@ describe("per-visit decisions", () => {
     expect(claim.booking.first).toBe(alternate);
     expect(await finishApproval(claim.attempt, "approved")).toBe(true);
     expect((await readBookingRequests()).data.requests[2].visits).toEqual([third, last]);
+  });
+
+  it("blocks overlapping linked dates in either order, including moved weekly visits and pending offers", async () => {
+    const { request } = seed();
+    const from = "2036-02-19", proposed = "2036-02-22";
+    const current = { dropoff: proposed + "T08:30", pickup: proposed + "T17:15" };
+    const edit = { expected: from + "T08:30|" + from + "T17:15|0", times: current };
+    const weekly: BookingRequest = { ...request, id: "series", status: "approved", parentId: request.id,
+      first: from, last: "2036-04-12", ongoing: [2, 4], visits: weeklyVisitDates(from, "2036-04-12", [2, 4]) };
+    const proposal = { ...request, offers: { [second]: proposed } };
+    store.value = { requests: [weekly, proposal] };
+    expect(await claimOngoingVisitChange(weekly.id, calendarId, from, edit)).toEqual({ status: "overlap" });
+    const agreed = await claimApproval(request.id, calendarId, "", 2000, { [second]: "accept" });
+    if (agreed.status !== "claimed") throw Error(agreed.status);
+    await finishApproval(agreed.attempt, "approved");
+    expect(await claimOngoingVisitChange(weekly.id, calendarId, from, edit)).toEqual({ status: "overlap" });
+    expect((await readBookingRequests()).data.change).toBeUndefined();
+    store.value = { requests: [{ ...weekly, visitExceptions: { [from]: { times: current } } }, proposal] };
+    expect((await claimApproval(request.id, calendarId, "", 2000, { [second]: "accept" })).status).toBe("invalid-visits");
+    expect((await readBookingRequests()).data.approval).toBeUndefined();
+    store.value = { requests: [{ ...weekly, visitExceptions: { [from]: { times: null } } }, proposal] };
+    expect((await claimApproval(request.id, calendarId, "", 2000, { [second]: "accept" })).status).toBe("claimed");
+  });
+
+  it("reopens a cancelled partial write without changing the reference or recycling its calendar identity", async () => {
+    const { request, send } = seed();
+    const claim = await claimApproval(request.id, calendarId, "", 4000, choices);
+    if (claim.status !== "claimed") throw Error(claim.status);
+    expect(await reopenVisitReview("stale")).toBe(false);
+    expect(await reopenVisitReview(claim.attempt)).toBe(true);
+    expect(await finishApproval(claim.attempt, "approved")).toBe(false);
+    await retryGuestConfirmations();
+    expect(send).not.toHaveBeenCalled();
+    const { data } = await readBookingRequests();
+    expect(data.approval).toBeUndefined();
+    expect(data.requests).toMatchObject([{ ...request, eventKey: expect.any(String) }]);
+    const retry = await claimApproval(request.id, calendarId, "", 2000, { [last]: "approve" });
+    if (retry.status !== "claimed") throw Error(retry.status);
+    expect(retry.booking.eventKey).toBe(data.requests[0].eventKey);
+    await finishApproval(retry.attempt, "approved");
+    expect((await readBookingRequests()).data.requests[1].eventKey).toBeUndefined();
   });
 
   it("freezes an interrupted split and preserves the full original when capacity is lost", async () => {

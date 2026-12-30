@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { googleBookings, googleServiceEmail, recentGoogleBookings, removeGoogleBooking, writeGoogleBooking, writeGoogleHandoffs, type CalendarBooking } from "./google-calendar";
+import { googleBookingState, googleBookings, googleServiceEmail, recentGoogleBookings, removeGoogleBooking, writeGoogleBooking, writeGoogleHandoffs, type CalendarBooking } from "./google-calendar";
 import type { GoogleEvent, GoogleSettings } from "./google-bookings";
 import { findGoogleVisitInstances, syncGoogleVisit } from "./google-calendar";
 
@@ -354,6 +354,14 @@ describe("Google Calendar handoffs", () => {
     expect(events.size).toBe(3);
     await removeGoogleBooking(settings.bookingCalendarId, rescheduled);
     await removeGoogleBooking(settings.bookingCalendarId, rescheduled);
+    expect(events.size).toBe(0);
+    const reopened = { ...rescheduled, eventKey: "5678" };
+    await writeGoogleBooking(settings.bookingCalendarId, reopened);
+    await writeGoogleHandoffs(settings.bookingCalendarId, reopened);
+    expect(await googleBookingState(settings.bookingCalendarId, reopened)).toBe("matching");
+    expect([...events.keys()].sort()).toEqual(["dogden5678", "dogden5678d", "dogden5678p"]);
+    expect([...events.values()].every(event => event.extendedProperties?.private?.dogDenBooking === booking.id)).toBe(true);
+    await removeGoogleBooking(settings.bookingCalendarId, reopened);
     expect(events.size).toBe(0);
   });
 });

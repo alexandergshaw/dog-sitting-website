@@ -46,6 +46,7 @@ const notices: Record<string, string> = {
   "google-error": "Google Calendar could not be verified. Check the calendar IDs and sharing permissions.",
   "google-saved": "The Google calendars were verified and saved.",
   approved: "Booking approved and recorded in Google Calendar.",
+  "visits-reopened": "Google Calendar removed the event. All dates are pending again. Review the visits before sending.",
   "visits-saved": "Daycare decisions saved.",
   "invalid-visits": "Review these dates individually in the Care Calendar.",
   declined: "Booking request declined.",

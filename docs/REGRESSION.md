@@ -9,6 +9,9 @@ scenario, the command or observation that checked it, and any coverage gaps.
   for selected dates, rebased handoffs, single-visit and fixed calendar files,
   duplicate submissions, conflicts between linked requests, offer-only email,
   interrupted approvals and an open-ended request beyond its initial preview.
+  Check both orders of a collision between a linked proposal and a moved
+  weekly visit. If a partial Google event is deleted during sync, verify the
+  original pending request can be retried with fresh Google event IDs.
 - Run `npm run test:booking`, `npm run test:accessibility` and
   `npm run test:browsers`. In the Care Calendar, mix an approval, a decline
   and a suggested day. Check for one guest email. Verify only confirmed

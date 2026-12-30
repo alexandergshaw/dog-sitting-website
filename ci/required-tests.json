@@ -10,7 +10,7 @@
   "lib/booking-hours.test.ts": 6,
   "lib/booking-operations.test.ts": 6,
   "lib/booking-payment.test.ts": 4,
-  "lib/booking-requests.test.ts": 32,
+  "lib/booking-requests.test.ts": 34,
   "lib/google-bookings.test.ts": 4,
   "lib/google-calendar.test.ts": 15,
   "lib/owner-alerts.test.ts": 5,

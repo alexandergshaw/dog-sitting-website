@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { advanceBookingDate, bookingDateWithYear, bookingOccursOn, finalCalendarDate,
   isCalendarDay, ongoingPreviewDays, weeklyVisitDates, type BookingStay } from "./availability";
 import { daycareVisitDetails } from "./booking-details";
+import { ongoingVisitOn } from "./booking-visit";
 import type { BookingRequest } from "./booking-requests";
 
 // Each key is an original requested day. A proposed ISO date is never an approval.
@@ -56,12 +57,12 @@ export function planVisits(request: BookingRequest, choices: VisitChoices, today
   return review;
 }
 
-export function collidesWithRelated(request: BookingRequest, review: VisitReview, requests: BookingRequest[]) {
+export function collidesWithRelated(request: BookingRequest, dates: string[], requests: BookingRequest[]) {
   const root = request.parentId ?? request.id;
-  const dates = [...review.approved, ...Object.values(review.offers)];
   return requests.some(other => other.id !== request.id && (other.parentId ?? other.id) === root &&
     (other.status === "pending" || other.status === "approved") && dates.some(day =>
-      bookingOccursOn(other, day) || Object.values(other.offers ?? {}).includes(day)));
+      (other.ongoing ? ongoingVisitOn(other, day) : bookingOccursOn(other, day)) ||
+      Object.values(other.offers ?? {}).includes(day)));
 }
 
 // Use a single ordinary visit for a one-day approval. This avoids an empty
@@ -81,7 +82,7 @@ export function remainingRequests(request: BookingRequest, review: VisitReview):
     ...request, id: randomUUID(), parentId: request.parentId ?? request.id,
     status: "pending", first: visits[0], last: visits.at(-1)!, visits, ongoing,
     details: daycareVisitDetails(request.details!, visits[0])!,
-    requestEmail: undefined, confirmationEmail: undefined, offers: undefined, review: undefined,
+    eventKey: undefined, requestEmail: undefined, confirmationEmail: undefined, offers: undefined, review: undefined,
   });
   const waiting = [...review.held, ...Object.keys(review.offers)].sort();
   if (waiting.length) followUps.push({ ...make(waiting), offers: Object.keys(review.offers).length ? review.offers : undefined });

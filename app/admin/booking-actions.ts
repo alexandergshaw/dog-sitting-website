@@ -15,7 +15,7 @@ import { alertSettingsFromForm, alertSettingsPath, readAlertSettings } from "@/l
 import {
   beginCalendarEdit, claimApproval, decideWithoutReservation, declineRequest, finishApproval, finishCalendarEdit,
   hasCapacity, ongoingCapacityBeyond, readBookingRequests, stillCalendarEditing,
-  abandonOngoingVisitChange, claimBookingChange, claimOngoingVisitChange, finishBookingChange, prepareOngoingVisitChange,
+  reopenVisitReview, abandonOngoingVisitChange, claimBookingChange, claimOngoingVisitChange, finishBookingChange, prepareOngoingVisitChange,
   renewBookingApproval, renewBookingChange, updateBookingPhone,
 } from "@/lib/booking-requests";
 import {
@@ -318,6 +318,7 @@ async function syncOngoingVisit(id: string, original: string, next: { expected: 
   const { data: settings } = await readGoogleSettings();
   if (!settings.bookingCalendarId || !googleServiceEmail()) return { status: "connect-google" };
   const claim = await claimOngoingVisitChange(id, settings.bookingCalendarId, original, next);
+  if (claim.status === "overlap") return { status: "visit-overlap" };
   if (claim.status !== "claimed" || !claim.visit) return { status: claim.status === "busy" ? "calendar-busy" : "visit-changed" };
   const visit = claim.visit;
   const oldDate = visit.from.dropoff.slice(0, 10);
@@ -374,9 +375,11 @@ async function approveBooking(id: string, cancel: boolean, note: string, totalCe
   if (existing === "different") return "calendar-changed";
   if (cancel && existing === "matching") return "calendar-event-remains";
   if (existing === "cancelled" && claim.booking.review) {
-    // A cancelled event cannot be recreated under its old Google ID. Keep
-    // the queue intact for reconciliation instead of declining other dates.
-    return "calendar-changed";
+    if (!await renewBookingApproval(claim.attempt)) return "booking-error";
+    await removeGoogleBooking(claim.calendarId, claim.booking);
+    if (!await reopenVisitReview(claim.attempt)) return "booking-error";
+    updateTag(googleBookingsTag);
+    return "visits-reopened";
   }
   if (existing === "cancelled" || (existing === "missing" && cancel)) {
     if (claim.booking.details) {

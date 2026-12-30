@@ -150,12 +150,13 @@ function matchingRequest(items: BookingRequest[], request: BookingRequest) {
   const names = (details: BookingDetails) => JSON.stringify(bookingDogs(details).map(dog => dog.dogName.toLowerCase()).sort());
   const requestedNames = request.details && names(request.details);
   return items.find(item => {
-    const original = item.review?.requested ?? item;
+    const matches = (stay: Pick<BookingRequest, "first" | "last" | "visits" | "ongoing">) =>
+      stay.first === request.first && stay.last === request.last &&
+      (stay.visits?.join(",") ?? "") === (request.visits?.join(",") ?? "") &&
+      (stay.ongoing?.join(",") ?? "") === (request.ongoing?.join(",") ?? "");
     return (item.status === "pending" || item.status === "approved" || item.status === "reviewed") &&
-      item.email === request.email && original.first === request.first && original.last === request.last &&
+      item.email === request.email && (matches(item) || item.review && matches(item.review.requested)) &&
       item.service === request.service && item.dogs === request.dogs &&
-      (original.visits?.join(",") ?? "") === (request.visits?.join(",") ?? "") &&
-      (original.ongoing?.join(",") ?? "") === (request.ongoing?.join(",") ?? "") &&
       (!item.details || !requestedNames || names(item.details) === requestedNames);
   });
 }
@@ -254,7 +255,7 @@ export function markGuestConfirmed(id: string, version: number) {
 
 function checkedReview(request: BookingRequest, choices: VisitChoices, all: BookingRequest[]) {
   const review = planVisits(request, choices, omahaToday());
-  if (!review || collidesWithRelated(request, review, all)) return null;
+  if (!review || collidesWithRelated(request, [...review.approved, ...Object.values(review.offers)], all)) return null;
   for (const [original, date] of Object.entries(review.offers)) {
     if (choices[original] && omahaTimestamp(date + request.details!.dropoff.slice(10)) <= Date.now()) return null;
   }
@@ -314,6 +315,19 @@ export function claimApproval(id: string, calendarId: string, note = "", totalCe
       next: { ...queue, approval },
       value: { status: "claimed", booking: review ? reviewedBooking(booking, review) : booking, attempt: approval.attempt, calendarId: approval.calendarId },
     };
+  });
+}
+
+// A removed Google master cannot be inserted again with the same event ID.
+// Once its owned handoffs have been cleared, keep the guest reference and
+// release every original visit for review with a new private event key.
+export function reopenVisitReview(attempt: string) {
+  return editQueue((queue) => {
+    if (queue.approval?.attempt !== attempt || !queue.approval.review) return { value: false };
+    const id = queue.approval.id;
+    if (!queue.requests.some(item => item.id === id && item.status === "pending")) return { value: false };
+    return { next: { ...queue, approval: undefined, requests: queue.requests.map(item =>
+      item.id === id ? { ...item, eventKey: randomUUID() } : item) }, value: true };
   });
 }
 
@@ -396,7 +410,7 @@ export function declineRequest(id: string, note?: string) {
   });
 }
 
-type BookingChange = { status: "busy" | "missing" | "different" } |
+type BookingChange = { status: "busy" | "missing" | "different" | "overlap" } |
   { status: "claimed"; booking: BookingRequest; attempt: string; calendarId: string; visit?: VisitChange };
 
 export function claimBookingChange(id: string, calendarId: string, details: BookingDetails | null) {
@@ -432,6 +446,10 @@ function claimChange(id: string, calendarId: string, details: BookingDetails | n
       if (!from || !visit.next) return { value: { status: "missing" } };
       const previous = booking.visitExceptions?.[visit.original];
       if (visitRevision(from, previous ? previous.version ?? 1 : 0) !== visit.next.expected) return { value: { status: "different" } };
+      const target = visit.next.times?.dropoff.slice(0, 10);
+      if (target && target !== from.dropoff.slice(0, 10) && collidesWithRelated(booking, [target], queue.requests)) {
+        return { value: { status: "overlap" } };
+      }
       occurrence = { original: visit.original, from, to: visit.next.times, instances: previous?.instances };
     }
     const attempt = randomUUID();

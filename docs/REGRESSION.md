@@ -10,6 +10,8 @@ scenario, the command or observation that checked it, and any coverage gaps.
   Linux. Keep the guest flow unchanged. Inspect the Care Calendar, booking
   decisions and keyboard focus, plus the calendar and payment actions in
   customer mail. Check the separate accepted and declined reply labels.
+  The Edit Obligation control must announce its visible label followed by
+  the current task title, including after renaming a task.
 - Run `npm test -- lib/booking-requests.test.ts lib/booking-amp.test.ts` for
   HTML action styles and destinations, the live calendar email palette
   and the plain-text alternative. Mail tests use local fixtures only.

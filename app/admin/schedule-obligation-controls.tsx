@@ -48,7 +48,7 @@ export function Obligation({ obligation }: { obligation: ScheduleObligation }) {
     <strong>{obligation.title}</strong>
     <p className="schedule-source">{obligationTime(obligation)} · {obligation.kind}</p>
     <details>
-      <summary aria-label={"Edit " + obligation.title}>Edit Obligation</summary>
+      <summary aria-label={"Edit Obligation — " + obligation.title}>Edit Obligation</summary>
       <ObligationForm id={obligation.id} date={obligation.date} obligation={obligation} />
       <form action={saveScheduleObligation}>
         <Target id={obligation.id} date={obligation.date} revision={obligation.revision} />

@@ -36,8 +36,8 @@ identity.
    and tab draft keys without importing their contents. Leave unrelated data
    alone. If storage is unavailable, allow a normal request. A failure to save
    or forget must be visible. An already edited working form remains editable.
-4. Book Again applies a count only on request. Verify availability for the
-   dates and count, then read the preset again and fill blank dog answers.
+4. Book Again applies a count only on request. Read the preset again before
+   filling blank dog answers. Never compare the group size to occupancy.
    Never reuse an approval, old price or calendar event. Edits do not silently
    change the preset. Keep the reference message and profile handoff separate.
    Rover opens in a new tab with a manual link fallback. No tab draft is saved.

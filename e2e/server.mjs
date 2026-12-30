@@ -114,7 +114,9 @@ function serve(req, res) {
       seed('booking-requests', saved);
     } else if (url.searchParams.get('rates') === 'custom') {
       seed('rates', { daycare: 2250, boarding: 3500 }, 'site');
-    } else if (day) plans[day] = capacity(Number(url.searchParams.get('places')), 1);
+    } else if (url.searchParams.has('offline')) {
+      seed('google-settings', {});
+    } else if (day) plans[day] = capacity(Number(url.searchParams.get('places')), Number(url.searchParams.get('boarding') ?? 1));
     else {
       for (const key of Object.keys(plans)) delete plans[key];
       blob.records.clear();

@@ -18,10 +18,11 @@ async function savePair(page: Page) {
   await expect(button(page, 'Forget Saved Details')).toBeVisible();
 }
 
-test('Receipt opt-in and return use only two weights and crate answers, with a fresh check and explicit send', async ({ page }) => {
+test('Receipt opt-in and return keep two weights and crate answers even when the date fills up', async ({ page }) => {
   await pair(page, 'day');
   await send(page).press('Enter');
   await expect(page.locator('#booking-receipt-title')).toBeFocused();
+  await expect.poll(async () => (await readState(page)).mail.length).toBe(1);
   expect(await storage(page)).toEqual({ local: {}, session: {} });
   const today = Math.floor(Date.now() / 86400000);
   await button(page, 'Save for Next Time').press('Enter');
@@ -47,11 +48,7 @@ test('Receipt opt-in and return use only two weights and crate answers, with a f
   await expect(price(page)).toContainText('$40.00');
   await limit(page, '2035-05-22', 1);
   await button(page, 'Continue').press('Enter');
-  await expect(page.locator('#booking-request-title')).toHaveCount(0);
-  await expect(button(page, 'Continue')).toBeDisabled();
-  await button(page, 'Clear Dates').press('Enter');
-  await day(page, 23).press('Enter');
-  await button(page, 'Continue').press('Enter');
+  await expect(page.locator('#booking-request-title')).toBeFocused();
   await expect(dogs(page)).toHaveCount(2);
   await expect(page.locator('[name=email]')).toHaveValue('');
   await expect(page.locator('[name=customerPhone]')).toHaveValue('');
@@ -67,11 +64,14 @@ test('Receipt opt-in and return use only two weights and crate answers, with a f
   expect((await readState(page)).mail).toHaveLength(1);
   await send(page).press('Enter');
   await expect(page.locator('#booking-receipt-title')).toBeFocused();
+  await expect.poll(async () => (await readState(page)).mail.length).toBe(2);
   const state = await readState(page);
   expect(state.queue).toHaveLength(2);
+  expect(state.queue[0]).toMatchObject({ status: 'pending', first: '2035-05-22', dogs: 2 });
   expect(state.mail).toHaveLength(2);
   expect(state.writes).toEqual([]);
   expect(state.mail[1].text).toContain('Scout · 15 lb');
+  expect(state.mail[1].text).toContain('1 spot open · Short by 1');
   expect(await storage(page)).toEqual(record);
 });
 
@@ -102,42 +102,23 @@ test('Clear earlier records, preserve unrelated keys and honor forget across tab
   await button(page, 'Save for Next Time').press('Enter');
   await expect(button(tab, 'Book Again')).toBeVisible();
   await expect(tab.locator('#rebook-status')).not.toContainText('removed');
+  const posts: string[] = [];
+  tab.on('request', req => { if (req.method() === 'POST') posts.push(req.url()); });
   await day(tab, 15).press('Enter');
   await button(tab, 'Book Again').press('Enter');
-  await expect(tab.locator('#rebook-status')).toContainText('exceeds the current limit');
-  await button(tab, 'Clear Dates').press('Enter');
-  await expect(tab.locator('#rebook-status')).not.toContainText('exceeds the current limit');
-
-  // Pause a check for two dogs. The reply legitimately only has one spot,
-  // so the new one-dog selection should still be allowed to continue.
-  await button(tab, 'Book Again').press('Enter');
   await expect(tab.locator('.booking-paws svg')).toHaveCount(2);
-  await day(tab, 22).press('Enter');
+  await expect(tab.locator('#rebook-status')).not.toContainText(/limit|available|spots?/i);
+  await expect(price(tab)).toContainText('$40.00');
   await times(tab);
-  await limit(tab, '2035-05-22', 1);
-  const paused = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  await tab.route('**/*', async route => {
-    const req = route.request();
-    if (req.method() === 'POST' && req.headers()['next-action'] && req.postData()?.includes('2035-05-22')) {
-      paused.resolve();
-      await release.promise;
-    }
-    await route.fallback();
-  });
-  await button(tab, 'Continue').press('Enter');
-  try {
-    await paused.promise;
-    await button(page, 'Forget Saved Details').press('Enter');
-    await expect(tab.locator('.booking-paws svg')).toHaveCount(1);
-  } finally {
-    release.resolve();
-  }
+  await button(page, 'Forget Saved Details').press('Enter');
+  await expect(tab.locator('.booking-paws svg')).toHaveCount(1);
+  await expect(price(tab)).toContainText('$20.00');
   await expect(button(tab, 'Continue')).toBeEnabled();
   await expect(tab.locator('#booking-request-title')).toHaveCount(0);
   await button(tab, 'Continue').press('Enter');
   await expect(dogs(tab)).toHaveCount(1);
   await expect(tab.locator('[name=dogWeight]')).toHaveValue('');
+  expect(posts).toEqual([]);
 });
 
 test('Choose just one dog, keep typed answers, and remove expired data on the next visit', async ({ page }) => {

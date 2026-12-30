@@ -1,5 +1,5 @@
 import { button, day, details, expect, fillGuest, limit, start, test, times } from './flow';
-import { pair } from './customer-flow';
+import { pair, skipVisit } from './customer-flow';
 import type { Page } from '@playwright/test';
 
 type Cue = { id: string; tag: string; duration: number; delay: number; ink: boolean; date?: string };
@@ -61,11 +61,12 @@ test('Dog count, selected day and amount respond immediately without moving the 
   expect(await position()).toEqual(before);
   expect(await names(page)).toEqual(expect.arrayContaining(['guest-tap', 'guest-paw', 'guest-settle']));
   await plus.press('Enter');
-  await expect(plus).toBeDisabled();
-  const atLimit = await cues(page);
+  await expect(plus).toBeEnabled();
   await plus.press('Enter');
-  expect(await cues(page)).toEqual(atLimit);
-  expect(atLimit.filter(c => c.id === 'guest-paw').map(c => c.tag)).toEqual(['svg', 'svg']);
+  await expect(button(page, 'Continue')).toHaveAccessibleDescription(/\$80\.00/);
+  expect(await position()).toEqual(before);
+  expect((await cues(page)).filter(c => c.id === 'guest-paw').map(c => c.tag)).toEqual(['svg', 'svg', 'svg']);
+  await button(page, 'Remove a Dog').press('Enter');
   await button(page, 'Remove a Dog').press('Enter');
   await expect(page.locator('.booking-paws svg')).toHaveCount(2);
   await expect(button(page, 'Continue')).toHaveAccessibleDescription(/\$40\.00/);
@@ -104,7 +105,7 @@ test('Reduced motion takes effect during an accent and leaves all controls usabl
   await button(page, 'Save for Next Time').press('Enter');
   await expect(button(page, 'Saved for Next Time')).toBeDisabled();
   await expect(page.locator('.booking-heart')).toBeHidden();
-  await button(page, 'Send Booking Request').press('Enter');
+  await button(page, 'Send Request').press('Enter');
   await expect(page.locator('#booking-receipt-title')).toBeFocused();
   await expect(page.locator('.booking-paw-trail')).toBeHidden();
   expect(await cues(page)).toEqual(prior);
@@ -151,7 +152,7 @@ test('Removing a weekday leaves skipped visits unselected and still until explic
   const weekdays = page.locator('.booking-weekday-options input');
   const extra = weekdays.nth(await weekdays.first().isChecked() ? 1 : 0);
   await extra.press('Space');
-  await button(page, 'Skip This Visit').press('Enter');
+  await skipVisit(page, date!);
   await button(page, 'Remove a Dog').press('Enter');
   await expect(skipped).toBeEnabled();
   await expect(skipped).toHaveAttribute('aria-pressed', 'false');
@@ -166,20 +167,15 @@ test('Removing a weekday leaves skipped visits unselected and still until explic
   expect((await names(page)).filter(id => id === 'guest-series')).toHaveLength(before.length + 1);
 });
 
-test('The request heading stays plain and still after a failed date check and successful retry', async ({ page }) => {
+test('The request heading stays plain and still even when a selected date fills up', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await start(page);
   const date = await day(page, 8).locator('time').getAttribute('datetime');
   await day(page, 8).press('Enter');
   await times(page);
   await limit(page, date!, 0);
-  const beforeFailure = await cues(page);
-  await button(page, 'Continue').press('Enter');
-  await expect(page.getByRole('group', { name: 'Date Check Result' })).toBeVisible();
-  expect(await cues(page)).toEqual(beforeFailure);
-  await button(page, 'Clear Dates').press('Enter');
-  await day(page, 10).press('Enter');
-  await times(page);
+  await expect(day(page, 8)).toHaveAttribute('aria-pressed', 'true');
+  await expect(button(page, 'Continue')).toBeEnabled();
   const beforeSuccess = await cues(page);
   await button(page, 'Continue').press('Enter');
   const title = page.locator('#booking-request-title');
@@ -227,7 +223,7 @@ test('Mobile receipt leaves three brief prints only after a new request', async 
   await page.getByRole('radio', { name: 'Request by Email' }).press('Space');
   await fillGuest(page);
   expect(await names(page)).not.toContain('guest-print');
-  await button(page, 'Send Booking Request').click();
+  await button(page, 'Send Request').click();
   const heading = page.locator('#booking-receipt-title');
   await expect(heading).toBeFocused();
   await expect(heading).toHaveAccessibleName('Request Received');
@@ -252,7 +248,7 @@ test('Unsupported animation never blocks a booking or keyboard focus', async ({ 
   await button(page, 'One-Time').press('Enter');
   await details(page);
   await fillGuest(page);
-  await expect(button(page, 'Send Booking Request')).toBeEnabled();
+  await expect(button(page, 'Send Request')).toBeEnabled();
 });
 
 test('Forgetting a preset in another tab updates count and price silently', async ({ page, context }) => {

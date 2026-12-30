@@ -92,7 +92,7 @@ export function AppearanceFields({ initial }: { initial: Appearance }) {
         <div className="admin-appearance-preview" style={{ background: customBackground ? background : undefined,
           color: customBackground ? foregroundForBackground(background) : undefined }}>
           <p>Preview</p>
-          <span className="button" style={{ borderRadius: customButtons ? buttonRadius : undefined }}>Check Availability</span>
+          <span className="button" style={{ borderRadius: customButtons ? buttonRadius : undefined }}>Request Care</span>
           <span className="admin-preview-photo" style={{ borderRadius: customPhotos ? photoRadius : undefined }}>Photo</span>
         </div>
       </fieldset>

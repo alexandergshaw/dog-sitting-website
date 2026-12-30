@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { requestBooking } from "@/app/request-actions";
-import { bookingDateText, bookingDateWithYear, recurringWeekdayNames, type BookingStay } from "@/lib/availability";
+import { bookingDateText, bookingDateWithYear, recurringWeekdayNames, validDogCount, type BookingStay } from "@/lib/availability";
 import { blankDog, bookingTimeIssue, bookingHandoffMessage, serviceLabel,
   type BookingChannel, type DogDraft, type HandoffTimes } from "@/lib/booking-handoff";
 import { bookingFollowUp } from "@/lib/booking-channels";
@@ -25,9 +25,9 @@ const messages: Record<string, string> = {
 };
 
 const channels = [
-  { id: "text", name: "Text", label: "Text Us", description: "Send your request here, then text us from your phone.", icon: null },
+  { id: "text", name: "Text", label: "Text Us", description: "Send your request here. You can also follow up by text.", icon: null },
   { id: "website", name: "Email", label: "Request by Email", description: "Request here and get the decision by email.", icon: "/booking-channels/gmail.png" },
-  { id: "nextdoor", name: "Nextdoor", label: "Message on Nextdoor", description: "Send your request here, then message us on Nextdoor.", icon: "/booking-channels/nextdoor.jpg" },
+  { id: "nextdoor", name: "Nextdoor", label: "Message on Nextdoor", description: "Send your request here. You can also follow up on Nextdoor.", icon: "/booking-channels/nextdoor.jpg" },
   { id: "rover", name: "Rover", label: "Message on Rover", description: "Request and confirm your stay on Rover.", icon: "/booking-channels/rover.jpg" },
 ] as const;
 const roverDestination = { name: "Rover", url: roverUrl, button: "Copy Details and Open Rover",
@@ -44,8 +44,8 @@ function StayDate({ date }: { date: string }) {
   return <time dateTime={date} aria-label={label}><span className="stay-weekday">{weekday}, </span>{rest.join(", ")}</time>;
 }
 
-export function BookingRequestForm({ stay, duration, price, shortcut, initialDogs, times, hours, channel, onChannelChange, onEditDates, dogLimit, checkingDogCount, dogCountStatus,
-  onDogCountChange, onClearDogCountStatus, onPending, onReceipt }: {
+export function BookingRequestForm({ stay, duration, price, shortcut, initialDogs, times, hours, channel, onChannelChange,
+  onEditDates, onDogCountChange, onPending, onReceipt }: {
   stay: BookingStay | null;
   duration: number;
   price: number | null;
@@ -55,12 +55,8 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   hours: BookingHours | null;
   channel: BookingChannel;
   onChannelChange: (channel: BookingChannel) => void;
-  onEditDates: (recheck?: "availability" | "hours") => void;
-  checkingDogCount: boolean;
-  dogLimit: number;
-  dogCountStatus: string;
-  onDogCountChange: (delta: 1 | -1, applyDraft: () => void) => Promise<void>;
-  onClearDogCountStatus: () => void;
+  onEditDates: (recheck?: "hours") => void;
+  onDogCountChange: (delta: 1 | -1) => void;
   onPending: (pending: boolean) => void;
   onReceipt: (received: boolean) => void;
 }) {
@@ -195,17 +191,16 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   }
 
   function changeDogs(index?: number) {
-    if (checkingDogCount || (index === undefined && dogs >= dogLimit)) return;
+    if (pending || !validDogCount(dogs + (index === undefined ? 1 : -1))) return;
     setMessage("");
     resetCopy();
-    void onDogCountChange(index === undefined ? 1 : -1, () => {
-      if (index === undefined) {
-        focusDog.current = dogs;
-      } else {
-        focusDog.current = Math.min(index, dogs - 2);
-        setDogDrafts(previous => [...previous.slice(0, index), ...previous.slice(index + 1)]);
-      }
-    });
+    if (index === undefined) {
+      focusDog.current = dogs;
+    } else {
+      focusDog.current = Math.min(index, dogs - 2);
+      setDogDrafts(previous => [...previous.slice(0, index), ...previous.slice(index + 1)]);
+    }
+    onDogCountChange(index === undefined ? 1 : -1);
   }
 
   const visitDateText = stay.first.slice(0, 4) === stay.last.slice(0, 4) ? bookingDateText : bookingDateWithYear;
@@ -253,7 +248,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
       <span id="booking-request-summary" hidden>{requestSummary}</span>
       <form className="admin-form booking-details-form" data-channel={channel} onSubmit={event => {
         event.preventDefault();
-        if (pending || checkingDogCount || (!destination && dogs > dogLimit)) return;
+        if (pending) return;
         if (hoursChanged) {
           onEditDates("hours");
           return;
@@ -290,7 +285,6 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
               setReceipt(result);
               onReceipt(true);
             }
-            else if (result.status === "no-capacity") onEditDates("availability");
             else if (result.status === "hours-changed") onEditDates("hours");
             else setMessage(messages[result.status] ?? messages.unavailable);
           } catch {
@@ -303,7 +297,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
         <div className="booking-summary">
           <div className="booking-stay-heading">
             <strong><BookingIcon name={stay.service} />{stay.visits ? "Weekly Daycare" : label}</strong>
-            <button type="button" className="text-link" disabled={pending || checkingDogCount}
+            <button type="button" className="text-link" disabled={pending}
               aria-label="Edit Dates & Times" onClick={() => { setMessage(""); resetCopy(); onEditDates(); }}>
               <BookingIcon name="edit" />Edit
             </button>
@@ -328,7 +322,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
           </details>}
           {destination && <p>{dogs} {dogs === 1 ? "dog" : "dogs"}</p>}
         </div>
-        <fieldset className="booking-channels" disabled={pending || checkingDogCount}>
+        <fieldset className="booking-channels" disabled={pending}>
           <legend>Request Method</legend>
           <div className="booking-channel-list">{channels.map(option => (
             <label className="booking-channel" key={option.id}>
@@ -337,7 +331,6 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
                   respond(event.currentTarget.nextElementSibling, "tap");
                   resetCopy();
                   setMessage("");
-                  if (option.id === "rover") onClearDogCountStatus();
                   onChannelChange(option.id);
                 }} />
               {option.icon ? <Image className="booking-channel-icon" src={option.icon} width={22} height={22} alt="" unoptimized /> :
@@ -353,7 +346,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
           <legend className="sr-only">Dog and Contact Details</legend>
           <div className="booking-pet-heading">
             <h4>{dogs > 1 ? "Your Dogs" : "Your Dog"}</h4>
-            <SavedBookingDetails shortcut={shortcut} dogs={selectedDogs} disabled={busy || checkingDogCount}
+            <SavedBookingDetails shortcut={shortcut} dogs={selectedDogs} disabled={busy}
               onUse={filled => {
                 setDogDrafts([...filled, ...dogDrafts.slice(dogs)]);
                 resetCopy();
@@ -368,7 +361,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
                   <legend className="sr-only">{dogLabel}</legend>
                   {dogs > 1 && <div className="booking-dog-heading">
                     <strong>{dogLabel}</strong>
-                    <button type="button" className="text-link" aria-disabled={checkingDogCount || undefined}
+                    <button type="button" className="text-link"
                       aria-label={dogName ? `Remove ${dogName} (Dog ${index + 1})` : `Remove ${dogLabel}`}
                       onClick={() => changeDogs(index)}><BookingIcon name="remove" />Remove</button>
                   </div>}
@@ -405,15 +398,12 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
                 </fieldset>
               );
             })}
-            <button type="button" className="text-link booking-add" aria-disabled={checkingDogCount || dogs >= dogLimit} aria-busy={checkingDogCount}
-              aria-describedby="booking-party-limit" onClick={() => changeDogs()}>
+            <button type="button" className="text-link booking-add" disabled={!validDogCount(dogs + 1)} onClick={() => changeDogs()}>
               <BookingIcon name="add" />Add Another Dog
             </button>
-            <small id="booking-party-limit" hidden={dogs < dogLimit}>
-              {dogLimit ? `Maximum ${dogLimit} ${dogLimit === 1 ? "dog" : "dogs"} for these dates.` : "No spots available."}
-              {dogs > dogLimit && (dogLimit ? " Remove a dog or edit dates." : " Edit dates to continue.")}
-            </small>
-            <p role="status" aria-live="polite" aria-atomic="true">{dogCountStatus}</p>
+            <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+              {dogs} {dogs === 1 ? "dog" : "dogs"} selected.
+            </p>
             <div className="booking-contact">
               <h4>Contact Details</h4>
               <label>Email Address<input name="email" type="email" autoComplete="email" maxLength={254} required
@@ -433,12 +423,12 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
             <p>{destination.directions}</p>
           </> : <>
             <BookingPriceSummary count={stay.ongoing?.length ?? duration} dogs={dogs} price={price} nights={stay.service === "boarding"} weekly={Boolean(stay.ongoing)} />
-            <p id="request-next-step">We’ll email our decision. Pay after approval.</p>
+            <p id="request-next-step">We’ll email you to confirm your dates. Pay after approval.</p>
           </>}
           {message && <p ref={error} tabIndex={-1} role="alert">{message}</p>}
-          <button className="button" type="submit" disabled={pending || busy || checkingDogCount || (!destination && dogs > dogLimit)}
+          <button className="button" type="submit" disabled={pending || busy}
             aria-describedby={destination ? "request-next-step" : "booking-request-summary request-next-step"}>
-            {busy ? "Copying…" : pending ? "Sending Request…" : destination?.button ?? "Send Booking Request"}
+            {busy ? "Copying…" : pending ? "Sending Request…" : destination?.button ?? "Send Request"}
             {!busy && !pending && <BookingIcon name="arrow" />}
           </button>
         </div>

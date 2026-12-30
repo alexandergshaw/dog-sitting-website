@@ -15,7 +15,7 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [{ today, slots, limits, photos, rates, reviews, publishedAt, canRequest, hours }, appearance] =
+  const [{ today, photos, rates, reviews, hours }, appearance] =
     await Promise.all([getSiteContent(), publicAppearance()]);
   const featuredReview = reviews.find(review => review.source === roverUrl && review.quote.length <= 140);
   const heroReviews = featuredReview ? [featuredReview, ...reviews.filter(review => review.id !== featuredReview.id)] : reviews;
@@ -34,7 +34,7 @@ export default async function HomePage() {
               <span className="mobile-copy">In-home care with a fenced yard.</span>
             </p>
             <div className="actions">
-              <a className="button" href="#availability">Check Availability</a>
+              <a className="button" href="#availability">Request Care</a>
               <a className="text-link" href="#rates">View Rates</a>
             </div>
           </div>
@@ -49,14 +49,14 @@ export default async function HomePage() {
         <div id="availability-boarding" className="booking-service-target" />
         <div className="site-wrap content-section public-columns booking-layout">
           <div className="booking-intro">
-            <h2 id="availability-title">Check Availability</h2>
-            <p className="desktop-copy">Check your dates before adding your dog’s details.</p>
+            <h2 id="availability-title">Request Care</h2>
+            <p className="desktop-copy">Choose your preferred dates. We’ll check our schedule and email you to confirm.</p>
             <p className="booking-eligibility">
               <span className="desktop-copy">{dogSizePolicy}</span><span className="mobile-copy">For dogs up to 20 lb each.</span>
             </p>
           </div>
           <div>
-            <AvailabilityCalendar today={today} slots={slots} limits={limits} publishedAt={publishedAt} canRequest={canRequest}
+            <AvailabilityCalendar today={today}
               hours={hours} rates={rateLabels} prices={rates} />
           </div>
         </div>
@@ -106,7 +106,7 @@ export default async function HomePage() {
             <a className="text-link contact-text-link" href={contactPhone.sms}>
               Text Us <span>{contactPhone.display}</span>
             </a>
-            <a className="text-link" href="#availability">Check Availability</a>
+            <a className="text-link" href="#availability">Request Care</a>
           </div>
           <ContactForm />
         </div>

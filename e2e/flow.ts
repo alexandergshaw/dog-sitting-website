@@ -28,7 +28,7 @@ export const button = (page: Page, name: string | RegExp) =>
 
 export async function start(page: Page, boarding = false) {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Check Daycare Dates' }).press('Enter');
+  await page.getByRole('link', { name: 'Request Daycare' }).press('Enter');
   await expect(button(page, /Doggy Daycare/)).toHaveAttribute('aria-pressed', 'true');
   if (boarding) await button(page, /Overnight Boarding/).press('Enter');
   await button(page, 'Next Month').press('Enter');

@@ -105,14 +105,14 @@ when refreshing the references, preserving weekday and conflict expectations.
 
 | Step | What to inspect |
 | --- | --- |
-| Choose Care | Full and open dates, single daycare, consecutive days, boarding nights and invalid pickup |
-| Repeat Weekly | Two weekdays, conflict and skip, Never Ends, expanded visits, totals and weekly estimates |
+| Choose Care | Identical selection for full and open dates, single daycare, consecutive days, boarding nights and invalid pickup |
+| Repeat Weekly | Two weekdays, user-selected skips, Never Ends, expanded visits, totals and weekly estimates |
 | Request Your Stay | Default text, two and three dogs, saved details, removal, changed availability, edited dates and all four methods |
 | Handoff and receipt | Rover with or without times, simulated Text, Email and Nextdoor requests, pending status and follow-up messages |
 | Book Again | Selected shortcut, fresh calendar, prefilled weights and crate answers, blank names and contact fields |
 
 `rebook.pw.ts` exercises the [returning customer flow](returning-customers.md)
-in all three engines. Four cases cover consent, a new availability conflict,
+in all three engines. Four cases cover consent, reuse on a full day,
 selective reuse, replacement, two-tab deletion, legacy cleanup, expiry and
 blocked storage. The tests use the real public form and the local providers.
 
@@ -214,9 +214,9 @@ separately when reviewing speech clarity, timing or duplicate announcements.
 After a PR merges into main, the live verification job waits for the public revision
 endpoint to match that commit. It checks two widths on omahadogden.com and
 stops before sending. It checks opt-in, reload, Book Again, and Forget in
-a temporary browser context. Only same-origin reads and a single date-only
-availability check per browser context are permitted. If every date in the
-checked months is full, the test verifies the no-dates guidance. Run
+a temporary browser context. Permit only same-origin GET and HEAD requests.
+Check that every day of the next month is selectable, the page contains no
+occupancy data and the details step opens without a server action. Run
 `npm run test:smoke` independently for the current site, or supply
 `EXPECTED_REVISION` to require a specific commit. A failed live verification
 requires investigation and a fresh release or rollback. It runs **after**

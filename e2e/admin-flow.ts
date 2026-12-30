@@ -67,7 +67,7 @@ export async function requestCare(page: Page, service: 'boarding' | 'weekly' | '
   await button(page, 'Continue').press('Enter');
   await page.getByRole('radio', { name: 'Request by Email', exact: true }).press('Space');
   await fillGuest(page);
-  await button(page, 'Send Booking Request').press('Enter');
+  await button(page, 'Send Request').press('Enter');
   await expect(page.locator('#booking-receipt-title')).toBeFocused();
   await expect.poll(async () => (await readState(page)).mail.length).toBe(1);
   const { queue, mail, writes } = await readState(page);

@@ -101,9 +101,22 @@ describe("booking calendar email", () => {
       "2027-03-12": { daycare: 1, boarding: 3 }, "2027-03-19": { daycare: 0 }, "2027-03-26": { boarding: 3 },
     }, request.createdAt);
     expect(availabilityCopy(snapshot, 2).rows).toEqual([
-      expect.objectContaining({ spots: "1 spot open", fit: "Short by 1" }),
-      expect.objectContaining({ spots: "Closed or unverified", fit: "Needs review" }),
+      expect.objectContaining({ spots: "1 spot open", fit: "Short by 1", reviewDate: "2027-03-12" }),
+      expect.objectContaining({ spots: "Closed or unverified", fit: "Needs review", reviewDate: "2027-03-26" }),
     ]);
+  });
+
+  it("links each boarding shortfall to the first affected date and keeps an outage distinct from a full day", () => {
+    const snapshot = bookingAvailability({ service: "boarding", first: "2027-03-12", last: "2027-03-15" }, "2027-03-01", {
+      "2027-03-12": { shared: 2 }, "2027-03-13": { shared: 0 }, "2027-03-14": { shared: 0 }, "2027-03-15": { boarding: 1 },
+    }, request.createdAt);
+    const { rows } = availabilityCopy(snapshot, 2);
+    expect(rows).toMatchObject([
+      { fit: "Fits", reviewDate: null },
+      { fit: "Short by 2", reviewDate: "2027-03-13" },
+      { fit: "Short by 1", reviewDate: "2027-03-15" },
+    ]);
+    expect(availabilityCopy(null, 2).rows).toEqual([]);
   });
 
   it("exports only approved handoff dates with the correct Omaha offsets through daylight saving", () => {

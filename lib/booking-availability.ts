@@ -31,6 +31,7 @@ export function availabilityCopy(snapshot: BookingAvailability, dogs: number, in
       dates: dateText(first) + (first === last ? "" : " – " + dateText(last)),
       spots: remaining === null ? "Closed or unverified" : remaining + (remaining === 1 ? " spot open" : " spots open"),
       fit: remaining === null ? "Needs review" : remaining >= dogs ? "Fits" : "Short by " + (dogs - remaining),
+      reviewDate: remaining === null || remaining < dogs ? first : null,
     })),
   };
 }

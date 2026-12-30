@@ -27,7 +27,7 @@ function BlockControls({ initial, label, background }: { initial: TextStyle; lab
   const [font, setFont] = useState<keyof typeof fonts | "">(initial.font ?? "");
   const [size, setSize] = useState(initial.size?.toString() ?? "");
   const [customColor, setCustomColor] = useState(Boolean(initial.color));
-  const [color, setColor] = useState(initial.color ?? "#252a25");
+  const [color, setColor] = useState(initial.color ?? "#3e291d");
   return (
     <>
       <label>Font Family

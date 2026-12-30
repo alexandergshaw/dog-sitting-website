@@ -42,7 +42,8 @@ function expectGuestButton({ html, text }: { html: string; text: string }, headi
   expect(link).toContain(label);
   expect(link).toContain("display:block");
   expect(link).toContain("border-radius:8px");
-  expect(link).toContain(icon === "venmo" ? "background:#164f88" : "border:1px solid #c4d0df");
+  expect(link).toContain(icon === "venmo" ? "background:#96471f" : "border:1px solid #96471f");
+  expect(link).toContain(icon === "venmo" ? "color:#fffaf2" : "color:#96471f");
   const image = link.match(/<img\b[^>]*>/)?.[0] ?? "";
   const file = icon === "venmo" ? "venmo-white" : "google-calendar";
   expect(image).toContain(`src="https://omahadogden.com/email/${file}.png"`);

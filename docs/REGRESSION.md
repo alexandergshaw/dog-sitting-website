@@ -5,6 +5,14 @@ scenario, the command or observation that checked it, and any coverage gaps.
 
 ## Oatmeal & Caramel
 
+- Admin and booking mail now use the same default palette. In
+  `npm run test:booking`, check all 17 admin and 26 booking email views on
+  Linux. Keep the guest flow unchanged. Inspect the Care Calendar, booking
+  decisions and keyboard focus, plus the calendar and payment actions in
+  customer mail. Check the separate accepted and declined reply labels.
+- Run `npm test -- lib/booking-requests.test.ts lib/booking-amp.test.ts` for
+  HTML action styles and destinations, the live calendar email palette
+  and the plain-text alternative. Mail tests use local fixtures only.
 - In a Linux production build at 390 and 1440 px, the header and page share
   an oatmeal background. Check the coffee headline, caramel Request Care
   buttons, gold review rule, sand booking band and cream form. The selected
@@ -15,8 +23,8 @@ scenario, the command or observation that checked it, and any coverage gaps.
   crops. Run `npm run test:accessibility` for keyboard and contrast checks.
 - In Appearance, check that the default preview matches the customer page
   and a custom background still takes precedence. With a dark page, Clear
-  Dates must remain caramel on the light booking card. The other admin screens
-  and booking emails retain their existing reference images.
+  Dates must remain caramel on the light booking card. The admin interface
+  keeps its default colors when a guest background is customized.
 
 ## Customer Responses to Daycare Alternatives
 

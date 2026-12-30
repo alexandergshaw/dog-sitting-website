@@ -2,6 +2,7 @@
 
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
+import type { VisitChoices } from "@/lib/visit-decisions";
 import { adminSignedIn } from "@/lib/admin-auth";
 import { storageConfigured, writeAdminDocument } from "@/lib/admin-store";
 import { advanceBookingDate, bookingHasFuture, isCalendarDay, omahaToday, publicSlots, weeklyVisitDates } from "@/lib/availability";
@@ -12,9 +13,9 @@ import { sendGmailPilot } from "@/lib/gmail-booking-pilot";
 import { notifyGuestOfApproval } from "@/lib/booking-notification";
 import { alertSettingsFromForm, alertSettingsPath, readAlertSettings } from "@/lib/owner-alerts";
 import {
-  beginCalendarEdit, claimApproval, declineRequest, finishApproval, finishCalendarEdit,
+  beginCalendarEdit, claimApproval, decideWithoutReservation, declineRequest, finishApproval, finishCalendarEdit,
   hasCapacity, ongoingCapacityBeyond, readBookingRequests, stillCalendarEditing,
-  abandonOngoingVisitChange, claimBookingChange, claimOngoingVisitChange, finishBookingChange, prepareOngoingVisitChange,
+  reopenVisitReview, abandonOngoingVisitChange, claimBookingChange, claimOngoingVisitChange, finishBookingChange, prepareOngoingVisitChange,
   renewBookingApproval, renewBookingChange, updateBookingPhone,
 } from "@/lib/booking-requests";
 import {
@@ -123,6 +124,50 @@ export async function saveGoogleCalendar(form: FormData) {
     revalidatePath("/");
   }
   calendarResult(status);
+}
+
+export async function decideVisits(_previous: string, form: FormData): Promise<string> {
+  await verifyOwner();
+  const id = value(form, "id");
+  const note = value(form, "confirmationNote");
+  const retry = value(form, "intent") === "retry";
+  if (!/^[a-f0-9-]{36}$/.test(id) || form.getAll("id").length !== 1 ||
+      note.length > 500 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(note)) return "Check the request and note.";
+  let status = "booking-error";
+  try {
+    if (retry) {
+      status = await approveBooking(id, false, "", undefined, "retry");
+    } else {
+      if (form.getAll("choices").length !== 1) return "Check your date choices.";
+      let choices: VisitChoices;
+      try { choices = JSON.parse(value(form, "choices")); } catch { return "Check your date choices."; }
+      if (!choices || typeof choices !== "object" || Array.isArray(choices)) return "Check your date choices.";
+      const actions = Object.values(choices);
+      if (actions.includes("accept") && value(form, "agreed") !== "yes") return "Confirm the customer agreed to the new dates.";
+      if (actions.some(action => action === "approve" || action === "accept")) {
+        const total = parsePaymentTotal(value(form, "paymentTotal"));
+        if (total === null) return "Check the booking total.";
+        status = await approveBooking(id, false, note, total, choices);
+      } else {
+        status = await decideWithoutReservation(id, choices, note);
+      }
+    }
+  } catch {
+    // A lost write response must be resolved using the frozen selection.
+  }
+  if (status === "approved" || status === "reviewed") {
+    if (status === "approved") updateTag(googleBookingsTag);
+    revalidatePath("/");
+    await notifyGuestOfApproval(id).catch(() => undefined);
+    redirect("/admin?section=calendar&review=" + id + "&status=visits-saved#visit-review");
+  }
+  if (status === "invalid-visits") return "Check the dates. Use different future dates outside this request and its other visits.";
+  if (status === "no-capacity") return "An approved date has too few open spots. Change that decision or update capacity. Nothing was booked.";
+  if (status === "elapsed-dropoff") return "A drop-off has passed. Decline it or choose a different date.";
+  if (status === "google-error" || status === "connect-google") return "Check the Google Calendar connection and try again. The request is still pending.";
+  if (status === "approving") return "Another change is in progress. Refresh before retrying.";
+  if (status === "missing") return "This request changed. Refresh the Care Calendar before continuing.";
+  redirect("/admin?section=calendar&review=" + id + "&status=" + status + "#visit-review");
 }
 
 export async function decideBooking(form: FormData) {
@@ -273,6 +318,7 @@ async function syncOngoingVisit(id: string, original: string, next: { expected: 
   const { data: settings } = await readGoogleSettings();
   if (!settings.bookingCalendarId || !googleServiceEmail()) return { status: "connect-google" };
   const claim = await claimOngoingVisitChange(id, settings.bookingCalendarId, original, next);
+  if (claim.status === "overlap") return { status: "visit-overlap" };
   if (claim.status !== "claimed" || !claim.visit) return { status: claim.status === "busy" ? "calendar-busy" : "visit-changed" };
   const visit = claim.visit;
   const oldDate = visit.from.dropoff.slice(0, 10);
@@ -314,10 +360,10 @@ async function syncOngoingVisit(id: string, original: string, next: { expected: 
   }
 }
 
-async function approveBooking(id: string, cancel: boolean, note: string, totalCents?: number) {
+async function approveBooking(id: string, cancel: boolean, note: string, totalCents?: number, choices?: VisitChoices | "retry") {
   const { data: initialSettings } = await readGoogleSettings();
   if (!initialSettings.bookingCalendarId || !googleServiceEmail()) return "connect-google";
-  const claim = await claimApproval(id, initialSettings.bookingCalendarId, note, totalCents);
+  const claim = await claimApproval(id, initialSettings.bookingCalendarId, note, totalCents, choices);
   if (claim.status !== "claimed") return claim.status === "already-approved" ? "approved" : claim.status;
   const { data: settings } = await readGoogleSettings();
   if (claim.calendarId !== settings.bookingCalendarId) {
@@ -328,6 +374,13 @@ async function approveBooking(id: string, cancel: boolean, note: string, totalCe
   if (existing === null) return "calendar-access";
   if (existing === "different") return "calendar-changed";
   if (cancel && existing === "matching") return "calendar-event-remains";
+  if (existing === "cancelled" && claim.booking.review) {
+    if (!await renewBookingApproval(claim.attempt)) return "booking-error";
+    await removeGoogleBooking(claim.calendarId, claim.booking);
+    if (!await reopenVisitReview(claim.attempt)) return "booking-error";
+    updateTag(googleBookingsTag);
+    return "visits-reopened";
+  }
   if (existing === "cancelled" || (existing === "missing" && cancel)) {
     if (claim.booking.details) {
       if (!await renewBookingApproval(claim.attempt)) return "booking-error";

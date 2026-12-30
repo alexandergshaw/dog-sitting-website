@@ -1,8 +1,22 @@
 import { audit } from './audit';
-import { agenda, approve, approveCare, column, decline, jump, move, pending, signIn, tab, weeklyVisit } from './admin-flow';
+import { addDays, agenda, approve, approveCare, column, decline, jump, move, pending, signIn, tab, weeklyVisit } from './admin-flow';
 import { button, expect, test } from './flow';
 
 for (const width of [390, 1280]) {
+  test('Mixed daycare decisions in the Care Calendar at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    const { first } = await pending(page, 'weekly');
+    await page.getByRole('link', { name: 'Review Visits in Care Calendar' }).press('Enter');
+    await page.getByLabel('Decision for ' + first).selectOption('approve');
+    const second = addDays(first, 7);
+    await page.getByLabel('Decision for ' + second).selectOption('suggest');
+    await page.getByLabel('Alternate for ' + second).fill(addDays(second, 1));
+    await expect(page.getByLabel(/Approved Visits Total/)).toHaveValue('20.00');
+    await expect(button(page, 'Send Decisions')).toBeEnabled();
+    await audit(page, 'daycare-decisions-' + width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
   test('Admin login, both decision controls and decision result at ' + width, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height: 850 });

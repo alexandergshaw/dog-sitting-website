@@ -152,6 +152,7 @@ describe("booking calendar email", () => {
     const rendered = bookingEmail({ title, preview: "Daycare", blocks: [{ heading: "Note", lines: ["First\n<img>"] }],
       action: { label: "Add to Calendar", url: "https://omahadogden.com/a?first=1&last=2" } });
     expect(rendered.html).toContain("Booking Confirmed for &lt;Milo&gt;");
+    expect(rendered.html).toMatch(/<h1 style="[^"]*overflow-wrap:anywhere;word-break:break-word;/);
     expect(rendered.html).toContain("First<br>&lt;img&gt;");
     expect(rendered.html).toContain("first=1&amp;last=2");
     expect(rendered.text).toContain(title);

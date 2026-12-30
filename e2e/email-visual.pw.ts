@@ -126,6 +126,10 @@ async function render(page: Page, mail: Envelope, id: string, images: string[], 
 
 async function capture(email: Page, name: string) {
   const width = email.viewportSize()!.width;
+  await expect(email.locator('body')).toHaveCSS('background-color', 'rgb(252, 246, 236)');
+  const card = email.locator('body > table table').first();
+  await expect(card).toHaveCSS('background-color', 'rgb(255, 252, 246)');
+  await expect(card).toHaveCSS('color', 'rgb(62, 41, 29)');
   const layout = await email.evaluate(() => {
     const card = document.querySelector('body > table table')!.getBoundingClientRect();
     const bounds = [...document.querySelectorAll('a,img')].map(node => node.getBoundingClientRect());

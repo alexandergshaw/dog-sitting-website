@@ -1,3 +1,4 @@
+import { emailColors as colors } from "./booking-email-colors";
 import { bookingDateWithYear } from "./availability";
 import { bookingReference } from "./booking-channels";
 import { bookingDogNames, confirmationHandoff, type BookingDetails } from "./booking-details";
@@ -9,9 +10,9 @@ import { siteName, siteUrl } from "./site";
 import { defaultMark } from "./site-brand";
 
 const table = 'role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"';
-const rule = "1px solid #d5dee7";
+const rule = `1px solid ${colors.line}`;
 // Repeat the type on nested tables because email clients can reset table fonts.
-const bodyType = "font-family:Georgia,serif;font-size:16px;line-height:1.4;color:#173454;";
+const bodyType = `font-family:Georgia,serif;font-size:16px;line-height:1.4;color:${colors.ink};`;
 const displayType = "font-size:24px;font-weight:normal;line-height:1.2;letter-spacing:-.4px;";
 
 function handoffRow(label: string, time: string, request: BookingRequest) {
@@ -29,7 +30,7 @@ function handoffRow(label: string, time: string, request: BookingRequest) {
 
 function calendarButton(action: EmailBlock["action"]) {
   if (!action) return "";
-  return `<a href="${html(action.url)}" style="display:block;margin-top:11px;background:#ffffff;padding:10px 8px;border:1px solid #c4d0df;border-radius:8px;color:#173454;font-weight:bold;line-height:24px;text-align:center;text-decoration:none;">
+  return `<a href="${html(action.url)}" style="display:block;margin-top:11px;background:${colors.card};padding:10px 8px;border:1px solid ${colors.accent};border-radius:8px;color:${colors.accent};font-weight:bold;line-height:24px;text-align:center;text-decoration:none;">
     <img src="${siteUrl}/email/google-calendar.png" alt="" width="22" height="22" style="vertical-align:middle;border:0;margin:-3px 9px 0 0;">${html(action.label)}</a>`;
 }
 
@@ -47,7 +48,7 @@ function paymentSection(request: BookingRequest, payment?: EmailBlock) {
       <td align="right" style="white-space:nowrap;${amount.length > 9 ? "font-weight:bold;" : displayType}">${amount}</td>
     </tr></table>
     ${notices.map(line => `<p style="margin:8px 0 0;">${html(line)}</p>`).join("")}
-    ${action ? `<a href="${html(action.url)}" aria-label="${html(action.label)}" style="display:block;margin-top:14px;padding:13px 10px;background:#164f88;border-radius:8px;color:white;text-decoration:none;text-align:center;font-size:16px;font-weight:bold;line-height:24px;">
+    ${action ? `<a href="${html(action.url)}" aria-label="${html(action.label)}" style="display:block;margin-top:14px;padding:13px 10px;background:${colors.accent};border-radius:8px;color:${colors.onAccent};text-decoration:none;text-align:center;font-size:16px;font-weight:bold;line-height:24px;">
       Pay with <img src="${siteUrl}/email/venmo-white.png" alt="Venmo" width="80" height="15" style="border:0;vertical-align:middle;margin:-2px 0 0 4px;color:white;font:bold 16px Georgia,serif;"></a>` : ""}
   </div>`;
 }
@@ -62,11 +63,11 @@ export function guestConfirmationHtml({ request, details, dates, calendarAction,
   const visits = !request.ongoing && request.visits?.map(bookingDateWithYear).join(" · ");
   const reference = request.channel ? html(bookingReference(request.id)) : "";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${html(summary)}</title></head>
-<body style="margin:0;background:#edf1f6;${bodyType}">
+<body style="margin:0;background:${colors.paper};${bodyType}">
 <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${html(summary)}</div>
-<table ${table} bgcolor="#edf1f6"><tr><td align="center">
+<table ${table} bgcolor="${colors.paper}"><tr><td align="center">
 <!--[if mso]><table role="presentation" width="540" cellspacing="0" cellpadding="0"><tr><td><![endif]-->
-<table ${table} bgcolor="#ffffff" style="max-width:540px;table-layout:fixed;text-align:left;${bodyType}">
+<table ${table} bgcolor="${colors.card}" style="max-width:540px;table-layout:fixed;text-align:left;${bodyType}">
   <tr><td align="left" style="padding:1px 6.5%;font-weight:bold;letter-spacing:-.3px;">
     <img src="${siteUrl + defaultMark}" alt="" width="56" height="56" style="vertical-align:middle;margin:0 -6px 0 -15px;">${siteName}
   </td></tr>

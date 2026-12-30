@@ -383,12 +383,15 @@ test('Drive assignments and private obligations persist without changing booked 
   await button(page, 'Save Obligation').press('Enter');
   await expect(day.getByText('Refill water', { exact: true })).toBeVisible();
   await page.reload();
-  await day.getByText('Edit Obligation').press('Enter');
+  const editObligation = day.getByText('Edit Obligation', { exact: true });
+  await expect(editObligation).toHaveAccessibleName('Edit Obligation — Refill water');
+  await editObligation.press('Enter');
   await day.getByLabel('Title', { exact: true }).fill('Refill bowls');
   await day.getByRole('button', { name: 'Save Obligation' }).press('Enter');
   await expect(day.getByText('Refill bowls', { exact: true })).toBeVisible();
   await page.reload();
-  await day.getByText('Edit Obligation').press('Enter');
+  await expect(editObligation).toHaveAccessibleName('Edit Obligation — Refill bowls');
+  await editObligation.press('Enter');
   await button(page, 'Remove Obligation').press('Enter');
   await expect(day.getByRole('status')).toContainText('Obligation removed');
   await button(page, 'Remove Drive for Maple Pickup').press('Enter');

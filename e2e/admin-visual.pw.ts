@@ -10,6 +10,8 @@ const request = (id: string) => bookings + '&request=' + id;
 async function capture(page: Page, selector: string, name: string) {
   const target = page.locator(selector);
   await expect(target).toBeVisible();
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(252, 246, 236)');
+  await expect(page.locator('.admin-layout')).toHaveCSS('color', 'rgb(62, 41, 29)');
   await page.mouse.move(0, 0);
   await page.evaluate(() => document.fonts.ready);
   // A locator screenshot follows its target. Check the outer gutters separately.

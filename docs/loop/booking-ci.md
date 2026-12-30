@@ -164,8 +164,8 @@ npm run test:booking
 ## Admin coverage
 
 The same AGN and GitHub commands run the admin files. The reporter requires
-at least ten cases from `admin.pw.ts` and five from `admin-axe.pw.ts` in
-each applicable browser project. It also requires 23 admin and 14 guest axe
+at least thirteen cases from `admin.pw.ts` and seven from `admin-axe.pw.ts` in
+each applicable browser project. It also requires 25 admin and 14 guest axe
 reports per browser. Run the full commands above for acceptance.
 For diagnostics, run a single file with the list reporter, for example
 `npx playwright test --project=booking admin.pw.ts --reporter=list`.

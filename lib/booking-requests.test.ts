@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notifyGuestOfApproval, notifyOwnerOfRequest, retryGuestConfirmations, retryPendingRequestEmails } from "./booking-notification";
 import {
-  type BookingRequest, beginCalendarEdit, bookingDropoffs, claimApproval, claimBookingChange, claimOwnerAlert, declineRequest, finishApproval,
+  type BookingRequest, decideWithoutReservation, findExistingRequest, beginCalendarEdit, bookingDropoffs, claimApproval, claimBookingChange, claimOwnerAlert, declineRequest, finishApproval,
   finishBookingChange, finishCalendarEdit, hasCapacity, markOwnerNotified, ongoingCapacityBeyond, queueRequest, readBookingRequests, requestFromForm,
   stillApproving, stillCalendarEditing, updateBookingPhone,
   abandonOngoingVisitChange, claimOngoingVisitChange, prepareOngoingVisitChange,
@@ -62,6 +62,92 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+describe("per-visit decisions", () => {
+  const visits = [7, 14, 21, 28].map(offset => advanceBookingDate(day, offset));
+  const [first, second, third, last] = visits;
+  const alternate = advanceBookingDate(second, 1);
+  const choices = { [first]: "approve", [second]: alternate, [third]: "decline", [last]: "approve" };
+  function seed() {
+    vi.stubEnv("RESEND_API_KEY", "fixture");
+    vi.stubEnv("DOG_DEN_ADMIN_ACCESS_KEY", "fixture");
+    vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", send);
+    const request: BookingRequest = { ...booking(1), visits, first, last,
+      details: { dogName: "Maple", weight: 10, crateTrained: true, dropoff: first + "T08:30", pickup: first + "T17:15" } };
+    store.value = { requests: [request] };
+    return { request, send };
+  }
+
+  it("emails a mixed fixed series once, with payment and a calendar for approved visits only", async () => {
+    const { request, send } = seed();
+    const claim = await claimApproval(request.id, calendarId, "Does this work?", 4000, choices);
+    if (claim.status !== "claimed") throw Error(claim.status);
+    expect(claim.booking.visits).toEqual([first, last]);
+    expect(await finishApproval(claim.attempt, "approved")).toBe(true);
+    expect(await finishApproval(claim.attempt, "approved")).toBe(false);
+    await notifyGuestOfApproval(request.id);
+    await retryGuestConfirmations();
+    expect(send).toHaveBeenCalledTimes(1);
+    const message = JSON.parse(send.mock.calls[0][1].body);
+    expect(message.text).toContain("Does this work?");
+    expect(message.text).toContain("$40.00");
+    expect(message.html).toContain("Suggested Dates");
+    expect(message.html).toContain("Declined Visits");
+    expect(message.html).toContain("Add All Visits to Calendar");
+    const ics = Buffer.from(message.attachments[0].content, "base64").toString();
+    for (const date of [first, last]) expect(ics).toContain(date.replaceAll("-", ""));
+    for (const date of [second, third, alternate]) expect(ics).not.toContain(date.replaceAll("-", ""));
+    const { data: { requests } } = await readBookingRequests();
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toMatchObject({ parentId: request.id, visits: [second], offers: { [second]: alternate } });
+    expect((await findExistingRequest({ ...request, id: "2" }))?.id).toBe(request.id);
+    expect(await decideWithoutReservation(request.id, choices, "")).toBe("missing");
+    expect((await claimApproval(requests[1].id, calendarId)).status).toBe("invalid-visits");
+    expect(await declineRequest(requests[1].id)).toBe("missing");
+    expect(await decideWithoutReservation(requests[1].id, { [second]: first }, "")).toBe("invalid-visits");
+  });
+
+  it("keeps an unanswered proposal retryable without issuing a calendar, payment, or fresh owner notification", async () => {
+    const { request, send } = seed();
+    expect(await decideWithoutReservation(request.id, { [first]: "decline", [second]: alternate }, "")).toBe("reviewed");
+    send.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await notifyGuestOfApproval(request.id);
+    vi.advanceTimersByTime(301_000);
+    await retryGuestConfirmations();
+    await retryPendingRequestEmails();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[0][1].body).toBe(send.mock.calls[1][1].body);
+    const message = JSON.parse(send.mock.calls[0][1].body);
+    expect(message.attachments).toBeUndefined();
+    expect(message.text).toMatch(/Declined Visits[\s\S]+Suggested Dates[\s\S]+Still Pending/);
+    expect(message.html).not.toMatch(/Venmo|Booking Confirmed|Booking Request Declined/);
+    const child = (await readBookingRequests()).data.requests[1];
+    const claim = await claimApproval(child.id, calendarId, "", 2000, { [second]: "accept" });
+    if (claim.status !== "claimed") throw Error(claim.status);
+    expect(claim.booking.first).toBe(alternate);
+    expect(await finishApproval(claim.attempt, "approved")).toBe(true);
+    expect((await readBookingRequests()).data.requests[2].visits).toEqual([third, last]);
+  });
+
+  it("freezes an interrupted split and preserves the full original when capacity is lost", async () => {
+    const { request } = seed();
+    const claim = await claimApproval(request.id, calendarId, "One note", 4050, choices);
+    if (claim.status !== "claimed") throw Error(claim.status);
+    expect(await decideWithoutReservation(request.id, { [first]: "decline" }, "")).toBe("approving");
+    vi.advanceTimersByTime(61_000);
+    expect((await claimApproval(request.id, calendarId)).status).toBe("invalid-visits");
+    expect((await claimApproval(request.id, calendarId, "", 2000, { [third]: "approve" })).status).toBe("approving");
+    const retry = await claimApproval(request.id, calendarId, "", undefined, "retry");
+    if (retry.status !== "claimed") throw Error(retry.status);
+    expect(retry.booking).toEqual(claim.booking);
+    expect((await readBookingRequests()).data.approval).toMatchObject({ totalCents: 4050, note: "One note" });
+    expect(await finishApproval(claim.attempt, "approved")).toBe(false);
+    expect(await finishApproval(retry.attempt, "pending")).toBe(true);
+    expect((await readBookingRequests()).data.requests).toEqual([request]);
+  });
 });
 
 describe("private booking request queue", () => {

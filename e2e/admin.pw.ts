@@ -16,6 +16,113 @@ test('Admin requires a session, rejects a wrong key and signs out', async ({ pag
   await expect(page.getByText('Care Calendar')).toHaveCount(0);
 });
 
+test('Care Calendar separates a weekly request, confirms an agreed alternate and keeps later weeks pending', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { first, id } = await pending(page, 'weekly');
+  const second = addDays(first, 7), third = addDays(first, 14), alternate = addDays(third, 1);
+  await tab(page, 'Calendar');
+  await page.getByRole('link', { name: 'Review Visits', exact: true }).press('Enter');
+  const panel = page.locator('#visit-review');
+  await expect(agenda(page, first).getByRole('link', { name: 'Maple · Review Visits' })).toBeVisible();
+  await expect(column(page, first)).toContainText('3 Daycare Open');
+  const decision = (date: string) => panel.getByLabel('Decision for ' + date);
+  await expect(button(page, 'Send Decisions')).toBeDisabled();
+  await decision(first).selectOption('approve');
+  await decision(second).selectOption('decline');
+  await decision(third).selectOption('suggest');
+  await panel.getByLabel('Alternate for ' + third).fill(alternate);
+  await expect(panel.getByLabel(/Approved Visits Total/)).toHaveValue('20.00');
+  await panel.getByLabel(/Personal Note/).fill('Would Wednesday work?');
+  await button(page, 'Send Decisions').press('Enter');
+  await expect(panel).toContainText('Saved decisions');
+  const split = await readState(page);
+  expect(split.queue).toMatchObject([
+    { id, first, last: first, status: 'approved', confirmationEmail: { totalCents: 2000 } },
+    { first: third, status: 'pending' }, { first: addDays(first, 21), status: 'pending', ongoing: [2] },
+  ]);
+  expect(split.queue[0].ongoing).toBeUndefined();
+  expect(split.writes).toHaveLength(3);
+  expect(split.mail).toHaveLength(2);
+  expect(split.mail[1]).toMatchObject({ calendar: true, text: expect.stringContaining('Would Wednesday work?') });
+  for (const heading of ['Confirmed Visits', 'Declined Visits', 'Suggested Dates', 'Still Pending']) {
+    expect(split.mail[1].text).toContain(heading);
+    expect(split.mail[1].html).toContain(heading);
+  }
+  await panel.getByRole('link', { name: 'Review Visits', exact: true }).first().press('Enter');
+  await decision(third).selectOption('accept');
+  const agreed = panel.getByRole('checkbox', { name: /customer agreed/ });
+  await button(page, 'Send Decisions').press('Enter');
+  await expect(agreed).not.toBeChecked();
+  expect((await readState(page)).mail).toHaveLength(2);
+  await agreed.press('Space');
+  await button(page, 'Send Decisions').press('Enter');
+  await expect(panel).toContainText('Agreed Date Changes');
+  const done = await readState(page);
+  expect(done.queue[1]).toMatchObject({ first: alternate, last: alternate, status: 'approved' });
+  expect(done.queue[2]).toMatchObject({ status: 'pending', ongoing: [2] });
+  expect(done.writes).toHaveLength(6);
+  expect(done.mail).toHaveLength(3);
+  await jump(page, third);
+  await expect(column(page, third)).toContainText('3 Daycare Open');
+  await expect(column(page, alternate)).toContainText('2 Daycare Open');
+});
+
+test('Bulk approval respects fixed daycare exceptions and only reserves the selected visits', async ({ page }) => {
+  const { first, visits } = await pending(page, 'fixed');
+  const [one, two, three, four] = visits!;
+  expect(visits).toHaveLength(4);
+  await limit(page, two, 0);
+  await page.getByRole('link', { name: 'Review Visits in Care Calendar' }).press('Enter');
+  const panel = page.locator('#visit-review');
+  const decision = (date: string) => panel.getByLabel('Decision for ' + date);
+  await decision(three).selectOption('decline');
+  await button(page, 'Approve Open Dates (2)').press('Enter');
+  await expect(decision(one)).toHaveValue('approve');
+  await expect(decision(two)).toHaveValue('hold');
+  await expect(decision(three)).toHaveValue('decline');
+  await expect(decision(four)).toHaveValue('approve');
+  await expect(panel.getByLabel(/Approved Visits Total/)).toHaveValue('40.00');
+  await button(page, 'Send Decisions').press('Enter');
+  await expect(panel).toContainText('Saved decisions');
+  const state = await readState(page);
+  expect(state.queue).toMatchObject([
+    { status: 'approved', visits: [first, four] }, { status: 'pending', visits: [two] },
+  ]);
+  expect(state.writes).toHaveLength(3);
+  expect(state.mail).toHaveLength(2);
+  expect(state.mail[1].calendar).toBe(true);
+  await jump(page, three);
+  await expect(column(page, three)).toContainText('3 Daycare Open');
+  await jump(page, four);
+  await expect(column(page, four)).toContainText('2 Daycare Open');
+});
+
+test('Partial daycare decisions recover from a capacity conflict without losing the proposed date', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  const { first } = await pending(page, 'weekly');
+  await page.getByRole('link', { name: 'Review Visits in Care Calendar' }).press('Enter');
+  const second = addDays(first, 7), alternate = addDays(second, 1);
+  const panel = page.locator('#visit-review');
+  await panel.getByLabel('Decision for ' + first).selectOption('approve');
+  await panel.getByLabel('Decision for ' + second).selectOption('suggest');
+  await panel.getByLabel('Alternate for ' + second).fill(alternate);
+  await limit(page, first, 0);
+  await button(page, 'Send Decisions').press('Enter');
+  await expect(panel.getByRole('alert')).toContainText('too few open spots');
+  await expect(panel.getByLabel('Alternate for ' + second)).toHaveValue(alternate);
+  expect((await readState(page)).queue).toHaveLength(1);
+  await panel.getByLabel('Decision for ' + first).selectOption('decline');
+  await expect(panel.getByLabel(/Approved Visits Total/)).toHaveCount(0);
+  await button(page, 'Send Decisions').press('Enter');
+  await expect(panel).toContainText('Saved decisions');
+  const state = await readState(page);
+  expect(state.writes).toEqual([]);
+  expect(state.mail).toHaveLength(2);
+  expect(state.mail[1]).toMatchObject({ calendar: false, subject: expect.stringContaining('Suggested Daycare Dates') });
+  expect(state.mail[1].text).not.toMatch(/Venmo|Booking Confirmed|Add to Calendar/);
+  expect(state.queue.map(item => item.status)).toEqual(['reviewed', 'pending', 'pending']);
+});
+
 test('Approving boarding commits the stay, both handoffs, total and one guest email', async ({ page }) => {
   const { first, last, id } = await pending(page, 'boarding');
   await page.getByLabel(/Personal Note/).fill('Please bring a leash.');

@@ -55,11 +55,11 @@ export async function jump(page: Page, date: string) {
 
 // Use the public form to create a real pending request. Tuesdays keep the
 // original visit and its Wednesday replacement in the same visible week.
-export async function requestCare(page: Page, service: 'boarding' | 'weekly' | 'daycare') {
+export async function requestCare(page: Page, service: 'boarding' | 'weekly' | 'fixed' | 'daycare') {
   await start(page, service === 'boarding');
   const eighth = await day(page, 8).locator('time').getAttribute('datetime');
   const date = 8 + (9 - new Date(eighth!).getUTCDay()) % 7;
-  if (service === 'weekly') await button(page, 'Repeat Weekly').press('Enter');
+  if (service === 'weekly' || service === 'fixed') await button(page, 'Repeat Weekly').press('Enter');
   await day(page, date).press('Enter');
   if (service === 'weekly') await page.getByRole('checkbox', { name: 'Never Ends' }).press('Space');
   if (service === 'boarding') await day(page, date + 2).press('Enter');

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { visitDecisionBlocks } from "@/lib/visit-decisions";
+import { awaitingVisits, visitHref } from "./visit-review";
 import { CopyBookingMessage } from "@/components/copy-booking-message";
 import { availabilityCopy, bookingAvailability } from "@/lib/booking-availability";
 import { siteAvailability } from "@/lib/site-content";
@@ -43,11 +45,14 @@ function BookingDecisionFollowUp({ request }: { request: BookingRequest }) {
   const note = approved ? email?.sentAt ? " Your handoff and calendar details were emailed." : " We’ll email your handoff and calendar details." :
     " If you’d like to request different dates, let us know.";
   const channel = request.channel;
+  const decision = request.review && (!email?.change || email.change === "declined") ?
+    visitDecisionBlocks(request.review).map(block => [block.heading, ...block.lines].join("\n")).join("\n\n") : "";
   return <>
+    {decision && <p><Link className="text-link" href={visitHref(request.id, request.first)}>View Visit Decisions</Link></p>}
     {email && <p className="admin-help">{email.sentAt ? "Decision email accepted by the email provider." : "Decision email delivery is unconfirmed."}</p>}
     {(channel === "text" || channel === "nextdoor") && <details>
       <summary>Reply {channel === "text" ? "by Text" : "on Nextdoor"}</summary>
-      <CopyBookingMessage message={reply + note} label="Decision Message to Copy" />
+      <CopyBookingMessage message={decision ? "Omaha Dog Den · " + bookingReference(request.id) + "\n" + decision : reply + note} label="Decision Message to Copy" />
       {channel === "text" && !request.customerPhone &&
         <a className="text-link" href={bookingVoiceInbox()} target="_blank" rel="noopener noreferrer">Open Google Voice Inbox</a>}
       {channel === "nextdoor" && <a className="text-link" href="https://nextdoor.com/inbox"
@@ -70,7 +75,7 @@ function dateReply(request: BookingRequest) {
 function BookingDateSummary({ booking }: { booking: BookingStay }) {
   if (booking.visits) return (
     <details className="booking-visit-list" open>
-      <summary>{booking.ongoing ? "Never Ends · " + recurringWeekdayNames(booking.ongoing) : booking.visits.length + " Weekly Daycare Visits"}</summary>
+      <summary>{booking.ongoing ? "Never Ends · " + recurringWeekdayNames(booking.ongoing) : booking.visits.length === 1 ? "1 Daycare Visit" : booking.visits.length + " Weekly Daycare Visits"}</summary>
       {booking.ongoing && <p>Approval checks one year of calendar availability and later website commitments and capacity overrides. The schedule repeats until cancelled.</p>}
       <p>{booking.visits.map(bookingDateWithYear).join(" · ")}</p>
     </details>
@@ -190,7 +195,7 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
   const calendar = selected && availabilityCopy(snapshot, selected.dogs, selected.includeDateYear);
   const needsReview = !snapshot || calendar?.rows.some(row => row.reviewDate);
   const upcoming = requests.filter(request => request.status === "approved" && (!requestId || request.id === requestId) && (bookingHasFuture(request, today) || change?.id === request.id));
-  const decided = requests.filter(request => request.status === "declined" || request.status === "cancelled" ||
+  const decided = requests.filter(request => request.status === "reviewed" || request.status === "declined" || request.status === "cancelled" ||
     request.status === "approved" && !upcoming.includes(request));
   return (
     <section className="admin-bookings" aria-labelledby="booking-requests-title">
@@ -240,6 +245,9 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
               </div>}
             </section>
           ) : <p><Link className="text-link" href={"/admin?section=bookings&request=" + request.id}>Review Live Availability</Link></p>}
+          {awaitingVisits(request) && <p><Link className="text-link" href={visitHref(request.id, request.first)}>
+            Review Visits in Care Calendar</Link>{request.offers && " · Suggested dates awaiting reply"}</p>}
+          {!request.offers && request.visits?.length !== 1 && !(approval?.id === request.id && approval.review) &&
           <form action={decideBooking} className="admin-form">
             {request.details && (!approval || approval.id === request.id) && <details>
               <summary>Preview Customer Confirmation</summary>
@@ -272,7 +280,7 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
             {approval?.id === request.id
               ? <button className="admin-secondary" type="submit" name="intent" value="cancel">Resolve as Declined if No Calendar Event Remains</button>
               : <button className="admin-secondary" type="submit" name="intent" value="decline" formNoValidate>Decline &amp; Email Customer</button>}
-          </form>
+          </form>}
         </article>
       ))}
       {upcoming.length > 0 && <section aria-labelledby="approved-bookings-title">
@@ -318,7 +326,7 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
                 <Link className="text-link" href={"/admin?section=bookings&request=" + request.id}>
                   {request.first} · {serviceLabel[request.service]} · {request.email}
                 </Link> · {request.status === "approved" ? "Approved" :
-                  request.status === "cancelled" ? "Cancelled" : "Declined"}
+                  request.status === "cancelled" ? "Cancelled" : request.status === "reviewed" ? "Reviewed" : "Declined"}
               </li>
             ))}
           </ul>

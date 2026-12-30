@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { advanceBookingDate, bookingDays, bookingHasFuture, bookingOccursOn, bookingWeekday, datesInRange, finalCalendarDate, isCalendarDay,
+import { collidesWithRelated, planVisits, remainingRequests, reviewedBooking, type VisitChoices, type VisitReview } from "./visit-decisions";
+import { advanceBookingDate, bookingDays, bookingHasFuture, bookingOccursOn, bookingWeekday, datesInRange, omahaToday, finalCalendarDate, isCalendarDay,
   publicSlots, slotsForService, stayLength, validDaycareVisits, validDogCount, validRecurringWeekdays, type CalendarPlans, type DailySlots, type DayPlan } from "./availability";
 import type { BookingAvailability } from "./booking-availability";
 import { readAdminDocument, writeAdminDocument } from "./admin-store";
-import { bookingDogs, daycareVisitDetails, ongoingHandoffTimeAllowed, requestDetails, type BookingDetails } from "./booking-details";
+import { bookingDogs, daycareVisitDetails, omahaTimestamp, ongoingHandoffTimeAllowed, requestDetails, type BookingDetails } from "./booking-details";
 import { bookingPhone } from "./booking-phone";
 import type { DirectBookingChannel } from "./booking-channels";
 import type { CalendarBooking } from "./google-calendar";
@@ -21,7 +22,10 @@ export type BookingRequest = CalendarBooking & {
   includeDateYear?: true;
   customerPhone?: string;
   createdAt: number;
-  status: "pending" | "approved" | "declined" | "cancelled";
+  status: "pending" | "approved" | "declined" | "cancelled" | "reviewed";
+  parentId?: string;
+  offers?: Record<string, string>;
+  review?: VisitReview;
   ownerNotifiedAt?: number;
   requestEmail?: { attempts: number; lastAttempt: number; nextAttempt: number; availability?: BookingAvailability };
   confirmationEmail?: {
@@ -36,7 +40,7 @@ export type BookingRequest = CalendarBooking & {
 type VisitChange = { original: string; from: VisitTimes; to: VisitTimes | null; instances?: VisitInstances; prepared?: boolean };
 type Queue = {
   requests: BookingRequest[];
-  approval?: { id: string; calendarId: string; attempt: string; expires: number; note?: string; totalCents?: number };
+  approval?: { review?: VisitReview; id: string; calendarId: string; attempt: string; expires: number; note?: string; totalCents?: number };
   edit?: { attempt: string; expires: number };
   change?: { id: string; calendarId: string; attempt: string; expires: number; details: BookingDetails | null; visit?: VisitChange };
   quota?: { day: string; sources: Record<string, number> };
@@ -145,12 +149,15 @@ type QueuedRequest = { status: "requested"; request: BookingRequest } | { status
 function matchingRequest(items: BookingRequest[], request: BookingRequest) {
   const names = (details: BookingDetails) => JSON.stringify(bookingDogs(details).map(dog => dog.dogName.toLowerCase()).sort());
   const requestedNames = request.details && names(request.details);
-  return items.find(item => (item.status === "pending" || item.status === "approved") &&
-    item.email === request.email && item.first === request.first && item.last === request.last &&
-    item.service === request.service && item.dogs === request.dogs &&
-    (item.visits?.join(",") ?? "") === (request.visits?.join(",") ?? "") &&
-    (item.ongoing?.join(",") ?? "") === (request.ongoing?.join(",") ?? "") &&
-    (!item.details || !requestedNames || names(item.details) === requestedNames));
+  return items.find(item => {
+    const original = item.review?.requested ?? item;
+    return (item.status === "pending" || item.status === "approved" || item.status === "reviewed") &&
+      item.email === request.email && original.first === request.first && original.last === request.last &&
+      item.service === request.service && item.dogs === request.dogs &&
+      (original.visits?.join(",") ?? "") === (request.visits?.join(",") ?? "") &&
+      (original.ongoing?.join(",") ?? "") === (request.ongoing?.join(",") ?? "") &&
+      (!item.details || !requestedNames || names(item.details) === requestedNames);
+  });
 }
 
 export async function findExistingRequest(request: BookingRequest) {
@@ -159,9 +166,16 @@ export async function findExistingRequest(request: BookingRequest) {
 
 export function queueRequest(request: BookingRequest, today: string, source: string) {
   return editQueue<QueuedRequest>((queue) => {
-    const eligible = queue.requests.filter((existing) => existing.last >= today || existing.status === "approved" && bookingHasFuture(existing, today) ||
+    // Keep the original reference and unresolved offers even if the original
+    // date passes before the customer replies. Follow-ups share one intake.
+    const active = (item: BookingRequest) => item.last >= today ||
+      item.status === "pending" && Boolean(item.ongoing || item.offers && Object.values(item.offers).some(day => day >= today)) ||
+      item.status === "approved" && bookingHasFuture(item, today);
+    const roots = new Set(queue.requests.filter(active).map(item => item.parentId));
+    const eligible = queue.requests.filter((existing) => active(existing) || roots.has(existing.id) ||
       existing.id === queue.approval?.id || existing.id === queue.change?.id || hasUnsentGuestEmail(existing, Date.now()));
-    const pending = eligible.filter((item) => item.status === "pending");
+    const pending = [...new Map(eligible.filter(item => item.status === "pending")
+      .map(item => [item.parentId ?? item.id, item])).values()];
     const sources = queue.quota?.day === today ? queue.quota.sources : {};
     const duplicate = matchingRequest(eligible, request);
     if (duplicate) return { value: { status: "requested", request: duplicate } };
@@ -184,7 +198,7 @@ export function markOwnerNotified(id: string) {
 }
 
 export function canNotifyOwnerOfRequest(request: BookingRequest, now = Date.now()) {
-  return request.status === "pending" && Boolean(request.details) && !request.ownerNotifiedAt &&
+  return request.status === "pending" && !request.parentId && Boolean(request.details) && !request.ownerNotifiedAt &&
     now - request.createdAt < providerRetryMs && (!request.requestEmail || request.requestEmail.nextAttempt <= now);
 }
 
@@ -203,7 +217,7 @@ export function claimRequestEmail(id: string, availability?: BookingAvailability
 
 function hasUnsentGuestEmail(request: BookingRequest, now: number) {
   const email = request.confirmationEmail;
-  return (request.status === "approved" || request.status === "cancelled" && email?.change === "cancelled" ||
+  return (request.status === "approved" || request.status === "reviewed" || request.status === "cancelled" && email?.change === "cancelled" ||
     request.status === "declined" && email?.change === "declined") &&
     Boolean(request.details && email && !email.sentAt && now - email.approvedAt < providerRetryMs);
 }
@@ -238,23 +252,67 @@ export function markGuestConfirmed(id: string, version: number) {
   });
 }
 
-export function claimApproval(id: string, calendarId: string, note = "", totalCents?: number) {
-  return editQueue<{ status: "missing" | "approving" | "already-approved" } |
+function checkedReview(request: BookingRequest, choices: VisitChoices, all: BookingRequest[]) {
+  const review = planVisits(request, choices, omahaToday());
+  if (!review || collidesWithRelated(request, review, all)) return null;
+  for (const [original, date] of Object.entries(review.offers)) {
+    if (choices[original] && omahaTimestamp(date + request.details!.dropoff.slice(10)) <= Date.now()) return null;
+  }
+  return review;
+}
+
+function withDecisions(queue: Queue, request: BookingRequest, review: VisitReview, note?: string, totalCents?: number) {
+  const more = remainingRequests(request, review);
+  const status = review.approved.length ? "approved" : more.length ? "reviewed" : "declined";
+  const decided: BookingRequest = { ...reviewedBooking(request, review), status,
+    confirmationEmail: decisionEmail(status === "approved" ? "approved" : "declined", note, totalCents) };
+  return queue.requests.flatMap(item => item.id === request.id ? [decided, ...more] : [item]);
+}
+
+// With nothing to reserve, a decision and its retryable email can be saved
+// in a single compare-and-swap without requiring Google Calendar access.
+export function decideWithoutReservation(id: string, choices: VisitChoices, note: string) {
+  return editQueue<"reviewed" | "invalid-visits" | "approving" | "missing">((queue) => {
+    const request = queue.requests.find(item => item.id === id);
+    if (!request || request.status !== "pending") return { value: "missing" };
+    if (queue.approval || queue.change) return { value: "approving" };
+    const review = checkedReview(request, choices, queue.requests);
+    if (!review || review.approved.length) return { value: "invalid-visits" };
+    return { next: { ...queue, requests: withDecisions(queue, request, review, note) }, value: "reviewed" };
+  });
+}
+
+export function claimApproval(id: string, calendarId: string, note = "", totalCents?: number, choices?: VisitChoices | "retry") {
+  return editQueue<{ status: "missing" | "approving" | "already-approved" | "invalid-visits" } |
     { status: "claimed"; booking: BookingRequest; attempt: string; calendarId: string }>((queue) => {
     const booking = queue.requests.find((item) => item.id === id);
-    if (!booking || booking.status === "declined" || booking.status === "cancelled") return { value: { status: "missing" } };
-    if (booking.status === "approved") return { value: { status: "already-approved" } };
+    if (!booking || booking.status === "reviewed" || booking.status === "declined" || booking.status === "cancelled") return { value: { status: "missing" } };
+    if (booking.status === "approved") return { value: { status: choices ? "missing" : "already-approved" } };
     const now = Date.now();
     if (queue.change || (queue.edit && queue.edit.expires > now)) return { value: { status: "approving" } };
     if (queue.approval && (queue.approval.id !== id || queue.approval.expires > now)) {
       return { value: { status: "approving" } };
     }
-    const approval = { id, calendarId: queue.approval?.calendarId ?? calendarId, attempt: randomUUID(), expires: now + approvalMs,
+    // Expired writes can be ambiguous. Never let a second tab, a whole-series
+    // action, or a changed payload replace the approved subset on retry.
+    let review: VisitReview | undefined;
+    if (choices === "retry") {
+      if (!queue.approval?.review) return { value: { status: "missing" } };
+      review = queue.approval.review;
+    } else if (choices) {
+      if (queue.approval) return { value: { status: "approving" } };
+      const selected = checkedReview(booking, choices, queue.requests);
+      if (!selected?.approved.length) return { value: { status: "invalid-visits" } };
+      review = selected;
+    } else if (queue.approval?.review || booking.offers || booking.visits?.length === 1) {
+      return { value: { status: "invalid-visits" } };
+    }
+    const approval = { id, review, calendarId: queue.approval?.calendarId ?? calendarId, attempt: randomUUID(), expires: now + approvalMs,
       note: queue.approval ? queue.approval.note : note || undefined,
       totalCents: queue.approval ? queue.approval.totalCents : totalCents };
     return {
       next: { ...queue, approval },
-      value: { status: "claimed", booking, attempt: approval.attempt, calendarId: approval.calendarId },
+      value: { status: "claimed", booking: review ? reviewedBooking(booking, review) : booking, attempt: approval.attempt, calendarId: approval.calendarId },
     };
   });
 }
@@ -262,7 +320,13 @@ export function claimApproval(id: string, calendarId: string, note = "", totalCe
 export function finishApproval(attempt: string, status: BookingRequest["status"]) {
   return editQueue((queue) => {
     if (queue.approval?.attempt !== attempt) return { value: false };
-    const id = queue.approval.id;
+    const { id, review, note, totalCents } = queue.approval;
+    if (review && status === "approved") {
+      const request = queue.requests.find(item => item.id === id && item.status === "pending");
+      if (!request) return { value: false };
+      return { next: { ...queue, approval: undefined, requests: withDecisions(queue, request, review, note, totalCents) },
+        value: true };
+    }
     return {
       next: {
         ...queue,
@@ -323,7 +387,7 @@ function decisionEmail(status: "approved" | "declined", note?: string, totalCent
 export function declineRequest(id: string, note?: string) {
   return editQueue<"declined" | "missing" | "approving">((queue) => {
     if (queue.approval?.id === id) return { value: "approving" };
-    if (!queue.requests.some((item) => item.id === id && item.status === "pending")) return { value: "missing" };
+    if (!queue.requests.some((item) => item.id === id && item.status === "pending" && !item.offers)) return { value: "missing" };
     return {
       next: { ...queue, requests: queue.requests.map((item) => item.id === id ? { ...item, status: "declined",
         ...(item.details && { confirmationEmail: decisionEmail("declined", note) }) } : item) },

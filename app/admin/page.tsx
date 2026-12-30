@@ -46,6 +46,8 @@ const notices: Record<string, string> = {
   "google-error": "Google Calendar could not be verified. Check the calendar IDs and sharing permissions.",
   "google-saved": "The Google calendars were verified and saved.",
   approved: "Booking approved and recorded in Google Calendar.",
+  "visits-saved": "Daycare decisions saved.",
+  "invalid-visits": "Review these dates individually in the Care Calendar.",
   declined: "Booking request declined.",
   missing: "That booking request is no longer pending.",
   "connect-google": "Connect the website booking calendar before approving requests.",
@@ -238,7 +240,7 @@ async function PhotosAdmin() {
 }
 
 export default async function AdminPage({ searchParams }: {
-  searchParams: Promise<{ section?: string; date?: string; status?: string; request?: string; ref?: string; edit?: string; focus?: string }>;
+  searchParams: Promise<{ section?: string; date?: string; status?: string; review?: string; request?: string; ref?: string; edit?: string; focus?: string }>;
 }) {
   const query = await searchParams;
   const tabs = { calendar: "Calendar", bookings: "Bookings", operations: "Operations", photos: "Photos",
@@ -280,7 +282,7 @@ export default async function AdminPage({ searchParams }: {
             ))}
           </nav>
           {active === "operations" && <BookingOperationsAdmin />}
-          {active === "calendar" && <CareCalendar date={date} notice={agendaNotice ? notice : undefined}
+          {active === "calendar" && <CareCalendar date={date} reviewId={typeof query.review === "string" ? query.review : undefined} notice={agendaNotice ? notice : undefined}
             capacity={<details id="capacity-settings" className="calendar-settings" open={calendarEdit === "capacity"}>
               <summary>Capacity Settings</summary>
               <CapacitySettings date={date ?? omahaToday()} notice={calendarEdit === "capacity" ? notice : undefined} />

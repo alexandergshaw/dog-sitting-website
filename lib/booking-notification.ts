@@ -3,6 +3,7 @@ import { bookingDateText, bookingDateWithYear, omahaToday, recurringWeekdayNames
 import { availabilityCopy, bookingAvailability, type BookingAvailability } from "./booking-availability";
 import { bookingCalendarFile, bookingCalendarUrl } from "./booking-calendar-file";
 import { bookingEmail, type EmailBlock } from "./booking-email-template";
+import { visitDecisionBlocks } from "./visit-decisions";
 import { paymentBlock } from "./booking-payment";
 import { guestConfirmationHtml } from "./guest-confirmation-html";
 import { bookingChannelLabel, bookingReference } from "./booking-channels";
@@ -179,9 +180,24 @@ export async function notifyGuestOfApproval(id: string) {
     icon: "google-calendar",
   } : undefined;
   const calendar = hasCalendar ? bookingCalendarFile({ ...request, details }) : null;
-  const subject = declined ? "Booking Request Declined" : cancelled ? "Booking Cancelled" :
+  const decision = (!email?.change || declined) ? request.review : undefined;
+  const subject = decision ? decision.approved.length ? "Daycare Visits Confirmed" :
+    Object.keys(decision.offers).length ? "Suggested Daycare Dates" : "Daycare Request Update" :
+    declined ? "Booking Request Declined" : cancelled ? "Booking Cancelled" :
     email?.change === "updated" ? "Booking Updated" : "Booking Confirmed";
-  const formatted = email?.branded ? bookingEmail({
+  const formatted = decision ? bookingEmail({
+    title: subject + " for " + bookingDogNames(details),
+    preview: "Omaha Dog Den · " + bookingReference(request.id),
+    blocks: [
+      { heading: "Request " + bookingReference(request.id), lines: [] },
+      ...visitDecisionBlocks(decision),
+      ...(decision.approved.length ? [{ heading: "Drop-off and Pickup",
+        lines: handoffLines(request, details).slice(1), action: calendarAction }] : []),
+      ...(email?.note ? [{ heading: "A Note From Alex and Sarah", lines: [email.note] }] : []),
+      ...(payment ? [payment] : []),
+    ],
+    note: "Reply to this email with any questions or changes.",
+  }) : email?.branded ? bookingEmail({
     title: subject + " for " + bookingDogNames(details),
     preview: serviceLabel[request.service] + " · " + bookingDateSummary(request),
     blocks: [
@@ -200,7 +216,7 @@ export async function notifyGuestOfApproval(id: string) {
       request.ongoing ? "We’ll follow up by email with your rate and payment arrangements. Reply if you need to change your plans." :
         "We’ll follow up by email with your final total and payment arrangements. Reply if you need to change your plans.",
   }) : { text: approvedText };
-  if (hasCalendar && email?.photoLayout && "html" in formatted) {
+  if (!decision && hasCalendar && email?.photoLayout && "html" in formatted) {
     formatted.html = guestConfirmationHtml({
       request, details, calendarAction, payment, dates: bookingDateSummary({ ...request, includeDateYear: true }),
     });
@@ -212,7 +228,7 @@ export async function notifyGuestOfApproval(id: string) {
       "Idempotency-Key": "omaha-guest-confirmation/" + request.id + (version ? "/" + version : ""),
     },
     body: JSON.stringify({ from, to: [request.email], reply_to: contactEmail,
-      subject: email?.branded ? subject + " · " + bookingDateSummary(request) : "Your Omaha Dog Den booking is confirmed",
+      subject: decision ? subject + " · " + bookingReference(request.id) : email?.branded ? subject + " · " + bookingDateSummary(request) : "Your Omaha Dog Den booking is confirmed",
       ...formatted, ...(calendar && { attachments: [{ filename: "Omaha-Dog-Den-Booking.ics",
         content_type: "text/calendar", content: Buffer.from(calendar).toString("base64") }] }) }),
     signal: AbortSignal.timeout(4500),

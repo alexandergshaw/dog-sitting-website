@@ -3,6 +3,22 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Recurring Daycare Decisions
+
+- Run `npm test -- lib/visit-decisions.test.ts lib/booking-requests.test.ts`
+  for selected dates, rebased handoffs, single-visit and fixed calendar files,
+  duplicate submissions, conflicts between linked requests, offer-only email,
+  interrupted approvals and an open-ended request beyond its initial preview.
+- Run `npm run test:booking`, `npm run test:accessibility` and
+  `npm run test:browsers`. In the Care Calendar, mix an approval, a decline
+  and a suggested day. Check for one guest email. Verify only confirmed
+  visits affect capacity, handoffs and payment. Confirm a suggested date
+  after agreement and check later weeks remain pending. Recheck with a
+  newly full date and verify the form keeps the suggestion for correction.
+- The local provider fixtures and mobile and desktop axe checks exercise
+  the signed-in UI. Production smoke checks remain read-only. Never submit
+  a real decision to test delivery.
+
 ## Request Care and Private Capacity
 
 - The public calendar and request action accept the guest's full selection

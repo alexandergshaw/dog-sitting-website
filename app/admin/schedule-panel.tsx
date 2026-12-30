@@ -2,8 +2,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { scheduleWeek, type ScheduleHandoff, type ScheduleStay } from "@/lib/admin-schedule";
 import { readAdminSchedule } from "@/lib/admin-schedule-data";
-import { bookingDateText, bookingHasFuture, omahaToday } from "@/lib/availability";
-import { omahaTimestamp } from "@/lib/booking-details";
+import { awaitingVisits, visitHref, VisitReviewPanel } from "./visit-review";
+import { bookingDateText, bookingOccursOn, bookingHasFuture, omahaToday } from "@/lib/availability";
+import { bookingDogNames, omahaTimestamp } from "@/lib/booking-details";
 import { readScheduleDrives, scheduleDriveAssigned } from "@/lib/schedule-drives";
 import { loadScheduleObligations, scheduleDate } from "@/lib/schedule-obligations";
 import { siteAvailability } from "@/lib/site-content";
@@ -52,8 +53,8 @@ function Handoff({ visit, date, assigned, editable }: {
   );
 }
 
-export async function CareCalendar({ date, notice, capacity, hours, sources }: {
-  date?: string; notice?: string; capacity: ReactNode; hours: ReactNode; sources: ReactNode;
+export async function CareCalendar({ date, reviewId, notice, capacity, hours, sources }: {
+  date?: string; reviewId?: string; notice?: string; capacity: ReactNode; hours: ReactNode; sources: ReactNode;
 }) {
   const today = omahaToday();
   const displayedWeek = scheduleWeek(date, today);
@@ -111,6 +112,7 @@ export async function CareCalendar({ date, notice, capacity, hours, sources }: {
       {skippedRover > 0 && <p role="status">Some Rover stays couldn’t be read. Check the original events in Google Calendar.</p>}
       <BoardingTimeline days={days} slots={slots} today={today} />
       <div className="calendar-settings-row">{capacity}{hours}{sources}</div>
+      <VisitReviewPanel requests={requests} reviewId={reviewId} approval={approval} today={today} date={selectedDate} />
       <section className="calendar-agenda" id="calendar-agenda" aria-labelledby="calendar-agenda-title">
         <h3 id="calendar-agenda-title">Daily Agenda</h3>
         {!drives && <p role="status">Drive assignments couldn’t be loaded. Try refreshing before marking a drive.</p>}
@@ -133,7 +135,10 @@ export async function CareCalendar({ date, notice, capacity, hours, sources }: {
             const manages = requests.filter(request => managementDays.get(request.id) === day.date &&
               (bookingHasFuture(request, today) || change?.id === request.id));
             const items = weekObligations.filter(item => item.date === day.date);
+            const waiting = requests.filter(request => awaitingVisits(request) &&
+              (bookingOccursOn(request, day.date) || Object.values(request.offers ?? {}).includes(day.date)));
             const tasks = [
+              waiting.length ? waiting.length + (waiting.length === 1 ? " request" : " requests") : "",
               boarding.length ? boarding.length + " boarding" : "",
               daycare.length ? daycare.length + " daycare" : "",
               day.handoffs.length ? day.handoffs.length + (day.handoffs.length === 1 ? " handoff" : " handoffs") : "",
@@ -154,7 +159,12 @@ export async function CareCalendar({ date, notice, capacity, hours, sources }: {
                     {day.date >= today && <EditCapacityLink date={day.date} />}
                   </div>
                   {notice && date && day.date === selectedDate && <p role="status" className="admin-status">{notice}</p>}
-                  {day.stays.length === 0 && day.handoffs.length === 0 ?
+                  {waiting.map(request => <p key={request.id}>
+                    <Link className="text-link" href={visitHref(request.id, day.date)}>
+                      {bookingDogNames(request.details!)} · Review Visits
+                    </Link>{Object.values(request.offers ?? {}).includes(day.date) ? " · Suggested" : " · Pending"}
+                  </p>)}
+                  {day.stays.length === 0 && day.handoffs.length === 0 ? waiting.length ? null :
                     <p>{(incomplete || day.date < today) ? "No recorded care or handoffs in the available data." : "No scheduled care or handoffs."}</p> :
                     <div className="schedule-day-columns">
                       <div>

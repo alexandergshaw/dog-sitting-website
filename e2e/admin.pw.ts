@@ -1,5 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { agenda, approve, approveCare, addDays, column, decline, jump, move, pending, readState, signIn, tab, weeklyVisit } from './admin-flow';
+import { agenda, approve, approveCare, addDays, column, decline, jump, move, offerTwo, pending, readState, signIn, tab, weeklyVisit } from './admin-flow';
 import { button, expect, limit, test } from './flow';
 
 test('Admin requires a session, rejects a wrong key and signs out', async ({ page }) => {
@@ -14,6 +14,48 @@ test('Admin requires a session, rejects a wrong key and signs out', async ({ pag
   await page.goto('/admin?section=calendar');
   await expect(page.getByLabel('Admin Access Key')).toBeVisible();
   await expect(page.getByText('Care Calendar')).toHaveCount(0);
+});
+
+test('Email replies are per date, safe to preview, and await the owner before booking', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { first, second, accept, opposite, decline } = await offerTwo(page);
+  const before = await readState(page);
+  const guest = await page.context().newPage();
+  await guest.setViewportSize({ width: 390, height: 820 });
+  await guest.goto(accept);
+  await expect(button(guest, 'Accept Date')).toBeVisible();
+  await expect(guest).toHaveURL(/\/daycare-reply$/);
+  await expect(guest.getByRole('main')).not.toContainText('guest@example.invalid');
+  expect((await readState(page)).queue).toEqual(before.queue);
+  await button(guest, 'Accept Date').press('Enter');
+  await expect(guest.getByRole('heading', { name: 'Date Accepted' })).toBeVisible();
+  await guest.goto(opposite);
+  await expect(guest.getByRole('heading', { name: 'Date Accepted' })).toBeVisible();
+  await expect(button(guest, 'Decline Date')).toHaveCount(0);
+  await guest.goto(decline);
+  await button(guest, 'Decline Date').press('Enter');
+  await expect(guest.getByRole('heading', { name: 'Date Declined' })).toBeVisible();
+  await guest.close();
+  const after = await readState(page);
+  expect(after.mail).toHaveLength(2);
+  expect(after.writes).toEqual([]);
+  await page.reload();
+  const review = page.locator('#visit-review');
+  await expect(review).toContainText('Customer accepted');
+  await expect(review).toContainText('Customer declined');
+  await review.getByRole('link', { name: 'Review Visits', exact: true }).press('Enter');
+  await expect(review.getByLabel('Decision for ' + second).locator('option[value=accept]')).toHaveCount(0);
+  await review.getByLabel('Decision for ' + first).selectOption('accept');
+  await expect(review.getByRole('checkbox')).toHaveCount(0);
+  await review.getByLabel('Decision for ' + second).selectOption('decline');
+  await button(page, 'Send Decisions').press('Enter');
+  await expect(review).toContainText('Agreed Date Changes');
+  const saved = await readState(page);
+  expect(saved.queue[1]).toMatchObject({ first: addDays(first, 1), last: addDays(first, 1), status: 'approved' });
+  expect(saved.writes).toHaveLength(3);
+  expect(saved.mail).toHaveLength(3);
+  await page.goto(accept);
+  await expect(page.getByRole('heading', { name: 'Link Unavailable' })).toBeVisible();
 });
 
 test('Care Calendar separates a weekly request, confirms an agreed alternate and keeps later weeks pending', async ({ page }) => {

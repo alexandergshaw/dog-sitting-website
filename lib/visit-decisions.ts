@@ -3,11 +3,13 @@ import { advanceBookingDate, bookingDateWithYear, bookingOccursOn, finalCalendar
   isCalendarDay, ongoingPreviewDays, weeklyVisitDates, type BookingStay } from "./availability";
 import { daycareVisitDetails } from "./booking-details";
 import { ongoingVisitOn } from "./booking-visit";
+import type { Proposals } from "./offer-replies";
 import type { BookingRequest } from "./booking-requests";
 
 // Each key is an original requested day. A proposed ISO date is never an approval.
 export type VisitChoices = Record<string, string>;
 export type VisitReview = {
+  proposals?: Proposals;
   requested: BookingStay; approved: string[]; declined: string[]; held: string[];
   offers: Record<string, string>; accepted: Record<string, string>; continues?: string;
 };
@@ -28,13 +30,18 @@ export function planVisits(request: BookingRequest, choices: VisitChoices, today
   for (const date of planned) {
     const action = choices[date];
     const offer = request.offers?.[date];
+    const proposal = request.proposals?.[date];
     if (action === undefined) {
-      if (offer) review.offers[date] = offer;
+      if (offer) {
+        review.offers[date] = offer;
+        (review.proposals ??= {})[date] = proposal ?? { id: randomUUID() };
+      }
       else review.held.push(date);
     } else if (action === "decline") {
       review.declined.push(date);
-    } else if (action === "approve" || action === "accept") {
-      if ((action === "accept") !== Boolean(offer)) return null;
+    } else if (action === "approve" || action === "accept" || action === "recorded") {
+      if ((action !== "approve") !== Boolean(offer) || proposal?.reply === "declined" ||
+          (action === "recorded" && proposal?.reply !== "accepted")) return null;
       const actual = offer ?? date;
       if (actual < today || !daycareVisitDetails(details, actual) || reserved.has(actual)) return null;
       if (offer) review.accepted[date] = actual;
@@ -44,6 +51,7 @@ export function planVisits(request: BookingRequest, choices: VisitChoices, today
       if (typeof action !== "string" || !isCalendarDay(action) || action < today || action >= finalCalendarDate ||
           action === offer || bookingOccursOn(request, action) || !daycareVisitDetails(details, action)) return null;
       review.offers[date] = action;
+      (review.proposals ??= {})[date] = { id: randomUUID() };
     }
   }
   for (const proposed of Object.values(review.offers)) {
@@ -82,10 +90,10 @@ export function remainingRequests(request: BookingRequest, review: VisitReview):
     ...request, id: randomUUID(), parentId: request.parentId ?? request.id,
     status: "pending", first: visits[0], last: visits.at(-1)!, visits, ongoing,
     details: daycareVisitDetails(request.details!, visits[0])!,
-    eventKey: undefined, requestEmail: undefined, confirmationEmail: undefined, offers: undefined, review: undefined,
+    proposals: undefined, replyVersion: undefined, eventKey: undefined, requestEmail: undefined, confirmationEmail: undefined, offers: undefined, review: undefined,
   });
   const waiting = [...review.held, ...Object.keys(review.offers)].sort();
-  if (waiting.length) followUps.push({ ...make(waiting), offers: Object.keys(review.offers).length ? review.offers : undefined });
+  if (waiting.length) followUps.push({ ...make(waiting), proposals: review.proposals, offers: Object.keys(review.offers).length ? review.offers : undefined });
   if (review.continues && request.ongoing) {
     const first = review.continues;
     followUps.push(make(weeklyVisitDates(first, advanceBookingDate(first, ongoingPreviewDays - 1), request.ongoing), request.ongoing));

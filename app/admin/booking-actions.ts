@@ -15,7 +15,7 @@ import { alertSettingsFromForm, alertSettingsPath, readAlertSettings } from "@/l
 import {
   beginCalendarEdit, claimApproval, decideWithoutReservation, declineRequest, finishApproval, finishCalendarEdit,
   hasCapacity, ongoingCapacityBeyond, readBookingRequests, stillCalendarEditing,
-  reopenVisitReview, abandonOngoingVisitChange, claimBookingChange, claimOngoingVisitChange, finishBookingChange, prepareOngoingVisitChange,
+  replyVersionFor, reopenVisitReview, abandonOngoingVisitChange, claimBookingChange, claimOngoingVisitChange, finishBookingChange, prepareOngoingVisitChange,
   renewBookingApproval, renewBookingChange, updateBookingPhone,
 } from "@/lib/booking-requests";
 import {
@@ -126,6 +126,11 @@ export async function saveGoogleCalendar(form: FormData) {
   calendarResult(status);
 }
 
+export async function latestReplyVersion() {
+  await verifyOwner();
+  return replyVersionFor((await readBookingRequests()).data.requests);
+}
+
 export async function decideVisits(_previous: string, form: FormData): Promise<string> {
   await verifyOwner();
   const id = value(form, "id");
@@ -143,13 +148,14 @@ export async function decideVisits(_previous: string, form: FormData): Promise<s
       try { choices = JSON.parse(value(form, "choices")); } catch { return "Check your date choices."; }
       if (!choices || typeof choices !== "object" || Array.isArray(choices)) return "Check your date choices.";
       const actions = Object.values(choices);
+      const replyVersion = value(form, "replyVersion");
       if (actions.includes("accept") && value(form, "agreed") !== "yes") return "Confirm the customer agreed to the new dates.";
-      if (actions.some(action => action === "approve" || action === "accept")) {
+      if (actions.some(action => action === "approve" || action === "accept" || action === "recorded")) {
         const total = parsePaymentTotal(value(form, "paymentTotal"));
         if (total === null) return "Check the booking total.";
-        status = await approveBooking(id, false, note, total, choices);
+        status = await approveBooking(id, false, note, total, choices, replyVersion);
       } else {
-        status = await decideWithoutReservation(id, choices, note);
+        status = await decideWithoutReservation(id, choices, note, replyVersion);
       }
     }
   } catch {
@@ -360,10 +366,10 @@ async function syncOngoingVisit(id: string, original: string, next: { expected: 
   }
 }
 
-async function approveBooking(id: string, cancel: boolean, note: string, totalCents?: number, choices?: VisitChoices | "retry") {
+async function approveBooking(id: string, cancel: boolean, note: string, totalCents?: number, choices?: VisitChoices | "retry", replyVersion?: string) {
   const { data: initialSettings } = await readGoogleSettings();
   if (!initialSettings.bookingCalendarId || !googleServiceEmail()) return "connect-google";
-  const claim = await claimApproval(id, initialSettings.bookingCalendarId, note, totalCents, choices);
+  const claim = await claimApproval(id, initialSettings.bookingCalendarId, note, totalCents, choices, replyVersion);
   if (claim.status !== "claimed") return claim.status === "already-approved" ? "approved" : claim.status;
   const { data: settings } = await readGoogleSettings();
   if (claim.calendarId !== settings.bookingCalendarId) {

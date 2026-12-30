@@ -8,7 +8,13 @@ export function escapeHtml(value: string) {
 }
 
 type EmailAction = { label: string; url: string; icon?: "google-calendar" | "venmo" };
-export type EmailBlock = { heading?: string; lines: string[]; action?: EmailAction };
+export type EmailBlock = { heading?: string; lines: string[]; action?: EmailAction; replies?: { accept: string; decline: string; date: string } };
+
+function replyMarkup({ accept, decline, date }: NonNullable<EmailBlock["replies"]>) {
+  const button = (label: string, url: string, primary: boolean) =>
+    `<a href="${escapeHtml(url)}" aria-label="${label} ${escapeHtml(date)}" style="display:inline-block;margin:6px 8px 0 0;padding:11px 16px;font-size:16px;line-height:22px;font-weight:700;text-decoration:none;border-radius:6px;border:1px solid #28466e;background:${primary ? "#28466e" : "#fffefa"};color:${primary ? "#fff" : "#28466e"};">${label}</a>`;
+  return `<div>${button("Accept", accept, true)}${button("Decline", decline, false)}</div>`;
+}
 
 function actionMarkup(action: EmailAction, margin = "20px 0") {
   const color = action.icon === "venmo" ? "#15538a" : "#234e3d";
@@ -29,10 +35,10 @@ export function bookingEmail({ title, preview, blocks, action, note }: {
 }) {
   const paragraph = "margin:0 0 8px;font-size:16px;line-height:1.55;overflow-wrap:anywhere;";
   const format = (line: string) => escapeHtml(line).replace(/\r?\n/g, "<br>");
-  const blockMarkup = blocks.map(({ heading, lines, action }) => `
+  const blockMarkup = blocks.map(({ heading, lines, action, replies }) => `
     <div style="margin:18px 0;padding:16px;background:#e7eee5;border:1px solid #d6dbd0;">
       ${heading ? `<h2 style="margin:0 0 8px;font-size:17px;line-height:1.4;">${escapeHtml(heading)}</h2>` : ""}
-      ${lines.map(line => `<p style="${paragraph}">${format(line)}</p>`).join("")}${action ? actionMarkup(action, "14px 0 0") : ""}
+      ${lines.map(line => `<p style="${paragraph}">${format(line)}</p>`).join("")}${action ? actionMarkup(action, "14px 0 0") : ""}${replies ? replyMarkup(replies) : ""}
     </div>`).join("");
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;padding:0;background:#f7f4ec;color:#242d27;font-family:Arial,Helvetica,sans-serif;">
@@ -55,8 +61,9 @@ export function bookingEmail({ title, preview, blocks, action, note }: {
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr></table></body></html>`;
-  const text = [title, preview, ...blocks.flatMap(({ heading, lines, action }) => ["", ...(heading ? [heading] : []), ...lines,
-    ...(action ? ["", action.label, action.url] : [])]),
+  const text = [title, preview, ...blocks.flatMap(({ heading, lines, action, replies }) => ["", ...(heading ? [heading] : []), ...lines,
+    ...(action ? ["", action.label, action.url] : []),
+    ...(replies ? ["Accept " + replies.date, replies.accept, "Decline " + replies.date, replies.decline] : [])]),
     ...(action ? ["", action.label, action.url] : []), ...(note ? ["", note] : []),
     "", "Alex and Sarah · Omaha Dog Den", "Elkhorn, Nebraska"].join("\n");
   return { html, text };

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readReplyToken, type Proposals, type ReplyResult } from "./offer-replies";
 import { collidesWithRelated, planVisits, remainingRequests, reviewedBooking, type VisitChoices, type VisitReview } from "./visit-decisions";
 import { advanceBookingDate, bookingDays, bookingHasFuture, bookingOccursOn, bookingWeekday, datesInRange, omahaToday, finalCalendarDate, isCalendarDay,
   publicSlots, slotsForService, stayLength, validDaycareVisits, validDogCount, validRecurringWeekdays, type CalendarPlans, type DailySlots, type DayPlan } from "./availability";
@@ -25,6 +26,8 @@ export type BookingRequest = CalendarBooking & {
   status: "pending" | "approved" | "declined" | "cancelled" | "reviewed";
   parentId?: string;
   offers?: Record<string, string>;
+  proposals?: Proposals;
+  replyVersion?: string;
   review?: VisitReview;
   ownerNotifiedAt?: number;
   requestEmail?: { attempts: number; lastAttempt: number; nextAttempt: number; availability?: BookingAvailability };
@@ -48,6 +51,10 @@ type Queue = {
 const queuePath = "calendar/booking-requests-v1.json";
 const queueLimit = 100;
 const approvalMs = 60_000;
+
+export function replyVersionFor(requests: BookingRequest[]) {
+  return requests.filter(item => item.status === "pending" && item.replyVersion).map(item => item.replyVersion).sort().join(".");
+}
 
 export function readBookingRequests() {
   return readAdminDocument<Queue>(queuePath, { requests: [] });
@@ -130,6 +137,34 @@ async function editQueue<T>(update: (queue: Queue) => { next: Queue; value: T } 
     if (!("next" in result) || await writeAdminDocument(queuePath, result.next, revision)) return result.value;
   }
   throw new Error("Booking queue changed");
+}
+
+// Preview and submission share the same validation. A concurrent decision or
+// guest response causes editQueue to rerun this check against the new data.
+export function guestReply(token: string, mode: "preview" | "respond"): Promise<ReplyResult> {
+  const signed = readReplyToken(token);
+  if (!signed) return Promise.resolve({ status: "unavailable" });
+  return editQueue<ReplyResult>(queue => {
+    for (const request of queue.requests) {
+      if (request.status !== "pending" || request.service !== "daycare" || !request.details ||
+          !request.offers || !request.proposals) continue;
+      const found = Object.entries(request.proposals).find(([, proposal]) => proposal.id === signed.id);
+      if (!found) continue;
+      const [original, proposal] = found;
+      const proposed = request.offers[original];
+      const times = proposed && daycareVisitDetails(request.details, proposed);
+      if (!times || !request.visits?.includes(original) || omahaTimestamp(times.dropoff) <= Date.now()) break;
+      const dates = { original, proposed, dropoff: times.dropoff, pickup: times.pickup };
+      if (proposal.reply) return { value: { ...dates, status: proposal.reply } };
+      if (queue.approval?.id === request.id) return { value: { status: "busy" } };
+      if (mode !== "respond") return { value: { ...dates, status: "ready" } };
+      const proposals = { ...request.proposals, [original]: { ...proposal, reply: signed.reply, repliedAt: Date.now() } };
+      const updated = { ...request, proposals, replyVersion: randomUUID() };
+      return { next: { ...queue, requests: queue.requests.map(item => item.id === request.id ? updated : item) },
+        value: { ...dates, status: signed.reply } };
+    }
+    return { value: { status: "unavailable" } };
+  });
 }
 
 export function updateBookingPhone(id: string, previous: string, phone: string) {
@@ -272,18 +307,19 @@ function withDecisions(queue: Queue, request: BookingRequest, review: VisitRevie
 
 // With nothing to reserve, a decision and its retryable email can be saved
 // in a single compare-and-swap without requiring Google Calendar access.
-export function decideWithoutReservation(id: string, choices: VisitChoices, note: string) {
+export function decideWithoutReservation(id: string, choices: VisitChoices, note: string, replyVersion = "") {
   return editQueue<"reviewed" | "invalid-visits" | "approving" | "missing">((queue) => {
     const request = queue.requests.find(item => item.id === id);
     if (!request || request.status !== "pending") return { value: "missing" };
     if (queue.approval || queue.change) return { value: "approving" };
+    if ((request.replyVersion ?? "") !== replyVersion) return { value: "missing" };
     const review = checkedReview(request, choices, queue.requests);
     if (!review || review.approved.length) return { value: "invalid-visits" };
     return { next: { ...queue, requests: withDecisions(queue, request, review, note) }, value: "reviewed" };
   });
 }
 
-export function claimApproval(id: string, calendarId: string, note = "", totalCents?: number, choices?: VisitChoices | "retry") {
+export function claimApproval(id: string, calendarId: string, note = "", totalCents?: number, choices?: VisitChoices | "retry", replyVersion = "") {
   return editQueue<{ status: "missing" | "approving" | "already-approved" | "invalid-visits" } |
     { status: "claimed"; booking: BookingRequest; attempt: string; calendarId: string }>((queue) => {
     const booking = queue.requests.find((item) => item.id === id);
@@ -302,6 +338,7 @@ export function claimApproval(id: string, calendarId: string, note = "", totalCe
       review = queue.approval.review;
     } else if (choices) {
       if (queue.approval) return { value: { status: "approving" } };
+      if ((booking.replyVersion ?? "") !== replyVersion) return { value: { status: "missing" } };
       const selected = checkedReview(booking, choices, queue.requests);
       if (!selected?.approved.length) return { value: { status: "invalid-visits" } };
       review = selected;

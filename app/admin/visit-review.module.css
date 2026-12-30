@@ -20,6 +20,9 @@
 .row span, .item p { color: var(--muted); font-size: .93rem; display: block; }
 .row select, .row label { min-width: 0; }
 .row select, .row input { min-height: 44px; width: 100%; }
+.panel .reply { display: block; width: fit-content; padding: .14rem .45rem; margin-block: .25rem; font-size: .9rem; font-weight: 650; border-radius: .3rem; background: #f3eddf; color: #624a1d; }
+.panel .reply[data-answer="accepted"] { background: #d9efdf; color: #185232; }
+.panel .reply[data-answer="declined"] { background: #f8e5df; color: #792d1f; }
 .tools { display: flex; flex-wrap: wrap; gap: .25rem; }
 .tools button:first-child { padding-left: 0; }
 .tools button:disabled { color: var(--muted); cursor: default; text-decoration: none; }

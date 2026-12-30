@@ -3,7 +3,8 @@ import { bookingDateText, bookingDateWithYear, omahaToday, recurringWeekdayNames
 import { availabilityCopy, bookingAvailability, type BookingAvailability } from "./booking-availability";
 import { bookingCalendarFile, bookingCalendarUrl } from "./booking-calendar-file";
 import { bookingEmail, type EmailBlock } from "./booking-email-template";
-import { visitDecisionBlocks } from "./visit-decisions";
+import { replyUrl } from "./offer-replies";
+import { visitDecisionBlocks, type VisitReview } from "./visit-decisions";
 import { paymentBlock } from "./booking-payment";
 import { guestConfirmationHtml } from "./guest-confirmation-html";
 import { bookingChannelLabel, bookingReference } from "./booking-channels";
@@ -142,6 +143,28 @@ function handoffLines(request: BookingRequest, details: NonNullable<BookingReque
   ];
 }
 
+function decisionSections(review: VisitReview, details: NonNullable<BookingRequest["details"]>): EmailBlock[] {
+  const blocks: EmailBlock[] = visitDecisionBlocks(review);
+  const index = blocks.findIndex(block => block.heading === "Suggested Dates");
+  if (index < 0 || !review.proposals) return blocks;
+  const suggestions = Object.entries(review.offers).map(([original, date], i): EmailBlock => {
+    const proposal = review.proposals?.[original];
+    const lines = [bookingDateWithYear(original) + " → " + bookingDateWithYear(date),
+      "Drop-off " + confirmationHandoff(details.dropoff).scheduled + " · Pickup " + confirmationHandoff(details.pickup).scheduled];
+    const accept = proposal && replyUrl(proposal, "accept");
+    const decline = proposal && replyUrl(proposal, "decline");
+    const heading = i === 0 ? "Suggested Dates" : "Another Suggested Date";
+    if (proposal?.reply) return { heading, lines: [...lines, proposal.reply === "accepted" ?
+      "You accepted this date. We’ll confirm it separately." : "You declined this date."] };
+    if (!accept || !decline) return { heading, lines: [...lines, "Reply by email to let us know if this works."] };
+    return { heading, lines, replies: { accept, decline, date: bookingDateWithYear(date) } };
+  });
+  blocks.splice(index, 1, ...suggestions, { lines: [
+    "Review your choice and send your reply on the next page. Only a booking confirmation reserves a spot.",
+  ] });
+  return blocks;
+}
+
 export async function notifyGuestOfApproval(id: string) {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.DOG_DEN_BOOKING_FROM;
@@ -190,7 +213,7 @@ export async function notifyGuestOfApproval(id: string) {
     preview: "Omaha Dog Den · " + bookingReference(request.id),
     blocks: [
       { heading: "Request " + bookingReference(request.id), lines: [] },
-      ...visitDecisionBlocks(decision),
+      ...decisionSections(decision, details),
       ...(decision.approved.length ? [{ heading: "Drop-off and Pickup",
         lines: handoffLines(request, details).slice(1), action: calendarAction }] : []),
       ...(email?.note ? [{ heading: "A Note From Alex and Sarah", lines: [email.note] }] : []),

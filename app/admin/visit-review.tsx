@@ -3,11 +3,11 @@ import { advanceBookingDate, bookingDateWithYear, ongoingPreviewDays, recurringW
 import { bookingReference } from "@/lib/booking-channels";
 import { bookingDogNames, confirmationHandoff } from "@/lib/booking-details";
 import { dollarAmount } from "@/lib/booking-payment";
-import type { BookingRequest, readBookingRequests } from "@/lib/booking-requests";
+import { replyVersionFor, type BookingRequest, type readBookingRequests } from "@/lib/booking-requests";
 import { siteAvailability } from "@/lib/site-content";
 import { readRates } from "@/lib/site-editor";
 import { visitDecisionBlocks } from "@/lib/visit-decisions";
-import { RetryVisitApproval, VisitDecisionForm } from "./visit-decision-form";
+import { ReplyWatch, RetryVisitApproval, VisitDecisionForm } from "./visit-decision-form";
 import styles from "./visit-review.module.css";
 
 type Approval = Awaited<ReturnType<typeof readBookingRequests>>["data"]["approval"];
@@ -18,6 +18,16 @@ export function awaitingVisits(request: BookingRequest) {
 
 export function visitHref(id: string, date: string) {
   return "/admin?section=calendar&review=" + id + "&date=" + date + "#visit-review";
+}
+
+export function ReplyStatus({ request, date }: { request: BookingRequest; date?: string }) {
+  return Object.entries(request.offers ?? {}).map(([original, proposed]) => {
+    if (date && date !== original && date !== proposed) return null;
+    const response = request.proposals?.[original];
+    return <span key={original} className={styles.reply} data-answer={response?.reply}>
+      {response?.reply ? "Customer " + response.reply : "Awaiting reply"} · {bookingDateWithYear(proposed)}
+    </span>;
+  });
 }
 
 async function VisitEditor({ request, today, date }: { request: BookingRequest; today: string; date: string }) {
@@ -34,7 +44,8 @@ async function VisitEditor({ request, today, date }: { request: BookingRequest; 
     const count = availability?.canRequest ? slotsForService(availability.slots[target], "daycare") : undefined;
     if (count != null) open[target] = count;
   }
-  return <VisitDecisionForm key={id} id={id} days={days} ongoing={ongoing} offers={offers} today={today}
+  return <VisitDecisionForm key={id + (request.replyVersion ?? "")}
+    proposals={request.proposals} replyVersion={request.replyVersion} id={id} days={days} ongoing={ongoing} offers={offers} today={today}
     open={open} dogs={dogs} perVisit={rates?.daycare == null ? undefined : rates.daycare * dogs} />;
 }
 
@@ -51,6 +62,7 @@ export function VisitReviewPanel({ requests, reviewId, approval, today, date }: 
   const list = pending.filter(item => item.id !== selected?.id).sort((a, b) => Number(related(b)) - Number(related(a)));
   return <section className={styles.panel} id="visit-review" aria-labelledby="visit-review-title">
     <h3 id="visit-review-title">Daycare Requests</h3>
+    {pending.some(item => item.proposals) && <ReplyWatch key={replyVersionFor(requests)} version={replyVersionFor(requests)} />}
     {reviewId && !selected && <p role="status">This request is no longer pending. Check Bookings for the latest decision.</p>}
     {selected?.details && <article className={styles.detail}>
       <div>
@@ -83,7 +95,8 @@ export function VisitReviewPanel({ requests, reviewId, approval, today, date }: 
         {related(item) && <span> · Same request</span>}
         <p>{bookingDateWithYear(item.first)} · {item.ongoing ? "Weekly · " + recurringWeekdayNames(item.ongoing) :
           item.visits!.length === 1 ? "1 visit" : item.visits!.length + " visits"}
-          {item.offers && " · Awaiting reply"}</p>
+        </p>
+        <ReplyStatus request={item} />
       </div>
       <Link className="text-link" href={visitHref(item.id, item.first > today ? item.first : today)}>Review Visits</Link>
     </div>)}

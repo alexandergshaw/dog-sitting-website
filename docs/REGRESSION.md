@@ -3,6 +3,22 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Customer Responses to Daycare Alternatives
+
+- Run `npm test -- lib/booking-requests.test.ts` to check a single answer per
+  offer, action-specific links, expiry, replacement and linked follow-ups,
+  stale admin decisions, simultaneous responses and interrupted approvals.
+- In `npm run test:booking`, `npm run test:accessibility` and
+  `npm run test:browsers`, use the isolated guest email to review a date.
+  Opening a link must leave the queue unchanged. Accept one day, decline
+  another, then confirm just the agreed visit in the Care Calendar. The
+  decline cannot be overridden. Check that a previously used link cannot
+  change a reply or reveal other visit details.
+- Local Chromium and axe checks cover the confirmation and receipt at phone
+  and desktop widths. Verify the published contact address and guest reply
+  address are alex@omahadogden.com. Use simulated mail, calendar and private
+  storage for all responses and only read publicly visible pages in production.
+
 ## Recurring Daycare Decisions
 
 - Run `npm test -- lib/visit-decisions.test.ts lib/booking-requests.test.ts`

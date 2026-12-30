@@ -3,6 +3,21 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Oatmeal & Caramel
+
+- In a Linux production build at 390 and 1440 px, the header and page share
+  an oatmeal background. Check the coffee headline, caramel Request Care
+  buttons, gold review rule, sand booking band and cream form. The selected
+  service is filled on compact screens and uses a lighter tint with a check
+  on wide screens.
+- Run `npm run test:booking` to compare all 48 customer and seven control
+  images. The controls suite also checks computed colors outside the image
+  crops. Run `npm run test:accessibility` for keyboard and contrast checks.
+- In Appearance, check that the default preview matches the customer page
+  and a custom background still takes precedence. With a dark page, Clear
+  Dates must remain caramel on the light booking card. The other admin screens
+  and booking emails retain their existing reference images.
+
 ## Customer Responses to Daycare Alternatives
 
 - Run `npm test -- lib/booking-requests.test.ts` to check a single answer per

@@ -5,6 +5,11 @@ for (const width of [320, 390, 430, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 920 });
     await start(page);
     await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(252, 246, 236)');
+    await expect(page.locator('.hero h1')).toHaveCSS('color', 'rgb(62, 41, 29)');
+    await expect(page.locator('.site-nav .nav-booking')).toHaveCSS('background-color', 'rgb(150, 71, 31)');
+    await expect(page.locator('.availability-band')).toHaveCSS('background-color', 'rgb(241, 223, 197)');
+    await expect(page.locator('.availability-calendar')).toHaveCSS('background-color', 'rgb(255, 252, 246)');
     const controls = page.locator('.booking-preferences');
     const bounds = await controls.evaluate(container => {
       const rect = (selector: string) => {
@@ -27,5 +32,15 @@ for (const width of [320, 390, 430, 768, 1024, 1440, 1920]) {
         animations: 'disabled', maxDiffPixelRatio: 0.002, threshold: 0.2,
       });
     }
+
+    // Owner colors apply to the page, while the booking card stays light.
+    await page.evaluate(() => {
+      document.body.dataset.customBackground = '';
+      document.body.style.setProperty('--owner-background', '#172435');
+      document.body.style.setProperty('--owner-ink', '#fff');
+    });
+    await page.locator('.calendar-open:enabled').first().press('Enter');
+    await expect(page.locator('.hero h1')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(page.getByRole('button', { name: 'Clear Dates' })).toHaveCSS('color', 'rgb(150, 71, 31)');
   });
 }

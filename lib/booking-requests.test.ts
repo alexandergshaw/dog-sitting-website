@@ -9,7 +9,8 @@ import {
 import { bookingVoiceLink } from "../app/admin/booking-voice-link";
 import { bookingFollowUp, bookingReference } from "./booking-channels";
 import { bookingCalendarUrl } from "./booking-calendar-file";
-import { advanceBookingDate, weeklyVisitDates } from "./availability";
+import { suggestedTotal } from "./booking-payment";
+import { advanceBookingDate, publicSlots, weeklyVisitDates } from "./availability";
 
 vi.mock("./site-content", () => ({ siteAvailability: async () => ({ canRequest: false, slots: {} }) }));
 
@@ -64,6 +65,58 @@ afterEach(() => {
 });
 
 describe("private booking request queue", () => {
+  function longRequest(service: string, duration: string) {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({
+      first: "2027-01-01", service, duration, dogName: "Basil", dogWeight: "12", crateTrained: "yes",
+      dropoffTime: "08:15", pickupTime: "17:30", email: "guest@example.invalid", channel: "text",
+    })) form.set(key, value);
+    return form;
+  }
+
+  it.each([["boarding", 93], ["daycare", 93], ["boarding", 1001], ["daycare", 1001]] as const)(
+    "keeps %s for %i units in one pending request and verifies the pickup day", async (service, duration) => {
+      const request = requestFromForm(longRequest(service, String(duration)), day)!;
+      const last = advanceBookingDate("2027-01-01", duration - Number(service === "daycare"));
+      expect(request).toMatchObject({ status: "pending", service, last, details: { pickup: last + "T17:30" } });
+      expect(suggestedTotal(request, { daycare: 2000, boarding: 2000 })).toBe(duration * 2000);
+      await queueRequest(request, day, "test");
+      expect((await readBookingRequests()).data.requests).toEqual([request]);
+      const slots = publicSlots({}, day, {}, { mode: "shared", shared: { capacity: 1, booked: 0 } }, request);
+      expect(hasCapacity(request, day, slots)).toBe(true);
+      slots[last] = { shared: 0 };
+      expect(hasCapacity(request, day, slots)).toBe(false);
+    });
+
+  it("keeps dense fixed visits and skips past the first year without becoming ongoing", async () => {
+    const form = longRequest("daycare", "1");
+    const visits = weeklyVisitDates("2027-01-01", "2028-02-04", [1, 3, 5]).filter(date => date !== "2028-01-31");
+    expect(visits.length).toBeGreaterThan(160);
+    form.set("visits", JSON.stringify(visits));
+    const request = requestFromForm(form, day)!;
+    expect(request).toMatchObject({ visits, last: "2028-02-04", status: "pending" });
+    expect(request.ongoing).toBeUndefined();
+    expect(suggestedTotal(request, { daycare: 2000, boarding: 2000 })).toBe(visits.length * 2000);
+    await queueRequest(request, day, "test");
+    await queueRequest(requestFromForm(form, day)!, day, "test");
+    expect((await readBookingRequests()).data.requests).toEqual([request]);
+    const slots = publicSlots({}, day, {}, { mode: "shared", shared: { capacity: 1, booked: 0 } }, request);
+    slots["2028-01-31"] = { shared: 0 };
+    expect(hasCapacity(request, day, slots)).toBe(true);
+    delete slots[request.last];
+    expect(hasCapacity(request, day, slots)).toBe(false);
+  });
+
+  it("rejects invalid or overflowing durations and ambiguous visit payloads", () => {
+    for (const duration of ["0", "-1", "1.2", "5e3", "9999999999999999999", "3000000"]) {
+      expect(requestFromForm(longRequest("boarding", duration), day)).toBeNull();
+    }
+    const form = longRequest("daycare", "1");
+    form.append("visits", '["2027-01-01","2028-01-01"]');
+    form.append("visits", '["2027-01-01","2028-02-01"]');
+    expect(requestFromForm(form, day)).toBeNull();
+  });
+
   it("resumes exactly the prepared visit and updates only that visit's reminder", async () => {
     const series: BookingRequest = { ...booking(1), status: "approved", ongoing: [2],
       details: { dogName: "Poppy", weight: 12, crateTrained: true, dropoff: day + "T08:15", pickup: day + "T17:45" } };

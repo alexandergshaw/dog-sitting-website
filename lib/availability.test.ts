@@ -10,12 +10,12 @@ const separate: DayPlan = {
 };
 
 describe("website availability", () => {
-  it("validates and checks only the selected days of a bounded weekly daycare series", () => {
+  it("validates and checks only the selected days of a fixed weekly daycare series", () => {
     const visits = ["2026-12-16", "2026-12-18", "2026-12-23"];
     const stay = { service: "daycare", first: visits[0], last: visits[2], visits } as const;
     expect(stayLength(stay, today)).toBe(3);
     expect(stayLength({ ...stay, service: "boarding" }, today)).toBeNull();
-    expect(validDaycareVisits(["2026-12-16", "2027-02-28"], today)).toBe(false);
+    expect(validDaycareVisits(["2026-12-16", "2027-02-28"], today)).toBe(true);
     expect(validDaycareVisits(["2026-12-16", "2026-12-16"], today)).toBe(false);
     expect(unavailableBookingDays(stay, today, {
       "2026-12-16": { shared: 2 }, "2026-12-17": { shared: 0 }, "2026-12-18": { daycare: 0 }, "2026-12-23": { daycare: 2 },
@@ -83,7 +83,7 @@ describe("website availability", () => {
     expect(datesInRange("2027-02-29", "2027-02-29", today)).toEqual([]);
     expect(datesInRange("2026-12-14", "2026-12-16", today)).toEqual([]);
     expect(datesInRange("2026-12-16", "2026-12-15", today)).toEqual([]);
-    expect(datesInRange(today, "2028-12-16", today)).toEqual([]);
+    expect(datesInRange(today, "2028-12-16", today)).toHaveLength(733);
   });
 
   it("loads a selected far-future month and verifies boarding and recurring care without a booking horizon", () => {
@@ -92,12 +92,12 @@ describe("website availability", () => {
     expect(monthAvailabilityRange("2041-13", today)).toBeNull();
     const booking = { service: "boarding" as const, first: "2040-02-26", last: "2040-02-29", dogs: 2 };
     expect(stayLength(booking, today)).toBe(3);
-    expect(stayLength({ ...booking, last: "2040-10-29" }, today)).toBeNull();
+    expect(stayLength({ ...booking, last: "2040-10-29" }, today)).toBe(246);
     expect(stayLength({ ...booking, last: "9999-12-31" }, today)).toBeNull();
     expect(publicSlots({}, today, {}, shared, { first: "9999-12-30", last: "9999-12-31" }))
       .toEqual({ "9999-12-30": { shared: 3 } });
     expect(validDaycareVisits(["2040-02-29", "2040-03-07"], today)).toBe(true);
-    expect(validDaycareVisits(["2040-02-29", "2040-05-01"], today)).toBe(false);
+    expect(validDaycareVisits(["2040-02-29", "2040-05-01"], today)).toBe(true);
     const slots = publicSlots({ "2040-02-29": separate }, today,
       { "2040-02-27": [{ service: "boarding", dogs: 3 }] }, shared, range);
     expect(Object.keys(slots)).toHaveLength(29);

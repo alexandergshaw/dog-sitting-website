@@ -215,18 +215,20 @@ test('Restore only returns active weekday skips and leaves full dates selectable
   await expect(button(page, 'Restore 2 Skipped Visits')).toBeVisible();
   await expect(series(page)).toContainText('6 visits');
   await expect(next).toBeEnabled();
-  // An extended custom schedule must carry the guest's actual exceptions
-  // into the draft without sending a message or dropping the selected dates.
+  // Extending a series keeps its two skips and the same in-site request button.
   const end = page.getByLabel('Repeats Through', { exact: true });
   await end.fill('2035-07-31');
-  const draft = page.getByRole('link', { name: 'Email Your Dates' });
-  await expect(draft).toHaveAttribute('href', /^mailto:/);
-  const body = new URL((await draft.getAttribute('href'))!).searchParams.get('body');
-  expect(body).toContain('Tue, May 1, 2035 – Tue, Jul 31, 2035');
-  expect(body).toContain('Weekly on Tuesday, Thursday');
-  expect(body).toContain('Please skip Tue, May 15, 2035 · Thu, May 17, 2035');
+  await expect(page.getByRole('link', { name: 'Email Your Dates' })).toHaveCount(0);
+  await expect(series(page)).toContainText('25 visits');
+  await expect(next).toHaveAccessibleDescription(/\$1,000\.00/);
+  await next.press('Enter');
+  await expect(page.locator('#booking-request-title')).toBeFocused();
+  const summary = page.locator('.booking-summary .booking-visit-list p');
+  await expect(summary).toContainText('Tue, Jul 31');
+  await expect(summary).not.toContainText(/May 15|May 17/);
+  await button(page, 'Edit Dates & Times').press('Enter');
+  await expect(button(page, 'Restore 2 Skipped Visits')).toBeVisible();
   await end.fill('2035-05-16');
-  await expect(draft).toHaveCount(0);
   await expect(button(page, 'Restore 1 Skipped Visit')).toBeVisible();
   await expect(day(page, 15)).toHaveAttribute('aria-pressed', 'false');
   await button(page, 'Clear Dates').press('Enter');
@@ -235,6 +237,59 @@ test('Restore only returns active weekday skips and leaves full dates selectable
   await expect(day(page, 15)).toHaveAttribute('aria-pressed', 'true');
   await expect(day(page, 17)).toHaveAttribute('aria-pressed', 'true');
   await expect(next).toBeEnabled();
+});
+
+for (const boarding of [true, false]) {
+  test('Long ' + (boarding ? 'boarding' : 'daycare') + ' uses the standard pending request', async ({ page, request }) => {
+    await choose(page, boarding ? 'boarding' : 'day');
+    await page.getByLabel(boarding ? 'Pickup Date' : 'Last Day', { exact: true }).fill('2036-06-01');
+    const total = boarding ? /\$7,740\.00/ : /\$7,760\.00/;
+    const next = button(page, 'Continue');
+    await expect(next).toHaveAccessibleDescription(total);
+    await next.press('Enter');
+    await expect(page.locator('#booking-request-title')).toBeFocused();
+    await fillGuest(page);
+    await expect(send(page)).toHaveAccessibleDescription(total);
+    await send(page).press('Enter');
+    await expect(page.locator('#booking-receipt-title')).toBeFocused();
+    await expect(page.locator('.booking-reference')).toBeVisible();
+    const { queue, writes } = await (await request.get('/_fixture')).json();
+    expect(writes).toEqual([]);
+    expect(queue).toHaveLength(1);
+    expect(queue[0]).toMatchObject({ status: 'pending', service: boarding ? 'boarding' : 'daycare',
+      first: '2035-05-11', last: '2036-06-01', channel: 'text' });
+  });
+}
+
+test('Long weekly daycare preserves visits after a year and sends one request with all skips', async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await choose(page, 'weekly');
+  await skipVisit(page, limited);
+  await page.getByLabel('Repeats Through', { exact: true }).fill('2036-07-31');
+  await expect(series(page)).toContainText('131 visits');
+  await button(page, 'Show More Visits').press('Enter');
+  await expect(page.locator('.booking-visit-options button').nth(120)).toBeFocused();
+  await skipVisit(page, '2036-07-29');
+  await expect(series(page)).toContainText('130 visits');
+  const next = button(page, 'Continue');
+  await expect(next).toHaveAccessibleDescription(/\$2,600\.00/);
+  await next.press('Enter');
+  await expect(page.locator('#booking-request-title')).toBeFocused();
+  await page.getByRole('radio', { name: 'Request by Email' }).press('Space');
+  await fillGuest(page);
+  await send(page).press('Enter');
+  await expect(page.locator('#booking-receipt-title')).toBeFocused();
+  await expect(page.locator('.booking-receipt summary')).toContainText('130 visits');
+  await expect(page.locator('.booking-reference')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  const { queue, writes } = await (await request.get('/_fixture')).json();
+  expect(writes).toEqual([]);
+  expect(queue).toHaveLength(1);
+  expect(queue[0]).toMatchObject({ status: 'pending', service: 'daycare', first: '2035-05-01', last: '2036-07-31' });
+  expect(queue[0].ongoing).toBeUndefined();
+  expect(queue[0].visits).toHaveLength(130);
+  expect(queue[0].visits).not.toContain(limited);
+  expect(queue[0].visits).not.toContain('2036-07-29');
 });
 
 test('Rover uses its own rates and leaves the local queue empty', async ({ page, request }) => {

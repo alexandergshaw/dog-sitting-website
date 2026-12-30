@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { datesInRange, finalCalendarDate, isCalendarDay, maxCapacity, omahaToday, validDogCount, weeklyRule, type CareService } from "./availability";
+import { advanceBookingDate, calendarDayCount, finalCalendarDate, maxCapacity, omahaToday, validDogCount, weeklyRule, type CareService } from "./availability";
 
 export const omahaTimeZone = "America/Chicago";
 export const bookingHandoffTimePattern = /^(?:[01]\d|2[0-3]):(?:00|15|30|45)$/;
@@ -62,10 +62,13 @@ function parseAdditionalDogs(form: FormData): DogDetails[] | null {
 
 export function requestDetails(form: FormData, service: CareService, first: string, today: string) {
   const lengthText = text(form, "duration");
-  const length = /^\d{1,3}$/.test(lengthText) ? Number(lengthText) : NaN;
-  if (!isCalendarDay(first) || !(length >= 1 && length <= 92)) return null;
-  const last = Temporal.PlainDate.from(first).add({ days: length - (service === "daycare" ? 1 : 0) }).toString();
-  if (last >= finalCalendarDate || !datesInRange(first, last, today).length) return null;
+  const length = /^\d+$/.test(lengthText) ? Number(lengthText) : NaN;
+  if (!Number.isSafeInteger(length) || length < 1) return null;
+  const offset = length - Number(service === "daycare");
+  // Reserve the exclusive end of the all-day Google event. Validate before adding
+  // so an overflowing duration can never wrap or silently shorten a stay.
+  if (offset >= calendarDayCount(first, finalCalendarDate, today) - 1) return null;
+  const last = advanceBookingDate(first, offset);
 
   const firstDog = parseDog(text(form, "dogName"), text(form, "dogWeight"), text(form, "crateTrained"));
   const additionalDogs = parseAdditionalDogs(form);

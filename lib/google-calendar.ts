@@ -2,7 +2,7 @@ import { getVercelOidcToken } from "@vercel/oidc";
 import { Temporal } from "@js-temporal/polyfill";
 import { type AuthClient, IdentityPoolClient, JWT } from "google-auth-library";
 import { unstable_cache } from "next/cache";
-import { advanceBookingDate, datesInRange, finalCalendarDate, initialAvailabilityRange, weeklyRule } from "./availability";
+import { advanceBookingDate, calendarDayCount, finalCalendarDate, initialAvailabilityRange, weeklyRule } from "./availability";
 import { daycareVisitDetails, handoffWindow, omahaTimeZone, weeklyHandoffRule, type BookingDetails } from "./booking-details";
 import type { VisitInstances, VisitSchedule, VisitTimes } from "./booking-visit";
 import { readAdminDocument } from "./admin-store";
@@ -147,18 +147,37 @@ export function readRoverSchedule(calendarId: string, from: string, through: str
 }
 
 export async function googleBookings(settings: GoogleSettings, today: string, through = initialAvailabilityRange(today).last) {
-  if (!datesInRange(today, through, today).length) throw new Error("Invalid Calendar availability range");
+  const days = calendarDayCount(today, through, today);
+  if (!days) throw new Error("Invalid Calendar availability range");
+  // Google expands recurring events. Bound each query and share a deadline
+  // across the entire private check. A failed window rejects the whole read.
   const signal = AbortSignal.timeout(16_000);
+  const windowDays = 92;
+  const byDate: ReturnType<typeof indexGoogleBookings> = {};
+  const batchDays = 4 * windowDays;
+  for (let batch = 0; batch < days; batch += batchDays) {
+    signal.throwIfAborted();
+    const windows = [];
+    for (let offset = batch; offset < Math.min(days, batch + batchDays); offset += windowDays) {
+      const start = advanceBookingDate(today, offset);
+      const end = advanceBookingDate(today, Math.min(days, offset + windowDays) - 1);
+      windows.push(bookingWindow(settings, start, end, signal));
+    }
+    Object.assign(byDate, ...await Promise.all(windows));
+  }
+  return { byDate, verifiedAt: Date.now() };
+}
+
+async function bookingWindow(settings: GoogleSettings, today: string, through: string, signal: AbortSignal) {
   const separateRover = settings.roverCalendarId && settings.roverCalendarId !== settings.bookingCalendarId;
   const [website, rover] = await Promise.all([
     events(settings.bookingCalendarId, today, through, true, signal, settings.roverCalendarId === settings.bookingCalendarId),
     separateRover ? events(settings.roverCalendarId, today, through, false, signal, true) : [],
   ]);
-  const byDate = indexGoogleBookings([
+  return indexGoogleBookings([
     { events: website, canBeRover: settings.roverCalendarId === settings.bookingCalendarId },
     { events: rover, canBeRover: true },
   ], settings, today, through);
-  return { byDate, verifiedAt: Date.now() };
 }
 
 const cachedGoogleBookings = unstable_cache(

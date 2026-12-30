@@ -1,8 +1,21 @@
 import { audit } from './audit';
-import { addDays, agenda, approve, approveCare, column, decline, jump, move, pending, signIn, tab, weeklyVisit } from './admin-flow';
+import { addDays, agenda, approve, approveCare, column, decline, jump, move, offerTwo, pending, signIn, tab, weeklyVisit } from './admin-flow';
 import { button, expect, test } from './flow';
 
 for (const width of [390, 1280]) {
+  test('Daycare email response and receipt at ' + width, async ({ page }) => {
+    test.setTimeout(90_000);
+    const { decline } = await offerTwo(page);
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto(decline);
+    await expect(button(page, 'Decline Date')).toBeVisible();
+    await audit(page, 'reply-preview');
+    await button(page, 'Decline Date').press('Enter');
+    await expect(page.getByRole('heading', { name: 'Date Declined' })).toBeVisible();
+    await audit(page, 'reply-receipt');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
   test('Mixed daycare decisions in the Care Calendar at ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     const { first } = await pending(page, 'weekly');

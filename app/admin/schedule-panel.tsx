@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { scheduleWeek, type ScheduleHandoff, type ScheduleStay } from "@/lib/admin-schedule";
 import { readAdminSchedule } from "@/lib/admin-schedule-data";
-import { awaitingVisits, visitHref, VisitReviewPanel } from "./visit-review";
+import { awaitingVisits, ReplyStatus, visitHref, VisitReviewPanel } from "./visit-review";
 import { bookingDateText, bookingOccursOn, bookingHasFuture, omahaToday } from "@/lib/availability";
 import { bookingDogNames, omahaTimestamp } from "@/lib/booking-details";
 import { readScheduleDrives, scheduleDriveAssigned } from "@/lib/schedule-drives";
@@ -162,7 +162,8 @@ export async function CareCalendar({ date, reviewId, notice, capacity, hours, so
                   {waiting.map(request => <p key={request.id}>
                     <Link className="text-link" href={visitHref(request.id, day.date)}>
                       {bookingDogNames(request.details!)} · Review Visits
-                    </Link>{Object.values(request.offers ?? {}).includes(day.date) ? " · Suggested" : " · Pending"}
+                    </Link>{request.offers?.[day.date] || Object.values(request.offers ?? {}).includes(day.date)
+                      ? <ReplyStatus request={request} date={day.date} /> : " · Pending"}
                   </p>)}
                   {day.stays.length === 0 && day.handoffs.length === 0 ? waiting.length ? null :
                     <p>{(incomplete || day.date < today) ? "No recorded care or handoffs in the available data." : "No scheduled care or handoffs."}</p> :

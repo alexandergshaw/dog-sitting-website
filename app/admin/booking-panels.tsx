@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { visitDecisionBlocks } from "@/lib/visit-decisions";
-import { awaitingVisits, visitHref } from "./visit-review";
+import { awaitingVisits, ReplyStatus, visitHref } from "./visit-review";
 import { CopyBookingMessage } from "@/components/copy-booking-message";
 import { availabilityCopy, bookingAvailability } from "@/lib/booking-availability";
 import { siteAvailability } from "@/lib/site-content";
@@ -246,7 +246,7 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
             </section>
           ) : <p><Link className="text-link" href={"/admin?section=bookings&request=" + request.id}>Review Live Availability</Link></p>}
           {awaitingVisits(request) && <p><Link className="text-link" href={visitHref(request.id, request.first)}>
-            Review Visits in Care Calendar</Link>{request.offers && " · Suggested dates awaiting reply"}</p>}
+            Review Visits in Care Calendar</Link><ReplyStatus request={request} /></p>}
           {!request.offers && request.visits?.length !== 1 && !(approval?.id === request.id && approval.review) &&
           <form action={decideBooking} className="admin-form">
             {request.details && (!approval || approval.id === request.id) && <details>

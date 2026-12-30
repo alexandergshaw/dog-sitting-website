@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notifyGuestOfApproval, notifyOwnerOfRequest, retryGuestConfirmations, retryPendingRequestEmails } from "./booking-notification";
 import {
-  type BookingRequest, reopenVisitReview, decideWithoutReservation, findExistingRequest, beginCalendarEdit, bookingDropoffs, claimApproval, claimBookingChange, claimOwnerAlert, declineRequest, finishApproval,
+  type BookingRequest, guestReply, reopenVisitReview, decideWithoutReservation, findExistingRequest, beginCalendarEdit, bookingDropoffs, claimApproval, claimBookingChange, claimOwnerAlert, declineRequest, finishApproval,
   finishBookingChange, finishCalendarEdit, hasCapacity, markOwnerNotified, ongoingCapacityBeyond, queueRequest, readBookingRequests, requestFromForm,
   stillApproving, stillCalendarEditing, updateBookingPhone,
   abandonOngoingVisitChange, claimOngoingVisitChange, prepareOngoingVisitChange,
@@ -80,6 +80,78 @@ describe("per-visit decisions", () => {
     store.value = { requests: [request] };
     return { request, send };
   }
+
+  async function proposeDates() {
+    const { request, send } = seed();
+    expect(await decideWithoutReservation(request.id, { [first]: alternate, [second]: advanceBookingDate(second, 2) }, "")).toBe("reviewed");
+    await notifyGuestOfApproval(request.id);
+    const email = JSON.parse(send.mock.calls[0][1].body);
+    const tokens = (email.text as string).split("\n").filter(line => line.startsWith("https://omahadogden.com/daycare-reply#"))
+      .map(line => line.split("#")[1]);
+    expect(tokens).toHaveLength(4);
+    const child = (await readBookingRequests()).data.requests[1];
+    return { child, tokens, send };
+  }
+
+  it("binds a private reply to one action and one proposal, never mutating on preview or repeat", async () => {
+    const { tokens: [accept, decline], send } = await proposeDates();
+    const before = store.revision;
+    expect(await guestReply(accept, "preview")).toMatchObject({ status: "ready", original: first, proposed: alternate });
+    expect(await guestReply(accept.replace("accept.", "decline."), "respond")).toEqual({ status: "unavailable" });
+    expect(await guestReply(decline + "x", "respond")).toEqual({ status: "unavailable" });
+    expect(store.revision).toBe(before);
+    const receipt = await guestReply(accept, "respond");
+    expect(receipt.status).toBe("accepted");
+    expect(Object.keys(receipt).sort()).toEqual(["dropoff", "original", "pickup", "proposed", "status"]);
+    expect(await guestReply(decline, "respond")).toEqual(receipt);
+    expect(store.revision).toBe(before + 1);
+    expect(send).toHaveBeenCalledTimes(1);
+    const child = (await readBookingRequests()).data.requests[1];
+    expect(child.proposals?.[first]).toMatchObject({ reply: "accepted", repliedAt: Date.now() });
+    expect(child.status).toBe("pending");
+    expect(child.proposals?.[second].reply).toBeUndefined();
+  });
+
+  it("preserves a sibling link and answer across splits but retires a replaced date even if later proposed again", async () => {
+    const { child, tokens: [accept, , other, no] } = await proposeDates();
+    await guestReply(other, "respond");
+    const version = (await readBookingRequests()).data.requests[1].replyVersion!;
+    expect(await decideWithoutReservation(child.id, { [first]: "2027-03-15" }, "", version)).toBe("reviewed");
+    const newChild = (await readBookingRequests()).data.requests[2];
+    expect(newChild.proposals?.[second].reply).toBe("accepted");
+    expect(await decideWithoutReservation(newChild.id, { [first]: alternate }, "")).toBe("reviewed");
+    expect(await guestReply(accept, "respond")).toEqual({ status: "unavailable" });
+    expect((await guestReply(no, "respond")).status).toBe("accepted");
+    const lastChild = (await readBookingRequests()).data.requests[3];
+    expect(lastChild.proposals?.[first].id).not.toBe(child.proposals?.[first].id);
+  });
+
+  it("rejects stale owner writes, overrides of a guest decline and unverified confirmations", async () => {
+    const { child, tokens: [, decline] } = await proposeDates();
+    await guestReply(decline, "respond");
+    const version = (await readBookingRequests()).data.requests[1].replyVersion!;
+    expect(await decideWithoutReservation(child.id, { [first]: "decline" }, "")).toBe("missing");
+    expect((await claimApproval(child.id, calendarId, "", 2000, { [first]: "accept" })).status).toBe("missing");
+    for (const action of ["recorded", "accept", "approve"]) {
+      expect((await claimApproval(child.id, calendarId, "", 2000, { [first]: action }, version)).status).toBe("invalid-visits");
+    }
+    expect((await claimApproval(child.id, calendarId, "", 2000, { [second]: "recorded" }, version)).status).toBe("invalid-visits");
+    expect(await decideWithoutReservation(child.id, { [first]: "decline" }, "", version)).toBe("reviewed");
+  });
+
+  it("serializes competing replies and blocks replies to a frozen approval or elapsed offer", async () => {
+    const { child, tokens: [accept, decline, other] } = await proposeDates();
+    const states = await Promise.all([guestReply(accept, "respond"), guestReply(decline, "respond")]);
+    expect(states[0]).toEqual(states[1]);
+    const version = (await readBookingRequests()).data.requests[1].replyVersion!;
+    const claim = await claimApproval(child.id, calendarId, "", 2000, { [last]: "approve" }, version);
+    if (claim.status !== "claimed") throw Error(claim.status);
+    expect(await guestReply(other, "respond")).toEqual({ status: "busy" });
+    await finishApproval(claim.attempt, "approved");
+    expect((await guestReply(other, "preview")).status).toBe("ready");
+    vi.setSystemTime(new Date("2027-01-02T18:00:00Z"));
+    expect(await guestReply(other, "respond")).toEqual({ status: "unavailable" });
+  });
 
   it("emails a mixed fixed series once, with payment and a calendar for approved visits only", async () => {
     const { request, send } = seed();

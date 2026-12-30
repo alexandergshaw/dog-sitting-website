@@ -88,6 +88,26 @@ export async function pending(page: Page, service: Parameters<typeof requestCare
   return booking;
 }
 
+export async function offerTwo(page: Page) {
+  const { first, visits } = await pending(page, 'fixed');
+  const second = visits![1];
+  await page.getByRole('link', { name: 'Review Visits in Care Calendar' }).press('Enter');
+  for (const date of [first, second]) {
+    await page.getByLabel('Decision for ' + date).selectOption('suggest');
+    await page.getByLabel('Alternate for ' + date).fill(addDays(date, 1));
+  }
+  await button(page, 'Send Decisions').press('Enter');
+  await expect(page.locator('#visit-review')).toContainText('Saved decisions');
+  const { mail } = await readState(page);
+  const email = mail[1];
+  expect(email.replyTo).toBe('alex@omahadogden.com');
+  const links = email.text.split('\n').filter(line => line.startsWith('https://omahadogden.com/daycare-reply#'));
+  expect(links).toHaveLength(4);
+  for (const url of links) expect(email.html).toContain('href="' + url + '"');
+  const [accept, opposite, , decline] = links.map(href => href.slice('https://omahadogden.com'.length));
+  return { first, second, accept, opposite, decline };
+}
+
 export async function approveCare(page: Page) {
   await approve(page).press('Enter');
   await expect(page.getByRole('status').filter({ hasText: 'Booking approved' })).toBeVisible();

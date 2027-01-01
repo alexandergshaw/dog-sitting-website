@@ -98,11 +98,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   useEffect(() => {
     const target = heading.current;
     if (!stayIdentity || !target) return;
-    if (receipt) {
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: "start", behavior: "instant" });
-      return;
-    }
+    if (receipt) target.focus({ preventScroll: true });
     // Let the newly mounted heading and description reach the accessibility
     // tree before focusing. Never pull focus back from someone who moved on.
     const previous = document.activeElement;
@@ -110,6 +106,12 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         if (document.activeElement !== previous || heading.current !== target) return;
+        if (receipt) {
+          // Wait for the shorter receipt to replace the form. An in-flight
+          // scroll to Send Request can otherwise leave it under the header.
+          target.scrollIntoView({ block: "start", behavior: "instant" });
+          return;
+        }
         if (window.matchMedia("(max-width: 540px)").matches) {
           target.focus({ preventScroll: true });
           target.scrollIntoView({ block: "start" });
@@ -288,7 +290,8 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
     <section className="booking-request" aria-labelledby="booking-request-title">
       <h3 ref={heading} tabIndex={-1} id="booking-request-title" aria-describedby="booking-request-summary"
         onBlur={() => { if (stepStatus.current) stepStatus.current.textContent = ""; }}>Request Your Stay</h3>
-      <span ref={stepStatus} className="sr-only" role="status" aria-live="polite" aria-atomic="true" />
+      {/* Orca may classify role="status" as a static status bar instead of a live update. */}
+      <span ref={stepStatus} className="sr-only" aria-live="polite" aria-atomic="true" />
       <span id="booking-request-summary" hidden>{requestSummary}</span>
       <form className="admin-form booking-details-form" data-channel={channel} onSubmit={event => {
         event.preventDefault();

@@ -77,7 +77,8 @@ test('Keyboard announces date, dog count, time correction and approval terms wit
   await expect(heading).toBeFocused();
   await expect(heading).toHaveAccessibleDescription(/Doggy Daycare.*8:30 AM.*5:15 PM.*3 dogs.*\$60\.00/);
   await expect(page.locator('.booking-inputs [role="status"][aria-atomic="true"]')).toBeEmpty();
-  const step = page.locator('.booking-request > [role="status"]');
+  const step = page.locator('.booking-request > [aria-live="polite"][aria-atomic="true"]');
+  await expect(step).not.toHaveAttribute('role', 'status');
   await expect(step).toHaveText(/Step 2 of 2.*Request Your Stay.*8:30 AM.*5:15 PM.*3 dogs.*\$60\.00/);
   // Engines that implement CSS reading-flow follow the desktop grid. Others
   // start in the summary, following the same DOM order as mobile.

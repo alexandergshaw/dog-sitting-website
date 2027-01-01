@@ -76,6 +76,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   const messageDraft = useRef<HTMLTextAreaElement>(null);
   const preview = useRef<HTMLDetailsElement>(null);
   const focusDog = useRef<number | null>(null);
+  const dogCountStatus = useRef<HTMLParagraphElement>(null);
   const dogNameInputs = useRef<Array<HTMLInputElement | null>>([]);
   const seriesDates = useMemo(() => {
     if (!stay?.visits) return;
@@ -96,15 +97,26 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   useEffect(() => {
     const target = heading.current;
     if (!stayIdentity || !target) return;
-    if (window.matchMedia("(max-width: 540px)").matches) {
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: "start" });
-    } else target.focus();
+    // Let the newly mounted heading and description reach the accessibility
+    // tree before focusing. Never pull focus back from someone who moved on.
+    const previous = document.activeElement;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (document.activeElement !== previous || heading.current !== target) return;
+        if (window.matchMedia("(max-width: 540px)").matches) {
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: "start" });
+        } else target.focus();
+      });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [stayIdentity, receipt]);
   useEffect(() => { if (message) error.current?.focus(); }, [message]);
   useEffect(() => {
     const index = focusDog.current;
     if (index !== null && index < dogs) {
+      // The heading already describes the initial party. Only announce edits.
+      if (dogCountStatus.current) dogCountStatus.current.textContent = `${dogs} ${dogs === 1 ? "dog" : "dogs"} selected.`;
       const input = dogNameInputs.current[index];
       input?.focus();
       respond(input?.closest(".booking-dog")?.querySelector(".booking-dog-heading strong"), "settle");
@@ -254,6 +266,8 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
 
   return (
     <section className="booking-request" aria-labelledby="booking-request-title">
+      {/* Give the reading cursor context before the focus target when the calendar is removed. */}
+      <span className="sr-only">Step 2 of 2</span>
       <h3 ref={heading} tabIndex={-1} id="booking-request-title" aria-describedby="booking-request-summary">Request Your Stay</h3>
       <span id="booking-request-summary" hidden>{requestSummary}</span>
       <form className="admin-form booking-details-form" data-channel={channel} onSubmit={event => {
@@ -421,9 +435,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
             <button type="button" className="text-link booking-add" disabled={!validDogCount(dogs + 1)} onClick={() => changeDogs()}>
               <BookingIcon name="add" />Add Another Dog
             </button>
-            <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-              {dogs} {dogs === 1 ? "dog" : "dogs"} selected.
-            </p>
+            <p ref={dogCountStatus} className="sr-only" role="status" aria-live="polite" aria-atomic="true" />
             <div className="booking-contact">
               <h4>Contact Details</h4>
               <label>Email Address<input name="email" type="email" autoComplete="email" maxLength={254} required

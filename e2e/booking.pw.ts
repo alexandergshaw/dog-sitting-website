@@ -60,6 +60,8 @@ test('Dog changes stay local and preserve entered names even after the selected 
   const names = page.getByRole('textbox', { name: 'Dog Name' });
   await expect(names.nth(1)).toBeFocused();
   await names.nth(1).fill('Piper');
+  await page.getByLabel('Age (Optional)').nth(1).fill('8 months');
+  await page.getByLabel('Breed (Optional)').nth(1).fill('Terrier mix');
   await expect(send(page)).toHaveAccessibleDescription(/\$40\.00/);
   await limit(page, date!, 0);
   await add.press('Enter');
@@ -76,6 +78,8 @@ test('Dog changes stay local and preserve entered names even after the selected 
   await button(page, 'Continue').press('Enter');
   await expect(names.first()).toHaveValue('Maple');
   await expect(names.nth(1)).toHaveValue('Piper');
+  await expect(page.getByLabel('Age (Optional)').nth(1)).toHaveValue('8 months');
+  await expect(page.getByLabel('Breed (Optional)').nth(1)).toHaveValue('Terrier mix');
   await expect(add).toBeEnabled();
   expect(posts).toEqual([]);
 });
@@ -318,13 +322,19 @@ for (const [name, channel] of [['Text Us', 'text'], ['Request by Email', 'websit
     await details(page);
     await page.getByRole('radio', { name, exact: true }).press('Space');
     await fillGuest(page);
+    await page.getByLabel('Age (Optional)').fill('2 years');
+    await page.getByLabel('Breed (Optional)').fill('Poodle <mix>');
     await send(page).press('Enter');
     await expect(page.locator('#booking-receipt-title')).toBeFocused();
     await expect(page.locator('#booking-receipt-title')).toHaveAccessibleDescription(/Maple is pending/);
     await expect.poll(async () => (await (await request.get('/_fixture')).json()).notices).toBe(1);
     const { queue, mail, writes } = await (await request.get('/_fixture')).json();
     expect(queue).toHaveLength(1);
-    expect(queue[0]).toMatchObject({ status: 'pending', channel, dogs: 1, details: { dogName: 'Maple', weight: 14 } });
+    expect(queue[0]).toMatchObject({ status: 'pending', channel, dogs: 1,
+      details: { dogName: 'Maple', weight: 14, age: '2 years', breed: 'Poodle <mix>' } });
+    expect(mail[0].text).toContain('Age: 2 years · Breed: Poodle <mix>');
+    expect(mail[0].html).toContain('Age: 2 years · Breed: Poodle &lt;mix&gt;');
+    await expect(page.locator('.booking-receipt')).not.toContainText(/Poodle|2 years/);
     expect(writes).toEqual([]);
     expect(mail[0].to).toBe('owner@example.invalid');
     expect(mail[0].text).toContain(offline ? 'Availability couldn’t be checked' : '0 spots open · Short by 1');

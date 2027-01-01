@@ -51,6 +51,8 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest, snapshot?:
       "The same handoff times apply to each listed date."] : []),
     ...bookingDogs(details).flatMap(dog => [
       "Dog: " + dog.dogName,
+      ...(dog.age ? ["Age: " + dog.age] : []),
+      ...(dog.breed ? ["Breed: " + dog.breed] : []),
       "Weight: " + dog.weight + " lb",
       "Crate-trained: " + (dog.crateTrained ? "Yes" : "No"),
     ]),
@@ -73,7 +75,8 @@ export async function notifyOwnerOfRequest(candidate: BookingRequest, snapshot?:
       { heading: "Availability for " + request.dogs + (request.dogs === 1 ? " Dog" : " Dogs"),
         lines: [calendar.caption, ...calendar.rows.map(row => row.dates + " · " + row.spots + " · " + row.fit)] },
       { heading: "Dog Details", lines: bookingDogs(details).map(dog => dog.dogName + " · " + dog.weight + " lb · " +
-        (dog.crateTrained ? "Crate-trained" : "Crate training: No")) },
+        (dog.crateTrained ? "Crate-trained" : "Crate training: No") +
+        (dog.age ? " · Age: " + dog.age : "") + (dog.breed ? " · Breed: " + dog.breed : "")) },
     ],
     action: { label: "Review Request and Live Availability", url: siteUrl + "/admin?section=bookings&request=" + request.id },
     note: "Reply to this email to reach the customer at " + request.email + ".",

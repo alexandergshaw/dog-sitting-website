@@ -72,6 +72,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   const copyAttempt = useRef<symbol | null>(null);
   const clipboardWriting = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const stepStatus = useRef<HTMLSpanElement>(null);
   const error = useRef<HTMLParagraphElement>(null);
   const messageDraft = useRef<HTMLTextAreaElement>(null);
   const preview = useRef<HTMLDetailsElement>(null);
@@ -97,9 +98,15 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   useEffect(() => {
     const target = heading.current;
     if (!stayIdentity || !target) return;
+    if (receipt) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "start", behavior: "instant" });
+      return;
+    }
     // Let the newly mounted heading and description reach the accessibility
     // tree before focusing. Never pull focus back from someone who moved on.
     const previous = document.activeElement;
+    let announce: number | undefined;
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         if (document.activeElement !== previous || heading.current !== target) return;
@@ -107,9 +114,22 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
           target.focus({ preventScroll: true });
           target.scrollIntoView({ block: "start" });
         } else target.focus();
+        const status = stepStatus.current;
+        if (status) {
+          // Announce after the calendar removal events have settled. Some
+          // readers silently relocate their cursor to the new heading first.
+          announce = window.setTimeout(() => {
+            if (document.activeElement !== target) return;
+            const summary = document.getElementById("booking-request-summary");
+            status.textContent = `Step 2 of 2. ${target.textContent}. ${summary?.textContent ?? ""}`;
+          }, 150);
+        }
       });
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(announce);
+    };
   }, [stayIdentity, receipt]);
   useEffect(() => { if (message) error.current?.focus(); }, [message]);
   useEffect(() => {
@@ -266,9 +286,9 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
 
   return (
     <section className="booking-request" aria-labelledby="booking-request-title">
-      {/* Give the reading cursor context before the focus target when the calendar is removed. */}
-      <span className="sr-only">Step 2 of 2</span>
-      <h3 ref={heading} tabIndex={-1} id="booking-request-title" aria-describedby="booking-request-summary">Request Your Stay</h3>
+      <h3 ref={heading} tabIndex={-1} id="booking-request-title" aria-describedby="booking-request-summary"
+        onBlur={() => { if (stepStatus.current) stepStatus.current.textContent = ""; }}>Request Your Stay</h3>
+      <span ref={stepStatus} className="sr-only" role="status" aria-live="polite" aria-atomic="true" />
       <span id="booking-request-summary" hidden>{requestSummary}</span>
       <form className="admin-form booking-details-form" data-channel={channel} onSubmit={event => {
         event.preventDefault();

@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { requestBooking } from "@/app/request-actions";
+import { dogAgeLimit, dogBreedLimit } from "@/lib/booking-details";
 import { bookingDateText, bookingDateWithYear, recurringWeekdayNames, validDogCount, type BookingStay } from "@/lib/availability";
 import { blankDog, bookingTimeIssue, bookingHandoffMessage, serviceLabel,
   type BookingChannel, type DogDraft, type HandoffTimes } from "@/lib/booking-handoff";
@@ -379,14 +380,24 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
                       <span className="booking-weight">
                         <input name={index === 0 ? "dogWeight" : undefined} type="number" inputMode="decimal" min={0.1} max={20} step={0.1} autoComplete="off" required
                           placeholder="Max 20" aria-label="Dog Weight in pounds, maximum 20 pounds"
-                          aria-describedby={dogs > 1 ? `dog-weight-help-${index}` : undefined} value={dog.dogWeight}
+                          aria-describedby={dogs > 1 ? `dog-label-${index}` : undefined} value={dog.dogWeight}
                           onChange={event => updateDog(index, "dogWeight", event.target.value)} />
                         <span aria-hidden="true">lb</span>
                       </span>
                     </label>
+                    <label><span>Age <span className="booking-optional">(Optional)</span></span>
+                      <input name={index === 0 ? "dogAge" : undefined} maxLength={dogAgeLimit} autoComplete="off"
+                        placeholder="e.g. 8 months" aria-describedby={dogs > 1 ? `dog-label-${index}` : undefined}
+                        value={dog.dogAge ?? ""} onChange={event => updateDog(index, "dogAge", event.target.value)} />
+                    </label>
+                    <label><span>Breed <span className="booking-optional">(Optional)</span></span>
+                      <input name={index === 0 ? "dogBreed" : undefined} maxLength={dogBreedLimit} autoComplete="off"
+                        placeholder="e.g. Terrier mix" aria-describedby={dogs > 1 ? `dog-label-${index}` : undefined}
+                        value={dog.dogBreed ?? ""} onChange={event => updateDog(index, "dogBreed", event.target.value)} />
+                    </label>
                   </div>
                   <span hidden id={`dog-position-${index}`}>Dog {index + 1} of {dogs}.</span>
-                  {dogs > 1 && <span hidden id={`dog-weight-help-${index}`}>{dogLabel}</span>}
+                  {dogs > 1 && <span hidden id={`dog-label-${index}`}>{dogLabel}</span>}
                   <div className="booking-crate" role="radiogroup" aria-label={`Is ${dogName || (dogs > 1 ? dogLabel : "your dog")} crate-trained?`}>
                     <span>Crate-Trained?</span>
                     <div>

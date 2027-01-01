@@ -538,6 +538,33 @@ describe("private booking request queue", () => {
     expect(requestFromForm(form, day)).toBeNull();
   });
 
+  it("keeps optional age and breed with the right dog and rejects invalid free text", () => {
+    const form = new FormData();
+    const other = { dogName: "Clover", dogWeight: "18.5", crateTrained: "no" };
+    for (const [key, value] of Object.entries({
+      service: "boarding", first: "2026-12-16", duration: "2", dogName: "Basil", dogWeight: "12",
+      crateTrained: "yes", dropoffTime: "09:00", pickupTime: "17:00", email: "visitor@example.com",
+      dogAge: " 8 months ", dogBreed: " Terrier mix ", additionalDogs: JSON.stringify([{ ...other, dogAge: "3 years", dogBreed: "  " }]),
+    })) form.set(key, value);
+    const details = requestFromForm(form, day)!.details!;
+    expect(details).toMatchObject({ dogName: "Basil", age: "8 months", breed: "Terrier mix" });
+    expect(details.additionalDogs).toEqual([{ dogName: "Clover", age: "3 years", weight: 18.5, crateTrained: false }]);
+    for (const [key, limit] of [["dogAge", 24], ["dogBreed", 80]] as const) {
+      form.set(key, "x".repeat(limit));
+      expect(requestFromForm(form, day)).toBeTruthy();
+      form.append(key, "duplicate");
+      expect(requestFromForm(form, day)).toBeNull();
+      for (const bad of ["x".repeat(limit + 1), "\nPoodle", "4\r5", "a\u2028b", new Blob(["file"])]) {
+        form.set(key, bad);
+        expect(requestFromForm(form, day)).toBeNull();
+        form.delete(key);
+        form.set("additionalDogs", JSON.stringify([{ ...other, [key]: bad }]));
+        expect(requestFromForm(form, day)).toBeNull();
+        form.set("additionalDogs", JSON.stringify([other]));
+      }
+    }
+  });
+
   it("validates each dog, checks party capacity, and recognizes retries with the dogs reordered", async () => {
     const form = new FormData();
     const otherDog = { dogName: "Clover", dogWeight: "18.5", crateTrained: "no" };

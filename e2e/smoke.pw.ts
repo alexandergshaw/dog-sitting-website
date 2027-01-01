@@ -54,6 +54,11 @@ for (const width of [390, 1280]) {
     const local = () => page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }));
     const key = 'omaha-dog-den:saved-dogs:v2';
     await page.locator('[name=dogWeight]').fill('12.5');
+    for (const label of ['Age (Optional)', 'Breed (Optional)']) {
+      const input = page.getByRole('textbox', { name: label, exact: true });
+      await expect(input).toBeVisible();
+      await expect(input).toHaveJSProperty('required', false);
+    }
     await page.getByRole('radio', { name: 'No', exact: true }).press('Space');
     await page.locator('.booking-saved-details summary').press('Enter');
     expect(await local()).toEqual({ local: {}, session: {} });

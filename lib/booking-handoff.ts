@@ -1,11 +1,12 @@
 import { recurringWeekdayNames, type BookingStay } from "./availability";
-import { bookingHandoffTimePattern, handoffWindow, omahaTimestamp, omahaTimeZone, ongoingHandoffTimeAllowed } from "./booking-details";
+import { bookingHandoffTimePattern, dogAgeLimit, dogBreedLimit, handoffWindow, omahaTimestamp, omahaTimeZone,
+  ongoingHandoffTimeAllowed, validDogField } from "./booking-details";
 import type { DirectBookingChannel } from "./booking-channels";
 import { withinBookingHours, type BookingHours } from "./booking-hours";
 
 export type ExternalChannel = "nextdoor" | "rover";
 export type BookingChannel = DirectBookingChannel | "rover";
-export type DogDraft = { dogName: string; dogWeight: string; crateTrained: string };
+export type DogDraft = { dogName: string; dogWeight: string; crateTrained: string; dogAge?: string; dogBreed?: string };
 export type HandoffTimes = { dropoffTime: string; pickupTime: string };
 export const emptyTimes: HandoffTimes = { dropoffTime: "", pickupTime: "" };
 export const blankDog: DogDraft = { dogName: "", dogWeight: "", crateTrained: "" };
@@ -25,6 +26,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 export function isDogDraft(value: unknown): value is DogDraft {
   return isObject(value) && typeof value.dogName === "string" && value.dogName.length <= 80 &&
+    validDogField(value.dogAge, dogAgeLimit) && validDogField(value.dogBreed, dogBreedLimit) &&
     !controlCharacters.test(value.dogName) && typeof value.dogWeight === "string" &&
     value.dogWeight.length <= 30 && !controlCharacters.test(value.dogWeight) &&
     (value.crateTrained === "" || value.crateTrained === "yes" || value.crateTrained === "no");

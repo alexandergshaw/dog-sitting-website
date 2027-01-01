@@ -11,11 +11,19 @@ export function ongoingHandoffTimeAllowed(weekdays: number[] | undefined, time: 
 export function weeklyHandoffRule(weekdays: number[], scheduled: string, windowStart: string) {
   return weeklyRule(weekdays, omahaToday(new Date(windowStart)) < scheduled.slice(0, 10) ? -1 : 0);
 }
-type DogDetails = { dogName: string; weight: number; crateTrained: boolean };
+export const dogAgeLimit = 24;
+export const dogBreedLimit = 80;
+
+export function validDogField(value: unknown, limit: number): value is string | undefined {
+  return value === undefined || (typeof value === "string" && value.length <= limit &&
+    !/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(value));
+}
+
+type DogDetails = { dogName: string; weight: number; crateTrained: boolean; age?: string; breed?: string };
 export type BookingDetails = DogDetails & { additionalDogs?: DogDetails[]; dropoff: string; pickup: string };
 
-export function bookingDogs({ dogName, weight, crateTrained, additionalDogs }: BookingDetails): DogDetails[] {
-  return [{ dogName, weight, crateTrained }, ...(additionalDogs ?? [])];
+export function bookingDogs({ dogName, weight, crateTrained, age, breed, additionalDogs }: BookingDetails): DogDetails[] {
+  return [{ dogName, weight, crateTrained, ...(age && { age }), ...(breed && { breed }) }, ...(additionalDogs ?? [])];
 }
 
 const dogListFormat = new Intl.ListFormat("en-US", { type: "conjunction" });
@@ -33,11 +41,15 @@ function centralDateTime(value: string) {
   return Temporal.PlainDateTime.from(value).toZonedDateTime(omahaTimeZone, { disambiguation: "reject" });
 }
 
-function parseDog(dogName: unknown, weight: unknown, crateTrained: unknown): DogDetails | null {
+function parseDog(dogName: unknown, weight: unknown, crateTrained: unknown, dogAge: unknown, dogBreed: unknown): DogDetails | null {
   if (typeof dogName !== "string" || !dogName.trim() || dogName.trim().length > 80 || /[\x00-\x1f\x7f]/.test(dogName) ||
     typeof weight !== "string" || !/^\d{1,3}(?:\.\d)?$/.test(weight) || Number(weight) <= 0 ||
-    (crateTrained !== "yes" && crateTrained !== "no")) return null;
-  return { dogName: dogName.trim(), weight: Number(weight), crateTrained: crateTrained === "yes" };
+    (crateTrained !== "yes" && crateTrained !== "no") ||
+    !validDogField(dogAge, dogAgeLimit) || !validDogField(dogBreed, dogBreedLimit)) return null;
+  const age = dogAge?.trim();
+  const breed = dogBreed?.trim();
+  return { dogName: dogName.trim(), weight: Number(weight), crateTrained: crateTrained === "yes",
+    ...(age && { age }), ...(breed && { breed }) };
 }
 
 function parseAdditionalDogs(form: FormData): DogDetails[] | null {
@@ -50,7 +62,7 @@ function parseAdditionalDogs(form: FormData): DogDetails[] | null {
     const dogs: DogDetails[] = [];
     for (const dog of parsed) {
       if (!dog || typeof dog !== "object") return null;
-      const details = parseDog(dog.dogName, dog.dogWeight, dog.crateTrained);
+      const details = parseDog(dog.dogName, dog.dogWeight, dog.crateTrained, dog.dogAge, dog.dogBreed);
       if (!details) return null;
       dogs.push(details);
     }
@@ -70,7 +82,9 @@ export function requestDetails(form: FormData, service: CareService, first: stri
   if (offset >= calendarDayCount(first, finalCalendarDate, today) - 1) return null;
   const last = advanceBookingDate(first, offset);
 
-  const firstDog = parseDog(text(form, "dogName"), text(form, "dogWeight"), text(form, "crateTrained"));
+  if (form.getAll("dogAge").length > 1 || form.getAll("dogBreed").length > 1) return null;
+  const firstDog = parseDog(text(form, "dogName"), text(form, "dogWeight"), text(form, "crateTrained"),
+    form.get("dogAge") ?? undefined, form.get("dogBreed") ?? undefined);
   const additionalDogs = parseAdditionalDogs(form);
   const dropoff = text(form, "dropoffTime");
   const pickup = text(form, "pickupTime");

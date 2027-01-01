@@ -108,7 +108,7 @@ export function SavedBookingDetails({ shortcut, dogs, disabled, onUse }: {
     }
     let next = 0;
     onUse(dogs.map(dog => empty(dog) && next < selected.length
-      ? { ...draftFromSettings(checked.dogs[selected[next++]]), dogName: dog.dogName } : dog));
+      ? { ...dog, ...draftFromSettings(checked.dogs[selected[next++]]), dogName: dog.dogName } : dog));
     setNotice({ saved, message: "Check each weight and crate answer, then enter the dog names." });
   }
 

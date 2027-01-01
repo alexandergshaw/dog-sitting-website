@@ -3,6 +3,16 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Dog age and breed
+
+Age and breed are optional per dog on site requests by text, email and
+Nextdoor. Rover uses its own dog profiles. Check the parsed request, private
+admin details and escaped owner notice, including a second dog, blank and
+malformed values, and edits to the dates. Applying saved weight and crate
+settings must preserve typed answers without storing age or breed locally.
+Covered by booking-requests, booking, rebook, customer visual and live smoke
+tests. Use simulated notifications and calendar writes for submission tests.
+
 ## Oatmeal & Caramel
 
 - Admin and booking mail now use the same default palette. In

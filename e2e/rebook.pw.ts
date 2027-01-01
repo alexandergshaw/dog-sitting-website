@@ -125,12 +125,16 @@ test('Choose just one dog, keep typed answers, and remove expired data on the ne
   await savePair(page);
   await requestStay(page, 'day');
   await page.locator('[name=dogName]').fill('Piper');
+  await page.getByLabel('Age (Optional)').fill('About 5');
+  await page.getByLabel('Breed (Optional)').fill('Yorkie');
   await saved(page).press('Enter');
   const choices = page.locator('.booking-saved-dogs input');
   await choices.first().uncheck();
   await choices.last().check();
   await button(page, 'Use Saved Details').press('Enter');
   await expect(page.locator('[name=dogName]')).toHaveValue('Piper');
+  await expect(page.getByLabel('Age (Optional)')).toHaveValue('About 5');
+  await expect(page.getByLabel('Breed (Optional)')).toHaveValue('Yorkie');
   await expect(page.locator('[name=dogWeight]')).toHaveValue('9');
   await expect(page.getByRole('radio', { name: 'No', exact: true })).toBeChecked();
   await button(page, 'Replace Saved Settings').press('Enter');

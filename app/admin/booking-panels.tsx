@@ -219,7 +219,8 @@ export async function BookingsAdmin({ requestId: initialId, reference }: { reque
           <BookingTextControls key={request.customerPhone} id={request.id} phone={request.customerPhone} anchor={Boolean(requestId)} />
           {request.details && <dl className="admin-booking-details">
             {bookingDogs(request.details).map((dog, index) => (
-              <div key={index}><dt>{dog.dogName}</dt><dd>{dog.weight} lb · Crate-Trained {dog.crateTrained ? "Yes" : "No"}</dd></div>
+              <div key={index}><dt>{dog.dogName}</dt><dd>{dog.weight} lb · Crate-Trained {dog.crateTrained ? "Yes" : "No"}
+                {dog.age && " · Age: " + dog.age}{dog.breed && " · Breed: " + dog.breed}</dd></div>
             ))}
             <div><dt>Drop-Off</dt><dd>{describeLocalTime(request.details.dropoff)} Omaha time</dd></div>
             <div><dt>Pickup</dt><dd>{describeLocalTime(request.details.pickup)} Omaha time</dd></div>

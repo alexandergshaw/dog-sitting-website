@@ -513,6 +513,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   border-color: var(--control-border); background: var(--white); border-radius: .3rem;
 }
 .booking-optional, #booking-mobile-help, .booking-review > p, .booking-weight span { color: var(--muted); font-size: .8rem; font-weight: 400; }
+.booking-dog-fields input::placeholder { color: var(--muted); opacity: 1; }
 #booking-mobile-help { margin-top: -.4rem; }
 .booking-weight { position: relative; min-width: 0; }
 .booking-details-form .booking-weight input[type=number] { padding-inline-end: 2rem; appearance: textfield; }

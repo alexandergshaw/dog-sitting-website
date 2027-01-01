@@ -10,6 +10,23 @@ for (const width of [320, 390, 430, 768, 1024, 1440, 1920]) {
     await expect(page.locator('.site-nav .nav-booking')).toHaveCSS('background-color', 'rgb(150, 71, 31)');
     await expect(page.locator('.availability-band')).toHaveCSS('background-color', 'rgb(241, 223, 197)');
     await expect(page.locator('.availability-calendar')).toHaveCSS('background-color', 'rgb(255, 252, 246)');
+    const welcome = page.locator('.calendar-welcome');
+    await expect(welcome).toHaveAttribute('alt', '');
+    await expect(welcome).toHaveCSS('pointer-events', 'none');
+    const paws = (await welcome.boundingBox())!;
+    const heading = (await page.locator('.booking-care-heading').boundingBox())!;
+    expect(paws.y + paws.height).toBeLessThan(heading.y);
+    for (const service of ['daycare', 'boarding']) {
+      const card = page.locator('.care-card').filter({ has: page.locator('a[href="#availability-' + service + '"]') });
+      const art = card.locator('img');
+      await expect(art).toHaveAttribute('src', '/illustrations/' + service + '.webp');
+      await expect(art).toHaveAttribute('alt', '');
+      await expect(art).toHaveCSS('pointer-events', 'none');
+      await art.evaluate((image: HTMLImageElement) => {
+        image.loading = 'eager';
+        return image.decode();
+      });
+    }
     const controls = page.locator('.booking-preferences');
     const bounds = await controls.evaluate(container => {
       const rect = (selector: string) => {

@@ -211,12 +211,16 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
 
   if (receipt) return (
     <section className="booking-receipt" aria-labelledby="booking-receipt-title">
-      <h3 ref={heading} tabIndex={-1} id="booking-receipt-title" aria-describedby="booking-decision">
-        {receipt.status === "already-requested" ? "Request Already on File" : "Request Received"}
-        {receipt.status === "requested" && <span className="booking-paw-trail" aria-hidden="true">
-          <BookingIcon name="paw" /><BookingIcon name="paw" /><BookingIcon name="paw" />
-        </span>}
-      </h3>
+      <div className="receipt-heading">
+        <h3 ref={heading} tabIndex={-1} id="booking-receipt-title" aria-describedby="booking-decision">
+          {receipt.status === "already-requested" ? "Request Already on File" : "Request Received"}
+          {receipt.status === "requested" && <span className="booking-paw-trail" aria-hidden="true">
+            <BookingIcon name="paw" /><BookingIcon name="paw" /><BookingIcon name="paw" />
+          </span>}
+        </h3>
+        <Image className="den-illustration" alt="" src="/illustrations/delivery.webp"
+          width={320} height={299} unoptimized />
+      </div>
       <p>{label} · {dates}{dogs > 1 && ` · ${dogs} dogs`}</p>
       {stay.visits && !stay.ongoing && stay.visits.length > 12 ? <details className="booking-visit-list">
         <summary>Weekly Daycare Series · {stay.visits.length} visits</summary>

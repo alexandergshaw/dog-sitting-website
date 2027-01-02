@@ -5,6 +5,7 @@ import { appearanceFromForm, appearanceWithServices, defaultAppearance, foregrou
 import { brandSlot, brandUrl, defaultMark } from "./site-brand";
 import { defaultRates, defaultReviews, publishedReviews, rateText, ratesFromForm, reviewFromForm, updateReviewVisibility } from "./site-editor";
 import { publicTypographyCss, textStyleFromForm } from "./site-typography";
+import { publicQuote, publicQuoteStyles } from "./public-quotes";
 
 function fields(values: Record<string, string>) {
   const form = new FormData();
@@ -13,6 +14,21 @@ function fields(values: Record<string, string>) {
 }
 
 describe("owner homepage controls", () => {
+  it("keeps attribution in admin and sends only the quote and a stable key to visitors", () => {
+    const review = { ...defaultReviews[0], id: "rover-aubrey", author: "Aubrey H." };
+    const visible = publicQuote(review);
+    expect(visible).toEqual({ id: expect.stringMatching(/^[a-f0-9]{24}$/), quote: review.quote });
+    expect(publicQuote({ ...review, quote: "Edited" }).id).toBe(visible.id);
+    expect(publicQuote(defaultReviews[1]).id).not.toBe(visible.id);
+    expect(review.author).toBe("Aubrey H.");
+    const styles = publicQuoteStyles({
+      headline: { size: 42 }, "review:rover-aubrey:quote": { size: 21 },
+      "review:rover-aubrey:author": { size: 18 }, "review:rover-aubrey:source": { size: 16 },
+    });
+    expect(styles).toEqual({ headline: { size: 42 }, [`review:${visible.id}:quote`]: { size: 21 } });
+    expect(publicTypographyCss(styles)).toContain(`[data-review-id="${visible.id}"] blockquote`);
+  });
+
   it("shows daily and nightly rates and preserves quote mode and exact cents", () => {
     expect(rateText(defaultRates, "boarding")).toBe("$20 per night");
     expect(rateText({ ...defaultRates, boarding: 3025 }, "boarding")).toBe("$30.25 per night");

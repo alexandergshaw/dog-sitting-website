@@ -7,6 +7,7 @@ import { defaultLibrary, type PhotoLibrary, publicPhotos } from "./site-photos";
 import { defaultRates, defaultReviews, publishedReviews, readCustomerReviews, readRates } from "./site-editor";
 import { appearancePath, appearanceWithServices, defaultAppearance } from "./site-appearance";
 import { typographyPath, type Typography } from "./site-typography";
+import { publicQuoteStyles } from "./public-quotes";
 
 export const calendarPath = "calendar/plans-v1.json";
 export const calendarDefaultPath = "calendar/default-capacity-v1.json";
@@ -53,7 +54,7 @@ export function readTypography() {
 
 export const publicTypography = cache(async () => {
   if (!storageConfigured()) return {};
-  return (await readTypography().catch(() => null))?.data ?? {};
+  return publicQuoteStyles((await readTypography().catch(() => null))?.data ?? {});
 });
 
 export async function siteAvailability(today: string, fresh = false, range = initialAvailabilityRange(today)) {

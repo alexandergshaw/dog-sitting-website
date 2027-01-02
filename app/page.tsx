@@ -9,6 +9,7 @@ import { MeetTheDogs } from "@/components/meet-the-dogs";
 import { getSiteContent, publicAppearance } from "@/lib/site-content";
 import { contactEmail, contactPhone, dogSizePolicy, roverUrl } from "@/lib/site";
 import { rateText } from "@/lib/site-editor";
+import { publicQuote } from "@/lib/public-quotes";
 import type { SectionId } from "@/lib/site-appearance";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
@@ -17,8 +18,9 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const [{ today, photos, rates, reviews, hours }, appearance] =
     await Promise.all([getSiteContent(), publicAppearance()]);
-  const featuredReview = reviews.find(review => review.source === roverUrl && review.quote.length <= 140);
-  const heroReviews = featuredReview ? [featuredReview, ...reviews.filter(review => review.id !== featuredReview.id)] : reviews;
+  const featured = reviews.findIndex(review => review.source === roverUrl && review.quote.length <= 140);
+  const quotes = reviews.map(publicQuote);
+  const heroReviews = featured > 0 ? [quotes[featured], ...quotes.filter((_, index) => index !== featured)] : quotes;
   const heroPhotos = photos.hero ? [...new Map([photos.hero, ...photos.gallery].map(photo => [photo.id, photo])).values()] : [];
   const rateLabels = { daycare: rateText(rates, "daycare"), boarding: rateText(rates, "boarding") };
 
@@ -96,7 +98,7 @@ export default async function HomePage() {
         </section>
       </section>
     ),
-    guests: <GuestsAndReviews photos={photos.gallery} reviews={reviews} />,
+    guests: <GuestsAndReviews photos={photos.gallery} reviews={quotes} />,
     contact: (
       <section id="contact" tabIndex={-1} className="contact-band" aria-labelledby="contact-title">
         <div className="site-wrap public-columns contact-layout content-section">

@@ -3,8 +3,7 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { respond } from "./interaction-motion";
 import { SitePhoto } from "@/components/site-photo";
-import { roverUrl } from "@/lib/site";
-import type { CustomerReview } from "@/lib/site-editor";
+import type { PublicQuote } from "@/lib/public-quotes";
 import type { Photo } from "@/lib/site-photos";
 
 function useCarousel(items: readonly { id: string }[]) {
@@ -114,7 +113,7 @@ function reviewExcerpt(quote: string) {
   return { text: text.trimEnd() + "…", shortened: true };
 }
 
-export function HeroReviews({ reviews }: { reviews: CustomerReview[] }) {
+export function HeroReviews({ reviews }: { reviews: PublicQuote[] }) {
   const { index, slide, move, multiple, changed, position, swipe } = useCarousel(reviews);
   const review = reviews[index];
   if (!review) return null;
@@ -127,15 +126,11 @@ export function HeroReviews({ reviews }: { reviews: CustomerReview[] }) {
         aria-label={multiple ? position : undefined}>
         <article data-review-id={review.id}>
           <blockquote className={multiple ? "hero-swipe" : undefined} {...swipe}>“{text}”</blockquote>
-          <footer><strong>{review.author}</strong>
-            {review.service && <span>{review.service}</span>}
-            {review.source && <a className="review-source" href={review.source}>{review.source === roverUrl ? "on Rover" : "Review Source"}</a>}
-          </footer>
         </article>
       </div>
       <div className="hero-carousel-bar">
         {multiple && <CarouselControls kind="Review" index={index} total={reviews.length} onMove={move}
-          announcement={changed ? `Review ${position}, ${review.author}. ${text}` : ""} />}
+          announcement={changed ? `Review ${position}. ${text}` : ""} />}
         <a className="text-link hero-carousel-link" href={shortened ? `#review-${review.id}` : "#reviews"}>
           {shortened ? "Read Full Review" : "All Reviews"}
         </a>

@@ -136,8 +136,6 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .host-layout.content-section { padding-bottom: clamp(1.35rem, 3vw, 2.5rem); }
 .resident-dogs h2 { margin-bottom: .85rem; }
 .visit-questions { border-top: 1px solid var(--line); padding-block: clamp(1.35rem, 3vw, 2.5rem); }
-.questions-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-.questions-heading .den-scene { flex: none; width: clamp(3.5rem, 17vw, 6rem); }
 .visit-questions dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem 1.6rem; margin: .85rem 0 0; }
 .visit-questions dt { font-weight: 650; }
 .visit-questions dd { margin: .2rem 0 0; color: var(--muted); font-size: .91rem; }

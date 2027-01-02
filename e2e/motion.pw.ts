@@ -96,7 +96,7 @@ test('Hover is once per visit and primary press plays before release without a s
   await page.goto('/', { waitUntil: 'networkidle' });
   for (const [scene, cue, batch] of [
     ['welcome', 'blink', 1], ['daycare', 'ball', 3], ['boarding', 'doze', 3],
-    ['listening', 'flick', 3], ['peek', 'flick', 2], ['farewell', 'wag', 2],
+    ['peek', 'flick', 2], ['farewell', 'wag', 2],
   ] as const) {
     const art = page.locator('[data-scene=' + scene + ']');
     const play = art.getByRole('button');
@@ -150,18 +150,24 @@ test('Missing pages stay 404 and let guests replay the sniff before returning ho
   await expect(page.locator('[data-scene=farewell] img')).toBeVisible();
 });
 
-test('New artwork leaves answers, contact controls and footer links usable on small screens', async ({ page }) => {
+test('Before You Book stays text only and nearby artwork leaves controls usable', async ({ page }) => {
   await page.goto('/', { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
+  const faq = page.getByRole('region', { name: 'Before You Book' });
+  await expect(faq.getByRole('heading', { name: 'Before You Book' })).toBeVisible();
+  await expect(faq.locator('dt')).toHaveCount(3);
+  await expect(faq.locator('dd')).toHaveCount(3);
+  await expect(faq.locator('img, svg, button, .den-scene')).toHaveCount(0);
   const message = page.getByLabel('Your Message');
   await message.fill('Can we meet on Saturday?');
   for (const width of [320, 390, 760, 761, 1280]) {
     await page.setViewportSize({ width, height: 800 });
+    await expect(faq.locator('dt:visible, dd:visible')).toHaveCount(6);
     const layout = await page.evaluate(() => {
       const rect = (el: Element) => el.getBoundingClientRect();
       const controls = Array.from(document.querySelectorAll(
         '#contact a, #contact-message, .contact-form :is(label, p, .button), .site-footer a, .visit-questions dl'));
-      const scenes = Array.from(document.querySelectorAll('.questions-heading, .contact-form, .footer-inner'));
+      const scenes = Array.from(document.querySelectorAll('.contact-form, .footer-inner'));
       const available = scenes.every(section => {
         const r = rect(section.querySelector('.care-art-play')!);
         return r.width >= 24 && r.height >= 24 && controls.every(control => {
@@ -194,17 +200,17 @@ test('New artwork leaves answers, contact controls and footer links usable on sm
   await expect(page).toHaveURL('/');
 });
 
-test('Reversing Tab immediately keeps the listening drawing visible below the header', async ({ page }) => {
+test('Reversing Tab immediately keeps the boarding drawing visible below the header', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 840 });
   await page.goto('/', { waitUntil: 'networkidle' });
-  const listen = page.locator('[data-scene=listening] button');
-  await listen.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-  await listen.press('Tab');
+  const boarding = page.locator('[data-scene=boarding] button');
+  await boarding.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await boarding.press('Tab');
   await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'auto');
   await page.keyboard.press('Shift+Tab');
-  await expect(listen).toBeFocused();
-  await expect(listen).toBeInViewport({ ratio: .99 });
-  expect(await listen.evaluate(el => el.getBoundingClientRect().top >=
+  await expect(boarding).toBeFocused();
+  await expect(boarding).toBeInViewport({ ratio: .99 });
+  expect(await boarding.evaluate(el => el.getBoundingClientRect().top >=
     document.getElementById('site-header')!.getBoundingClientRect().bottom)).toBe(true);
 });
 
@@ -212,20 +218,20 @@ test.describe('Touch replay', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
   test('A tap on the exposed part of a drawing plays just once', async ({ page }) => {
     await page.goto('/', { waitUntil: 'networkidle' });
-    const listen = page.locator('[data-scene=listening] button');
+    const boarding = page.locator('[data-scene=boarding] button');
     const header = page.locator('#site-header');
-    await page.locator('[data-scene=listening] img').evaluate(async (el: HTMLImageElement) => {
+    await page.locator('[data-scene=boarding] img').evaluate(async (el: HTMLImageElement) => {
       el.loading = 'eager';
       await el.decode();
     });
-    await listen.evaluate(el => {
+    await boarding.evaluate(el => {
       const edge = document.getElementById('site-header')!.getBoundingClientRect().bottom;
       window.scrollBy({ top: el.getBoundingClientRect().top - edge + 8, behavior: 'instant' });
     });
-    const box = (await listen.boundingBox())!;
+    const box = (await boarding.boundingBox())!;
     expect(box.y).toBeLessThan((await header.boundingBox())!.height);
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height * .68);
-    await expect.poll(() => names(page)).toEqual(Array(3).fill('guest-flick'));
+    await expect.poll(() => names(page)).toEqual(Array(3).fill('guest-doze'));
     await expect(page).toHaveURL('/');
   });
 });

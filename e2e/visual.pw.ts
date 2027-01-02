@@ -16,7 +16,9 @@ for (const width of [320, 390, 430, 768, 1024, 1440, 1920]) {
     const residents = about.getByRole('region', { name: 'Our Dogs' });
     await expect(residents.getByRole('heading', { name: 'Our Dogs' })).toBeVisible();
     await expect(residents.locator('figcaption strong')).toHaveText(['George', 'Milo']);
-    await expect(residents.locator('figure img')).toHaveCount(2);
+    await expect(residents.locator('.dog-photo img')).toHaveCount(2);
+    await expect(residents.locator('.dog-photo img[alt=""]')).toHaveCount(0);
+    await expect(residents.locator('.den-scene img[alt=""]')).toHaveCount(2);
     const welcome = page.locator('.calendar-welcome');
     await expect(welcome).toHaveAttribute('alt', '');
     await expect(welcome).toHaveCSS('pointer-events', 'none');

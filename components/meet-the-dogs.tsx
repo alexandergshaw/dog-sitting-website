@@ -1,3 +1,4 @@
+import { DenIllustration } from "@/components/den-illustration";
 import { SitePhoto } from "@/components/site-photo";
 import type { Photo } from "@/lib/site-photos";
 
@@ -21,8 +22,11 @@ export function MeetTheDogs(photos: { george?: Photo; milo?: Photo }) {
         const photo = photos[dog.id];
         return (
           <figure className="dog-card" key={dog.name}>
-            {photo && <div className="dog-photo">
-              <SitePhoto photo={photo} fill sizes="(max-width: 580px) 44vw, 280px" />
+            {photo && <div className="dog-portrait">
+              <div className="dog-photo">
+                <SitePhoto photo={photo} fill sizes="(max-width: 580px) 44vw, 280px" />
+              </div>
+              <DenIllustration scene={dog.id} />
             </div>}
             <figcaption><strong>{dog.name}</strong><span>{dog.breed}</span></figcaption>
           </figure>

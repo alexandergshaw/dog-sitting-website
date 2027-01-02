@@ -127,7 +127,7 @@ tests. Use simulated notifications and calendar writes for submission tests.
 
 ## Guest Interaction Feedback
 
-- Run `npm run test:booking` and `npm run test:browsers`. The fourteen cases in
+- Run `npm run test:booking` and `npm run test:browsers`. The fifteen cases in
   `e2e/motion.pw.ts` run with motion enabled in Chromium, Firefox and WebKit.
   Existing reduced-motion visual references remain unchanged.
 - Follow Request Care and View Rates with pointer and keyboard. Check for
@@ -141,6 +141,10 @@ tests. Use simulated notifications and calendar writes for submission tests.
   interior dates, including weekends and a change of month. A weekly visit
   has a paw and a repeat mark. Skipping it removes both. Verify system colors
   still show the selection and focus ring.
+- Select a date and then a second endpoint rapidly. Only the new paw pad
+  and its two toe pairs should move. Check the number, cell bounds and focus.
+  The previous paw must settle immediately. Weekly dates generated from the
+  same tap keep their repeat feedback without extra paw presses.
 - Check the [interaction plan](loop/interaction-motion.md). The local Chromium
   and WebKit checks cover the following behaviors. Rapid additions leave
   only the newest paw moving. A change to reduced motion cancels the response,

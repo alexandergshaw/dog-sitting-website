@@ -53,6 +53,12 @@ Use the tilted paw with an upright date in cream on classic caramel. A one-day v
 
 [Airbnb’s date picker theme](https://github.com/airbnb/react-dates/blob/master/src/theme/DefaultTheme.js#L99-L119) treats the interval differently from its endpoints. [Accor’s date picker](https://design.accor.com/latest/web/core-components/date-picker/ai-content-FElk7gzF) emphasizes additional cues beyond color and the ability to type a date. These choices preserve both the range and the individual date inputs.
 
+### A paw pressing into the calendar
+
+[Native Animation’s booking-range example](https://nativeanimation.com/animations/date-range-picker) uses light compression when a visitor presses a date. [Atlassian](https://atlassian.design/foundations/motion/applying-motion) suggests 150 ms for a pressed highlight. [Fluent](https://fluent2.microsoft.design/motion) relates duration to the size and travel of the element. Keep this response local and quick.
+
+On a newly selected date, press the pad for 150 ms. Let the two middle toes tuck in and lift, then the outer two 32 ms later. At 214 ms the print has settled. The number, focus ring, button and range stay fixed. This timing is a design choice. Keyboard and touch share the same behavior. Only the date the guest activated gets a moving paw, even when they add a series. Existing repeat marks acknowledge the other dates. A later edit cancels the previous gesture. Keep month paging, typed dates, removed dates, forced colors and reduced motion quiet.
+
 ## Verification plan
 
 Use the existing synthetic booking server. Exercise pointer and keyboard paths at phone and desktop widths. Observe the browser's real animation requests rather than sleeping for a frame. Check first paint, repeated input, disabled controls, reduced motion and changes to that preference, immediate totals, focus, successful requests and receipt cleanup. Keep the established reduced-motion screenshot comparisons and axe scans in place. Verify the public revision and read-only flow on both widths. Submit requests only in isolated tests.

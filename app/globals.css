@@ -200,6 +200,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .calendar-open[data-range-position] time { position: relative; }
 .calendar-print { position: relative; width: min(100%, 45px); height: 44px; container-type: inline-size; pointer-events: none; }
 .calendar-paw { position: absolute; width: 100%; height: auto; rotate: -16deg; fill: var(--accent); }
+.calendar-paw > :is(path, g) { transform-box: fill-box; transform-origin: center; }
 .calendar-digit {
   position: relative; translate: 3.5cqi 13.5cqi; color: var(--on-accent); font-size: min(34cqi, 1.05em, 15px);
   font-weight: 730; line-height: 1; letter-spacing: -.03em;

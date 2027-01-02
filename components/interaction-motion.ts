@@ -1,6 +1,9 @@
 // Short, interruptible accents. Never wait for a cue to commit a booking change.
 const cues = {
   tap: { duration: 150, poses: ["scale(.94)", "scale(1.025)", "none"] },
+  toes: { duration: 182, poses: [
+    "none", "translateY(4px) scale(.84)", "translateY(-2px) scale(1.06)", "none",
+  ] },
   tick: { duration: 190, poses: ["rotate(-13deg)", "rotate(5deg)", "none"] },
   paw: { duration: 255, poses: [
     "translateY(-3px) rotate(-16deg) scale(.66)", "translateY(1px) rotate(7deg) scale(1.14)",

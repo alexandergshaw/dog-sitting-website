@@ -163,6 +163,51 @@ test('Dog count, selected day and amount respond immediately without moving the 
   await expect(button(page, 'Continue')).toHaveAccessibleDescription(/\$40\.00/);
 });
 
+test('Only a directly selected paw presses in, with stationary digits and interruptible toes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await start(page);
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (this.closest('.calendar-paw')) animation.pause();
+      return animation;
+    };
+  });
+  const first = day(page, 8);
+  const last = day(page, 11);
+  const toes = async () => (await cues(page)).filter(c => c.id === 'guest-toes');
+  const held = (n: number) => day(page, n).evaluate(e => e.getAnimations({ subtree: true }).length);
+  await first.click();
+  const date = await first.locator('time').getAttribute('datetime');
+  expect((await toes()).map(c => [c.date, c.tag, c.duration, c.delay])).toEqual([
+    [date, 'g', 182, 0], [date, 'g', 182, 32],
+  ]);
+  expect(await held(8)).toBe(3);
+  const stable = await first.evaluate(day => {
+    const digit = day.querySelector('.calendar-digit')!;
+    const position = () => [digit, day].map(node => node.getBoundingClientRect().toJSON());
+    const before = position();
+    const animations = day.getAnimations({ subtree: true });
+    return [35, 80, 125].every(ms => {
+      animations.forEach(a => { a.currentTime = ms; });
+      return JSON.stringify(before) === JSON.stringify(position());
+    });
+  });
+  expect(stable).toBe(true);
+  await last.press('Enter');
+  await expect(last).toBeFocused();
+  await expect(page.locator('.calendar-digit')).toHaveText(['8', '11']);
+  expect(await held(8)).toBe(0);
+  expect(await held(11)).toBe(3);
+  expect((await toes()).map(c => c.date)).toEqual([date, date, ...Array(2).fill(await last.locator('time').getAttribute('datetime'))]);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(() => held(11)).toBe(0);
+  await day(page, 12).press('Space');
+  await expect(day(page, 12).locator('.calendar-digit')).toHaveText('12');
+  expect(await toes()).toHaveLength(4);
+});
+
 test('Reduced motion takes effect during an accent and leaves all controls usable', async ({ page }) => {
   await start(page);
   const plus = button(page, 'Add a Dog');
@@ -214,6 +259,8 @@ test('Weekly visits ripple in order only for newly added days in view', async ({
   const dates = await visible();
   expect(dates.length).toBeGreaterThanOrEqual(3);
   const first = await series();
+  const toes = async () => (await cues(page)).filter(c => c.id === 'guest-toes').map(c => c.date);
+  expect(await toes()).toEqual([dates[0], dates[0]]);
   expect(first.map(c => c.date)).toEqual(dates);
   expect(first.map(c => c.delay)).toEqual(dates.map((_, i) => i * 28));
   expect(first.every(c => c.tag === 'span' && c.duration + c.delay <= 312)).toBe(true);
@@ -228,6 +275,7 @@ test('Weekly visits ripple in order only for newly added days in view', async ({
   await button(page, 'Next Month').press('Enter');
   await button(page, 'Previous Month').press('Enter');
   expect(await visible()).toEqual(dates);
+  expect(await toes()).toEqual([dates[0], dates[0]]);
   expect(await series()).toEqual(prior);
 });
 

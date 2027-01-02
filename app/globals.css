@@ -108,27 +108,57 @@ main:has(.home-opening) :is(h1, h2, h3) { hyphens: auto; overflow-wrap: anywhere
 .hero-photo figcaption, .guest-photos figcaption { margin-top: .45rem; color: var(--owner-ink, var(--muted)); font-size: .86rem; line-height: 1.45; overflow-wrap: anywhere; }
 
 .services-section { border-top: 1px solid var(--line); }
-.services-section #rates { scroll-margin-top: 3.6rem; }
 
 .content-section, .guest-inner { padding-block: clamp(1.9rem, 4.5vw, 4.5rem); }
 .host-layout h2 + p, .detail-section h2 + p { margin-top: .85rem; color: var(--muted); }
 .host-layout p + .text-link, .detail-section p + .text-link { margin-top: .35rem; }
-.care-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.6rem, 2.1vw, 1.6rem); }
-.care-card { display: grid; grid-template-rows: auto auto 1fr auto auto; gap: .25rem; border: 1px solid var(--line); padding: .75rem clamp(.75rem, 2vw, 1.25rem) .35rem; }
+.services-section #rates { container: rates / inline-size; scroll-margin-top: 3.6rem; }
+.care-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4rem clamp(.75rem, 1.7vw, 1.3rem);
+}
+.care-card {
+  --inset: clamp(.75rem, 2.6vw, 1.25rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr auto auto;
+  grid-row: span 5;
+  padding: var(--inset) var(--inset) max(.25rem, var(--inset) - .65rem);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  row-gap: .4rem;
+}
+@supports (grid-template-rows: subgrid) {
+  .care-card { grid-template-rows: subgrid; }
+}
 .den-scene { display: block; position: relative; pointer-events: none; user-select: none; }
 .den-illustration { display: block; width: 100%; height: auto; }
 .den-scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .den-scene [data-ink] { opacity: 0; transform-box: fill-box; transform-origin: center; }
-.care-picture { width: min(100%, 12rem); margin-bottom: .6rem; position: relative; }
 .care-art-play { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: none; cursor: pointer; pointer-events: auto; }
 .care-art-play:focus-visible { outline: 2px solid var(--owner-ink, var(--accent)); outline-offset: 2px; }
 .care-picture .den-scene > svg { overflow: visible; }
 .care-card .den-illustration { aspect-ratio: 2 / 1; object-fit: contain; object-position: left bottom; }
-.care-card h3 { font-size: clamp(1.42rem, 2.8vw, 2rem); }
-.care-card p { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
 .care-rate { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .55rem; margin: .15rem 0 0; }
 .care-rate dt { font-size: .82rem; }
 .care-rate dd { margin: 0; font-size: .96rem; font-weight: 680; }
+.care-picture { width: min(100%, 12rem); align-self: end; margin-bottom: .3rem; position: relative; }
+.care-card h3 { font-size: clamp(1.32rem, 4.3cqi, 2rem); text-wrap: balance; }
+.care-card p { color: var(--muted); font-size: .9rem; line-height: 1.45; text-wrap: pretty; }
+.care-card .text-link { max-width: 100%; line-height: 1.35; }
+@container rates (width < 28rem) {
+  .care-card h3 { max-width: 10ch; }
+}
+@container rates (20rem <= width < 32rem) {
+  .care-card .care-rate { display: grid; align-content: start; gap: 0; line-height: 1.4; }
+}
+@container rates (width < 20rem) {
+  .care-list { grid-template-columns: minmax(0, 1fr); row-gap: .75rem; }
+  .care-card { grid-row: auto; grid-template-rows: auto auto 1fr auto auto; row-gap: .3rem; }
+  .care-picture { width: min(100%, 8.5rem); }
+  .care-card h3 { max-width: none; }
+}
 body:not([data-custom-background]) .availability-band { background: var(--soft); }
 .booking-layout h2 + p { margin-top: .65rem; color: var(--muted); }
 .booking-eligibility { margin-top: .45rem; font-weight: 650; }
@@ -140,9 +170,22 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .visit-questions dt { font-weight: 650; }
 .visit-questions dd { margin: .2rem 0 0; color: var(--muted); font-size: .91rem; }
 .dog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.75rem, 1.7vw, 1.3rem); }
+/* Set aside George's height once so both photos and both captions line up. */
+.dog-grid:has([data-scene="george"]) { padding-top: 7.5%; }
+.dog-portrait { position: relative; }
+.dog-portrait .den-scene { position: absolute; }
+.dog-portrait .den-scene > svg { overflow: visible; }
+.dog-portrait [data-scene="george"] { width: 69%; left: 6.25%; bottom: 100%; translate: 0 29%; }
+.dog-portrait [data-scene="milo"] { width: 37%; right: .5%; bottom: 0; translate: 0 25%; aspect-ratio: 1009 / 791; }
+/* Fit the transparent margins of the original drawing to the replay area. */
+.dog-portrait [data-scene="milo"] .den-illustration {
+  position: absolute; left: -25.17%; top: -13.27%; width: 152.23%; max-width: none;
+}
+.dog-portrait:has([data-scene="milo"]) { overflow-x: clip; overflow-clip-margin: 5px; }
 .dog-photo { position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: #dad9cd; }
 .dog-photo img { object-position: 50% 33%; }
-.dog-card figcaption { display: grid; margin-top: .55rem; line-height: 1.45; }
+.dog-card figcaption { display: grid; margin-top: .55rem; line-height: 1.45; text-align: left; overflow-wrap: anywhere; }
+.dog-card:has([data-scene="milo"]) figcaption strong { padding-right: 40%; }
 .dog-card figcaption strong { font-size: .96rem; }
 .dog-card figcaption span { color: var(--muted); font-size: .8rem; }
 
@@ -786,11 +829,9 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .nav-booking-compact { display: inline; }
   .hero .actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .7rem; }
   .hero .actions .button { width: 100%; }
-  .care-list, .visit-questions dl, .guest-header, .review-grid, .footer-inner { grid-template-columns: minmax(0, 1fr); }
+  .visit-questions dl, .guest-header, .review-grid, .footer-inner { grid-template-columns: minmax(0, 1fr); }
   .availability-calendar, .booking-request, .booking-receipt { padding: .65rem; }
   .booking-layout { gap: .85rem; }
-  .care-card { grid-template-columns: minmax(0, 1fr) 36%; grid-template-rows: auto 1fr auto auto; }
-  .care-card .care-picture { grid-area: 1 / 2 / -1; align-self: center; margin-bottom: 0; }
   .desktop-copy { display: none; }
   .mobile-copy { display: inline; }
   .booking-request, .booking-date-form { line-height: 1.48; }
@@ -802,8 +843,6 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 @media (max-width: 374px) {
   .den-scene[data-scene="welcome"] { width: 24%; }
   .booking-layout:has(.availability-calendar) .booking-intro { padding-inline-end: 28%; }
-  .care-card h3 { grid-column: 1 / -1; }
-  .care-card .care-picture { grid-row-start: 2; }
   .site-nav { column-gap: .15rem; }
   .site-nav > a { font-size: .76rem; }
   .site-nav > .nav-booking { padding-inline: .4rem; }
@@ -817,7 +856,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .hero { grid-template-areas: "intro" "photo" "reviews"; grid-template-rows: auto; }
 }
 @container site (width < 34rem) {
-  .care-list, .visit-questions dl, .guest-header, .review-grid { grid-template-columns: minmax(0, 1fr); }
+  .visit-questions dl, .guest-header, .review-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @container site (width < 20rem) {
   .wordmark { line-height: 1.15; }

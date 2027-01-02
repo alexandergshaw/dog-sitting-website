@@ -126,6 +126,95 @@ test('Hover is once per visit and primary press plays before release without a s
   await expect(page.locator('.calendar-day[aria-pressed=true]')).toHaveCount(0);
 });
 
+test('Resident drawings respond independently and stay on the edges of the right photos', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const residents = page.locator('.resident-dogs');
+  const frames = async () => residents.locator('.dog-photo').evaluateAll(photos => photos.map(photo => {
+    const rect = photo.getBoundingClientRect();
+    return [rect.left, rect.top + scrollY, rect.width, rect.height];
+  }));
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const [george, milo] = await frames();
+    expect(Math.abs(george[1] - milo[1])).toBeLessThan(1);
+    expect(Math.abs(george[3] - milo[3])).toBeLessThan(1);
+    for (const [i, name] of ['george', 'milo'].entries()) {
+      const portrait = residents.locator('figure').nth(i);
+      const pose = portrait.locator('[data-scene=' + name + ']');
+      await expect(pose.locator('img')).toHaveAttribute('src', '/illustrations/' + name + '.webp');
+      const p = (await portrait.locator('.dog-photo').boundingBox())!;
+      const a = (await pose.boundingBox())!;
+      const edge = p.y + (i ? p.height : 0);
+      expect(a.y).toBeLessThan(edge);
+      expect(a.y + a.height).toBeGreaterThan(edge);
+      expect(a.x).toBeGreaterThanOrEqual(p.x);
+      expect(a.x + a.width).toBeLessThanOrEqual(p.x + p.width + 1);
+      if (i) expect(a.x).toBeGreaterThan(p.x + p.width * .6);
+      else {
+        const title = (await residents.locator('h2').boundingBox())!;
+        expect(a.y).toBeGreaterThanOrEqual(title.y + title.height);
+      }
+    }
+  }
+  const before = await frames();
+  await residents.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  for (const [name, cue, step] of [['george', 'guest-doze', 135], ['milo', 'guest-wag', 45]] as const) {
+    const art = residents.locator('[data-scene=' + name + ']');
+    const play = art.getByRole('button');
+    const count = async () => (await names(page)).filter(id => id === cue).length;
+    const finished = () => expect.poll(() => art.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+    await play.hover();
+    await expect.poll(count).toBe(3);
+    expect((await cues(page)).filter(item => item.id === cue).map(item => item.delay)).toEqual([0, step, 2 * step]);
+    await finished();
+    await page.mouse.down();
+    await expect.poll(count).toBe(6);
+    await page.mouse.up();
+    await finished();
+    await play.press('Space');
+    await expect.poll(count).toBe(9);
+    await expect(play).toBeFocused();
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(residents.getByRole('button')).toHaveCount(0);
+  expect(await frames()).toEqual(before);
+  await expect(page).toHaveURL('/');
+});
+
+test('Service drawings stay above the titles and paired rates share aligned rows', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 351, 352, 375, 390, 430, 540, 541, 760, 761, 900, 901, 1159, 1160, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 840 });
+    const [daycare, boarding] = await page.locator('.care-card').evaluateAll(cards => cards.map(card => {
+      const box = (selector: string) => card.querySelector(selector)!.getBoundingClientRect();
+      const art = box('.care-picture');
+      const rows = ['h3', 'p', 'dt', 'dd', 'a'].map(selector => box(selector).top);
+      const inset = ['h3', 'p', 'dt', 'a'].every(selector => Math.abs(box(selector).left - art.left) < 1);
+      return { rows, above: art.bottom < rows[0], inset, overflow: card.scrollWidth > card.clientWidth,
+        link: box('a').height, left: card.getBoundingClientRect().left };
+    }));
+    for (const card of [daycare, boarding]) {
+      expect(card, String(width)).toMatchObject({ above: true, inset: true, overflow: false });
+      expect(card.link).toBeGreaterThanOrEqual(44);
+    }
+    if (width >= 352) {
+      expect(boarding.left).toBeGreaterThan(daycare.left);
+      daycare.rows.forEach((top, i) => expect(Math.abs(top - boarding.rows[i]), String(width)).toBeLessThan(1));
+    } else {
+      expect(boarding.left).toEqual(daycare.left);
+    }
+  }
+  // A longer owner-configured rate can wrap while its neighbor still fits.
+  await page.locator('.care-rate dd').last().evaluate(el => { el.textContent = '$9,999.99 per night'; });
+  for (const width of [352, 390, 480, 520, 560, 1160]) {
+    await page.setViewportSize({ width, height: 840 });
+    const [first, second] = await page.locator('.care-rate dd').evaluateAll(els =>
+      els.map(el => el.getBoundingClientRect().top));
+    expect(Math.abs(first - second), String(width)).toBeLessThan(1);
+  }
+});
+
 test('Missing pages stay 404 and let guests replay the sniff before returning home', async ({ page }) => {
   const response = await page.goto('/lost-a-tennis-ball', { waitUntil: 'networkidle' });
   expect(response?.status()).toBe(404);

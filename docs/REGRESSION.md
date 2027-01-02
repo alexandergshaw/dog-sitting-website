@@ -151,7 +151,13 @@ tests. Use simulated notifications and calendar writes for submission tests.
   rising Z’s. Direct entry and scrolling stay still. Reduced motion hides
   all replay controls. A new saved request gets a seal and heart. Follow-up copy shows
   a paw only on success. Leave the manual fallback and status text usable.
-  - Hover on the welcome, daycare, boarding, peeking, farewell,
+  - Check both service drawings sit above their titles at every size. Check
+    aligned title, description, rate and request rows on paired cards. With
+    less than 20rem of usable width, check that the cards stack in order.
+  - In Our Dogs, check the sleeping George along his photo's upper edge
+    and Milo in a play bow at the lower right of his. Keep photo edges and
+    captions aligned. Check three Zs and three wag marks independently.
+  - Hover on the welcome, daycare, boarding, George, Milo, peeking, farewell,
     missing-page and new receipt drawings in `e2e/motion.pw.ts`. Verify one
   response per entry. Hold the primary mouse button over each after it settles.
   Look for immediate ink before release, without a second play on click. Check

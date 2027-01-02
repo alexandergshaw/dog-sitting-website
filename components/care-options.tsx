@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { careOptions } from "@/lib/site";
 import type { CareService } from "@/lib/availability";
 
@@ -6,6 +7,8 @@ export function CareOptions({ rates }: { rates: Record<CareService, string> }) {
     <div className="care-list">
       {careOptions.map((care) => (
         <article className="care-card" key={care.service}>
+          <Image className="den-illustration" alt="" src={`/illustrations/${care.service}.webp`}
+            width={576} height={care.service === "daycare" ? 265 : 270} unoptimized />
           <h3>{care.title}</h3>
           <p>
             <span className="desktop-copy">{care.description}</span>

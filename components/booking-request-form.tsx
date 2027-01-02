@@ -72,10 +72,12 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   const copyAttempt = useRef<symbol | null>(null);
   const clipboardWriting = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const stepStatus = useRef<HTMLSpanElement>(null);
   const error = useRef<HTMLParagraphElement>(null);
   const messageDraft = useRef<HTMLTextAreaElement>(null);
   const preview = useRef<HTMLDetailsElement>(null);
   const focusDog = useRef<number | null>(null);
+  const dogCountStatus = useRef<HTMLParagraphElement>(null);
   const dogNameInputs = useRef<Array<HTMLInputElement | null>>([]);
   const seriesDates = useMemo(() => {
     if (!stay?.visits) return;
@@ -96,15 +98,48 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   useEffect(() => {
     const target = heading.current;
     if (!stayIdentity || !target) return;
-    if (window.matchMedia("(max-width: 540px)").matches) {
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: "start" });
-    } else target.focus();
+    if (receipt) target.focus({ preventScroll: true });
+    // Let the newly mounted heading and description reach the accessibility
+    // tree before focusing. Never pull focus back from someone who moved on.
+    const previous = document.activeElement;
+    let announce: number | undefined;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (document.activeElement !== previous || heading.current !== target) return;
+        if (receipt) {
+          // Wait for the shorter receipt to replace the form. An in-flight
+          // scroll to Send Request can otherwise leave it under the header.
+          const card = target.closest(".booking-receipt") ?? target;
+          card.scrollIntoView({ block: "start", behavior: "instant" });
+          return;
+        }
+        if (window.matchMedia("(max-width: 540px)").matches) {
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: "start" });
+        } else target.focus();
+        const status = stepStatus.current;
+        if (status) {
+          // Announce after the calendar removal events have settled. Some
+          // readers silently relocate their cursor to the new heading first.
+          announce = window.setTimeout(() => {
+            if (document.activeElement !== target) return;
+            const summary = document.getElementById("booking-request-summary");
+            status.textContent = `Step 2 of 2. ${target.textContent}. ${summary?.textContent ?? ""}`;
+          }, 150);
+        }
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(announce);
+    };
   }, [stayIdentity, receipt]);
   useEffect(() => { if (message) error.current?.focus(); }, [message]);
   useEffect(() => {
     const index = focusDog.current;
     if (index !== null && index < dogs) {
+      // The heading already describes the initial party. Only announce edits.
+      if (dogCountStatus.current) dogCountStatus.current.textContent = `${dogs} ${dogs === 1 ? "dog" : "dogs"} selected.`;
       const input = dogNameInputs.current[index];
       input?.focus();
       respond(input?.closest(".booking-dog")?.querySelector(".booking-dog-heading strong"), "settle");
@@ -211,12 +246,16 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
 
   if (receipt) return (
     <section className="booking-receipt" aria-labelledby="booking-receipt-title">
-      <h3 ref={heading} tabIndex={-1} id="booking-receipt-title" aria-describedby="booking-decision">
-        {receipt.status === "already-requested" ? "Request Already on File" : "Request Received"}
-        {receipt.status === "requested" && <span className="booking-paw-trail" aria-hidden="true">
-          <BookingIcon name="paw" /><BookingIcon name="paw" /><BookingIcon name="paw" />
-        </span>}
-      </h3>
+      <div className="receipt-heading">
+        <h3 ref={heading} tabIndex={-1} id="booking-receipt-title" aria-describedby="booking-decision">
+          {receipt.status === "already-requested" ? "Request Already on File" : "Request Received"}
+          {receipt.status === "requested" && <span className="booking-paw-trail" aria-hidden="true">
+            <BookingIcon name="paw" /><BookingIcon name="paw" /><BookingIcon name="paw" />
+          </span>}
+        </h3>
+        <Image className="den-illustration" alt="" src="/illustrations/delivery.webp"
+          width={320} height={299} unoptimized />
+      </div>
       <p>{label} · {dates}{dogs > 1 && ` · ${dogs} dogs`}</p>
       {stay.visits && !stay.ongoing && stay.visits.length > 12 ? <details className="booking-visit-list">
         <summary>Weekly Daycare Series · {stay.visits.length} visits</summary>
@@ -250,7 +289,10 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
 
   return (
     <section className="booking-request" aria-labelledby="booking-request-title">
-      <h3 ref={heading} tabIndex={-1} id="booking-request-title" aria-describedby="booking-request-summary">Request Your Stay</h3>
+      <h3 ref={heading} tabIndex={-1} id="booking-request-title" aria-describedby="booking-request-summary"
+        onBlur={() => { if (stepStatus.current) stepStatus.current.textContent = ""; }}>Request Your Stay</h3>
+      {/* Orca may classify role="status" as a static status bar instead of a live update. */}
+      <span ref={stepStatus} className="sr-only" aria-live="polite" aria-atomic="true" />
       <span id="booking-request-summary" hidden>{requestSummary}</span>
       <form className="admin-form booking-details-form" data-channel={channel} onSubmit={event => {
         event.preventDefault();
@@ -417,9 +459,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
             <button type="button" className="text-link booking-add" disabled={!validDogCount(dogs + 1)} onClick={() => changeDogs()}>
               <BookingIcon name="add" />Add Another Dog
             </button>
-            <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-              {dogs} {dogs === 1 ? "dog" : "dogs"} selected.
-            </p>
+            <p ref={dogCountStatus} className="sr-only" role="status" aria-live="polite" aria-atomic="true" />
             <div className="booking-contact">
               <h4>Contact Details</h4>
               <label>Email Address<input name="email" type="email" autoComplete="email" maxLength={254} required

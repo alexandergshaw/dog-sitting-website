@@ -142,15 +142,20 @@ tests. Use simulated notifications and calendar writes for submission tests.
 
 ## Guest Interaction Feedback
 
-- Run `npm run test:booking` and `npm run test:browsers`. The fifteen cases in
+- Run `npm run test:booking` and `npm run test:browsers`. The sixteen cases in
   `e2e/motion.pw.ts` run with motion enabled in Chromium, Firefox and WebKit.
   Existing reduced-motion visual references remain unchanged.
 - Follow Request Care and View Rates with pointer and keyboard. Check for
   one blink and one introduction per visible service. Replay each service
   drawing separately. Check two rope accents, three rays per tail and three
   rising Z’s. Direct entry and scrolling stay still. Reduced motion hides
-  both replay controls. A new saved request gets a seal and heart. Follow-up copy shows
+  all replay controls. A new saved request gets a seal and heart. Follow-up copy shows
   a paw only on success. Leave the manual fallback and status text usable.
+- Hover on the welcome, daycare, boarding and new receipt drawings. Verify one
+  response per entry. Hold the primary mouse button over each after it settles.
+  Look for immediate ink before release, without a second play on click. Check
+  touch scroll versus tap, Space and Enter, preference changes, unchanged focus
+  and service choices, and no additional requests. Duplicate receipts stay still.
 - For a single date check the tilted caramel paw with an upright cream number.
   For contiguous stays check just two paws and the full-width tan band on
   interior dates, including weekends and a change of month. A weekly visit

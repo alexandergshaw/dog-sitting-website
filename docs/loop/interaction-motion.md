@@ -45,7 +45,16 @@ Keep the four original drawings as still images. Place small ink marks in the sa
 | Receive a new saved request | A ring at the seal leads into a small heart as the paw trail ends. Keep the decision visibly pending. No celebration on duplicate requests, errors or Rover handoffs. | [Mailchimp](https://mailchimp.com/resources/designing-the-freddie-high-five-animation-for-facebook-ads/) distinguishes submission from a later outcome. |
 | Copy the follow-up message | Only a successful clipboard write triggers a 420 ms paw beside Copy Message. Keep the ordinary status text and manual fallback. | [Evernote's save feedback](https://design.google/library/evernote-ideas-action) acknowledges a completed action close to its control. |
 
-Limit each link-triggered illustration to one introduction per page in memory. The separate service picture buttons allow deliberate replay by tap, click, Space or Enter. Keep them out of the tab order when animation is unavailable. Leave the request links independent. Discard late arrivals after 1.4 seconds. Cancel when a guest acts again, scrolls away, hides the tab or changes the motion preference. No storage, tracking or extra image requests.
+Limit each link-triggered illustration to one introduction per page in memory. Replay buttons on the calendar, services and new receipt allow deliberate replay by tap, click, Space or Enter. Keep them out of the tab order when animation is unavailable. Leave the request links independent. Discard late arrivals after 1.4 seconds. Cancel when a guest acts again, scrolls away, hides the tab or changes the motion preference. No storage, tracking or extra image requests.
+
+Start only transient ink on primary mouse press. An active hover can finish once.
+Wait for 110 ms of actual mouse presence after movement, once per visit, since
+[boundary events can also follow layout changes](https://www.w3.org/TR/pointerevents3/#boundary-events-caused-by-layout-changes).
+This timing is a local design choice. Touch keeps normal tap and scroll because
+[pointer entry can result from contact](https://developer.mozilla.org/en-US/docs/Web/API/Element/pointerenter_event).
+Keep [cancellable activation](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html)
+for every business action. Replaying the heart cannot send a message,
+repeat the paw trail, change the pending decision or replay a duplicate receipt.
 
 ## Calendar selections
 

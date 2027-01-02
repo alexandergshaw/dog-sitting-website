@@ -118,7 +118,7 @@ main:has(.home-opening) :is(h1, h2, h3) { hyphens: auto; overflow-wrap: anywhere
 .den-scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .den-scene [data-ink] { opacity: 0; transform-box: fill-box; transform-origin: center; }
 .care-picture { width: min(100%, 12rem); margin-bottom: .6rem; position: relative; }
-.care-art-play { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: none; cursor: pointer; }
+.care-art-play { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: none; cursor: pointer; pointer-events: auto; }
 .care-art-play:focus-visible { outline: 2px solid var(--owner-ink, var(--accent)); outline-offset: 2px; }
 .care-picture .den-scene > svg { overflow: visible; }
 .care-card .den-illustration { aspect-ratio: 2 / 1; object-fit: contain; object-position: left bottom; }

@@ -127,12 +127,14 @@ tests. Use simulated notifications and calendar writes for submission tests.
 
 ## Guest Interaction Feedback
 
-- Run `npm run test:booking` and `npm run test:browsers`. The thirteen cases in
+- Run `npm run test:booking` and `npm run test:browsers`. The fourteen cases in
   `e2e/motion.pw.ts` run with motion enabled in Chromium, Firefox and WebKit.
   Existing reduced-motion visual references remain unchanged.
 - Follow Request Care and View Rates with pointer and keyboard. Check for
-  one blink and one pair of rope accents per page. Direct entry and scrolling
-  stay still. A new saved request gets a seal and heart. Follow-up copy shows
+  one blink and one introduction per visible service. Replay each service
+  drawing separately. Check two rope accents, two arcs per tail and three
+  rising Z’s. Direct entry and scrolling stay still. Reduced motion hides
+  both replay controls. A new saved request gets a seal and heart. Follow-up copy shows
   a paw only on success. Leave the manual fallback and status text usable.
 - Check the [interaction plan](loop/interaction-motion.md). The local Chromium
   and WebKit checks cover the following behaviors. Rapid additions leave

@@ -1,10 +1,10 @@
 import { respond } from "./interaction-motion";
 
-type Scene = "welcome" | "daycare" | "delivery";
+type Scene = "welcome" | "daycare" | "boarding" | "delivery";
 
 // Wait briefly for the native anchor scroll and lazy image. Never scroll, move
 // focus, or replay a missed cue when someone later scrolls past the drawing.
-export function illustrate(scene: Scene, onPlay?: () => void) {
+export function illustrate(scene: Scene, onPlay?: () => void, lead = 0) {
   const motion = window.matchMedia?.("(prefers-reduced-motion: no-preference)");
   if (!motion?.matches || !motion.addEventListener || document.hidden) return;
   const events = new AbortController();
@@ -37,9 +37,9 @@ export function illustrate(scene: Scene, onPlay?: () => void) {
       settled = top === lastTop ? settled + 1 : 0;
       lastTop = top;
       if (settled >= 2 && height > 0 && top >= Math.max(header, 0) && bottom <= window.innerHeight) {
-        function ink(cue: "blink" | "flick" | "tug" | "seal" | "letter", delay: number) {
+        function ink(cue: "blink" | "flick" | "tug" | "wag" | "doze" | "seal" | "letter", delay: number, spacing = 35) {
           art?.querySelectorAll(`[data-ink="${cue}"]`).forEach((part, i) => {
-            const cancel = respond(part, cue, { delay: delay + i * 35 });
+            const cancel = respond(part, cue, { delay: lead + delay + i * spacing });
             if (cancel) stops.push(cancel);
           });
         }
@@ -48,6 +48,9 @@ export function illustrate(scene: Scene, onPlay?: () => void) {
           ink("flick", 140);
         } else if (scene === "daycare") {
           ink("tug", 60);
+          ink("wag", 135, 45);
+        } else if (scene === "boarding") {
+          ink("doze", 40, 135);
         } else {
           // Follow the paw trail when the heading has room for it.
           const delay = document.querySelector(".booking-paw-trail svg")?.getClientRects().length ? 540 : 0;
@@ -56,7 +59,7 @@ export function illustrate(scene: Scene, onPlay?: () => void) {
         }
         if (stops.length) onPlay?.();
         window.addEventListener("scroll", stop, options);
-        timeout = window.setTimeout(stop, 1200);
+        timeout = window.setTimeout(stop, lead + 1200);
         return;
       }
     }
@@ -68,20 +71,32 @@ export function illustrate(scene: Scene, onPlay?: () => void) {
 
 export function listenForIllustrationLinks() {
   const played = new Set<Scene>();
-  let stop: (() => void) | undefined;
+  let stops: Array<() => void> = [];
+  function stop() {
+    stops.forEach(cancel => cancel());
+    stops = [];
+  }
+  function play(scene: Scene, lead = 0) {
+    if (played.has(scene)) return;
+    const cancel = illustrate(scene, () => played.add(scene), lead);
+    if (cancel) stops.push(cancel);
+  }
   function follow(event: MouseEvent) {
     if (!event.isTrusted || event.defaultPrevented || event.button !== 0 || event.ctrlKey ||
         event.metaKey || event.altKey || event.shiftKey || !(event.target instanceof Element)) return;
     const href = event.target.closest("a")?.getAttribute("href")?.replace(/^\//, "");
-    const scene = href === "#services" || href === "#rates" ? "daycare" :
-      href === "#availability" || href === "#availability-daycare" || href === "#availability-boarding" ? "welcome" : null;
-    if (!scene || played.has(scene)) return;
-    stop?.();
-    stop = illustrate(scene, () => played.add(scene));
+    stop();
+    if (href === "#services" || href === "#rates") {
+      const together = !played.has("daycare");
+      play("daycare");
+      play("boarding", together ? 560 : 0);
+    } else if (href === "#availability" || href === "#availability-daycare" || href === "#availability-boarding") {
+      play("welcome");
+    }
   }
   document.addEventListener("click", follow);
   return () => {
     document.removeEventListener("click", follow);
-    stop?.();
+    stop();
   };
 }

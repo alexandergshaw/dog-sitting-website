@@ -23,6 +23,16 @@ export function DenIllustration({ scene }: { scene: keyof typeof sizes }) {
       fill="none" stroke="#a45021" strokeWidth="8" strokeLinecap="round">
       <path data-ink="tug" d="M339 154 Q337 138 329 126" />
       <path data-ink="tug" d="M355 155 Q358 143 367 133" />
+      <path data-ink="wag" d="M128 12 Q148 26 144 51" />
+      <path data-ink="wag" d="M160 9 Q175 24 173 40" />
+      <path data-ink="wag" d="M511 94 Q533 78 559 91" />
+      <path data-ink="wag" d="M521 64 Q539 56 553 63" />
+    </svg>}
+    {scene === "boarding" && <svg viewBox="0 0 576 270" preserveAspectRatio="xMinYMax meet"
+      fill="none" stroke="#91441e" strokeWidth="7.5" strokeLinecap="round" strokeLinejoin="round">
+      <path data-ink="doze" d="M30 81 L52 78 L34 102 L56 99" />
+      <path data-ink="doze" d="M10 35 L38 39 L8 61 L36 65" />
+      <path data-ink="doze" d="M56 17 L88 12 L60 49 L94 44" />
     </svg>}
     {scene === "delivery" && <svg viewBox="0 0 320 299" fill="none">
       <circle data-ink="seal" cx="143" cy="148" r="9" stroke="#ab541e" strokeWidth="2.4" />

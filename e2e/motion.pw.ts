@@ -43,7 +43,7 @@ test('Carousels wait for a guest and keep focus on the controls', async ({ page 
   await expect(button(page, 'Previous Review')).toBeFocused();
 });
 
-test('Only deliberate links wake the calendar and tug drawings, once each', async ({ page }) => {
+test('Deliberate links introduce each service and greet guests at the calendar once', async ({ page }) => {
   await page.goto('/#availability', { waitUntil: 'networkidle' });
   await page.locator('.den-scene img').evaluateAll(images => Promise.all(images.map(async image => {
     const art = image as HTMLImageElement;
@@ -57,6 +57,12 @@ test('Only deliberate links wake the calendar and tug drawings, once each', asyn
   expect(await cues(page)).toEqual([]);
   await rates.click();
   await expect.poll(() => names(page)).toContain('guest-tug');
+  await expect.poll(() => names(page)).toContain('guest-doze');
+  const serviceCues = await cues(page);
+  expect(serviceCues.filter(c => c.id === 'guest-tug')).toHaveLength(2);
+  expect(serviceCues.filter(c => c.id === 'guest-wag').map(c => c.delay)).toEqual([135, 180, 225, 270]);
+  expect(serviceCues.filter(c => c.id === 'guest-doze').map(c => c.delay)).toEqual([600, 735, 870]);
+  expect(serviceCues.every(c => c.ink && c.tag === 'path')).toBe(true);
   await request.press('Enter');
   await expect.poll(() => names(page)).toContain('guest-blink');
   await expect(page.locator('.calendar-welcome')).toBeInViewport({ ratio: .95 });
@@ -64,9 +70,39 @@ test('Only deliberate links wake the calendar and tug drawings, once each', asyn
   await expect(page.locator('[data-ink=blink]')).toHaveCSS('opacity', '0');
   await page.locator('.site-nav a[href="/#rates"]').press('Enter');
   await expect(page.locator('[data-scene=daycare]')).toBeInViewport();
-  expect(await names(page)).toEqual(['guest-tug', 'guest-tug', 'guest-blink',
+  expect(await names(page)).toEqual([...serviceCues.map(c => c.id), 'guest-blink',
     'guest-flick', 'guest-flick', 'guest-flick']);
-  await expect(page.locator('[data-scene=boarding] svg')).toHaveCount(0);
+});
+
+test('Service drawings replay independently without choosing a service or moving the links', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#services', { waitUntil: 'networkidle' });
+  const wag = button(page, /Play George and Milo.*tail wags/);
+  const doze = button(page, /Play George and Milo.*sleepy/);
+  await expect(wag).toBeVisible();
+  await expect(doze).toBeVisible();
+  const positions = () => page.locator('.care-card a').evaluateAll(links => links.map(link => {
+    const { x, y, width, height } = link.getBoundingClientRect();
+    return [x + scrollX, y + scrollY, width, height];
+  }));
+  const before = await positions();
+  expect(await cues(page)).toEqual([]);
+  await doze.press('Enter');
+  await expect.poll(() => names(page)).toEqual(Array(3).fill('guest-doze'));
+  await expect(doze).toBeFocused();
+  expect((await cues(page)).map(c => c.delay)).toEqual([40, 175, 310]);
+  await wag.click();
+  await expect.poll(() => names(page)).toContain('guest-wag');
+  expect((await names(page)).slice(3)).toEqual(['guest-tug', 'guest-tug', ...Array(4).fill('guest-wag')]);
+  await expect.poll(() => page.locator('.care-picture').evaluateAll(nodes =>
+    nodes.flatMap(node => node.getAnimations({ subtree: true })).length)).toBe(0);
+  expect(await positions()).toEqual(before);
+  await expect(page).toHaveURL(/#services$/);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.care-art-play')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Request Boarding' }).press('Enter');
+  await expect(button(page, /Overnight Boarding/)).toHaveAttribute('aria-pressed', 'true');
+  expect(await names(page)).toHaveLength(9);
 });
 
 test('A guest gets a single paw on a successful copy, never on manual fallback', async ({ page }) => {

@@ -145,7 +145,7 @@ test('Resident drawings respond independently and stay on the edges of the right
       expect(bounds.x + bounds.width).toBeLessThan(dog.x);
     }
     expect(dog.y + dog.height).toBeLessThan((await gallery.getByRole('list').boundingBox())!.y);
-    await gallery.evaluate(section => section.dir = 'rtl');
+    await gallery.evaluate(section => section.setAttribute('dir', 'rtl'));
     expect((await watcher.boundingBox())!.x).toBeCloseTo(dog.x, 1);
     await gallery.evaluate(section => section.removeAttribute('dir'));
     const [george, milo] = await frames();

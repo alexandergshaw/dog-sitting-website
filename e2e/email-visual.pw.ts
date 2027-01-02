@@ -6,6 +6,7 @@ import { button, expect, fillGuest, test } from './flow';
 const origin = 'https://omahadogden.com';
 const logo = '/omaha-dog-den-logo-transparent.png';
 const photo = '/email/george-and-milo.jpg';
+const milo = '/email/milo.png';
 const calendarIcon = '/email/google-calendar.png';
 const venmoIcon = '/email/venmo-white.png';
 const note = 'Please bring a leash & a favorite toy.\nWe’ll have water ready!';
@@ -172,7 +173,8 @@ async function guest(page: Page, care: Care, decision: Decision) {
   const message = await decide(page, decision, amount);
   const approved = decision !== 'declined' && decision !== 'cancelled';
   const pay = approved && decision === 'confirmed';
-  const images = [logo, ...(approved ? [photo, calendarIcon] : []), ...(pay ? [venmoIcon] : [])];
+  const welcome = approved && decision !== 'updated';
+  const images = [logo, ...(welcome ? [milo] : []), ...(approved ? [photo, calendarIcon] : []), ...(pay ? [venmoIcon] : [])];
   const email = await render(page, message, booking.id, images);
   const body = email.locator('body');
   const links = email.getByRole('link');
@@ -216,6 +218,23 @@ async function guest(page: Page, care: Care, decision: Decision) {
     await expect(links).toHaveCount(0);
   }
   await capture(email, 'guest-' + (decision === 'confirmed' ? care : decision));
+  if (welcome) {
+    const pose = email.locator('img[src$="/email/milo.png"]');
+    await expect(pose).toHaveAttribute('alt', '');
+    const dog = (await pose.boundingBox())!;
+    const deck = (await email.getByAltText('George and Milo relaxing on the deck').boundingBox())!;
+    expect(dog.x).toBeGreaterThan(deck.x + deck.width / 2);
+    expect(dog.y + dog.height).toBeGreaterThan(deck.y);
+    // Simulate a mail client that strips transforms, then one with images off.
+    await pose.evaluate(node => { node.style.transform = 'none'; });
+    const still = (await pose.boundingBox())!;
+    expect(still.y + still.height).toBeLessThanOrEqual(deck.y + 1);
+    await email.addStyleTag({ content: 'img { display: none !important }' });
+    await expect(body).toContainText('Omaha Dog Den');
+    await expect(email.getByRole('group', { name: 'Drop-off and Pickup' }).locator('strong')).toHaveText(['8:30 AM', '5:15 PM']);
+    await expect(links.first()).toBeVisible();
+    if (pay) await expect(email.getByRole('link', { name: 'Pay with Venmo' })).toBeVisible();
+  }
 }
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {

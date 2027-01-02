@@ -62,6 +62,13 @@ export function guestConfirmationHtml({ request, details, dates, calendarAction,
   const summary = serviceLabel[request.service] + " · " + dates;
   const visits = !request.ongoing && request.visits?.map(bookingDateWithYear).join(" · ");
   const reference = request.channel ? html(bookingReference(request.id)) : "";
+  const brand = `<img src="${siteUrl + defaultMark}" alt="" width="56" height="56" style="vertical-align:middle;margin:0 -6px 0 -15px;">${siteName}`;
+  // Keep the name live. Clients that drop transforms still place Milo just above the photo.
+  const header = email?.photoLayout === "milo" && !email.change && request.status === "approved"
+    ? `<table ${table} style="table-layout:fixed;${bodyType}"><tr>
+        <td align="left" style="font-weight:bold;letter-spacing:-.3px;vertical-align:middle;">${brand}</td>
+        <td align="right" width="31%" valign="bottom"><img src="${siteUrl}/email/milo.png" alt="" width="102" style="display:block;border:0;width:100%;max-width:102px;height:auto;transform:translateY(26%);"></td>
+      </tr></table>` : brand;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${html(summary)}</title></head>
 <body style="margin:0;background:${colors.paper};${bodyType}">
 <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${html(summary)}</div>
@@ -69,7 +76,7 @@ export function guestConfirmationHtml({ request, details, dates, calendarAction,
 <!--[if mso]><table role="presentation" width="540" cellspacing="0" cellpadding="0"><tr><td><![endif]-->
 <table ${table} bgcolor="${colors.card}" style="max-width:540px;table-layout:fixed;text-align:left;${bodyType}">
   <tr><td align="left" style="padding:1px 6.5%;font-weight:bold;letter-spacing:-.3px;">
-    <img src="${siteUrl + defaultMark}" alt="" width="56" height="56" style="vertical-align:middle;margin:0 -6px 0 -15px;">${siteName}
+    ${header}
   </td></tr>
   <tr><td><img src="${siteUrl}/email/george-and-milo.jpg" alt="George and Milo relaxing on the deck" width="540" style="display:block;border:0;width:100%;height:auto;"></td></tr>
   <tr><td style="padding:21px 6.5% 25px;overflow-wrap:anywhere;word-break:break-word;">

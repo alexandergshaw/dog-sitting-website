@@ -96,7 +96,7 @@ test('Hover is once per visit and primary press plays before release without a s
   await page.goto('/', { waitUntil: 'networkidle' });
   for (const [scene, cue, batch] of [
     ['welcome', 'blink', 1], ['daycare', 'ball', 3], ['boarding', 'doze', 3],
-    ['peek', 'flick', 2], ['farewell', 'wag', 2],
+    ['gallery', 'sniff', 2], ['peek', 'flick', 2],
   ] as const) {
     const art = page.locator('[data-scene=' + scene + ']');
     const play = art.getByRole('button');
@@ -135,6 +135,19 @@ test('Resident drawings respond independently and stay on the edges of the right
   }));
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 844 });
+    const gallery = page.getByRole('region', { name: 'Our Guests' });
+    const watcher = gallery.getByRole('button', { name: 'Play George’s curious sniff' });
+    const dog = (await watcher.boundingBox())!;
+    const header = (await gallery.locator('header').boundingBox())!;
+    expect(dog.x + dog.width).toBeCloseTo(header.x + header.width, 0);
+    for (const item of [gallery.getByRole('heading'), gallery.getByRole('link')]) {
+      const bounds = (await item.boundingBox())!;
+      expect(bounds.x + bounds.width).toBeLessThan(dog.x);
+    }
+    expect(dog.y + dog.height).toBeLessThan((await gallery.getByRole('list').boundingBox())!.y);
+    await gallery.evaluate(section => section.setAttribute('dir', 'rtl'));
+    expect((await watcher.boundingBox())!.x).toBeCloseTo(dog.x, 1);
+    await gallery.evaluate(section => section.removeAttribute('dir'));
     const [george, milo] = await frames();
     expect(Math.abs(george[1] - milo[1])).toBeLessThan(1);
     expect(Math.abs(george[3] - milo[3])).toBeLessThan(1);
@@ -190,17 +203,26 @@ test('Service drawings stay above the titles and paired rates share aligned rows
     const [daycare, boarding] = await page.locator('.care-card').evaluateAll(cards => cards.map(card => {
       const box = (selector: string) => card.querySelector(selector)!.getBoundingClientRect();
       const art = box('.care-picture');
+      const drawing = box('.care-picture img');
+      const ink = box('.care-picture svg');
+      const target = box('.care-picture button');
+      const scale = drawing.width / target.width;
       const rows = ['h3', 'p', 'dt', 'dd', 'a'].map(selector => box(selector).top);
       const inset = ['h3', 'p', 'dt', 'a'].every(selector => Math.abs(box(selector).left - art.left) < 1);
       const text = document.createRange();
       text.selectNodeContents(card.querySelector('a')!);
-      return { rows, lines: text.getClientRects().length, above: art.bottom < rows[0], inset, overflow: card.scrollWidth > card.clientWidth,
+      return { rows, scale, inkWidth: ink.width, drawingWidth: drawing.width, target: target.width,
+        lines: text.getClientRects().length, above: art.bottom < rows[0], inset, overflow: card.scrollWidth > card.clientWidth,
         link: box('a').height, left: card.getBoundingClientRect().left };
     }));
     for (const card of [daycare, boarding]) {
+      expect(card.inkWidth).toBeCloseTo(card.drawingWidth, 1);
       expect(card, String(width)).toMatchObject({ above: true, inset: true, overflow: false, lines: 1 });
       expect(card.link).toBeGreaterThanOrEqual(44);
     }
+    expect(boarding.scale).toBeCloseTo(.97, 2);
+    expect(daycare.scale).toBeCloseTo(1, 2);
+    expect(boarding.target).toBeCloseTo(daycare.target, 0);
     if (width >= 360) {
       expect(boarding.left).toBeGreaterThan(daycare.left);
       daycare.rows.forEach((top, i) => expect(Math.abs(top - boarding.rows[i]), String(width)).toBeLessThan(1));
@@ -222,7 +244,7 @@ test('Missing pages stay 404 and let guests replay the sniff before returning ho
   const response = await page.goto('/lost-a-tennis-ball', { waitUntil: 'networkidle' });
   expect(response?.status()).toBe(404);
   await expect(page.getByRole('heading', { name: 'Page Not Found' })).toBeVisible();
-  await expect(page.locator('[data-scene=farewell]')).toHaveCount(0);
+  await expect(page.locator('.site-footer .den-scene')).toHaveCount(0);
   const sniff = button(page, 'Play George’s sniffing marks');
   await expect(sniff).toBeVisible();
   expect(await names(page)).toEqual([]);
@@ -239,7 +261,8 @@ test('Missing pages stay 404 and let guests replay the sniff before returning ho
   await expect(sniff).toHaveCount(0);
   await page.getByRole('link', { name: 'Back to Home' }).press('Enter');
   await expect(page).toHaveURL('/');
-  await expect(page.locator('[data-scene=farewell] img')).toBeVisible();
+  await expect(page.locator('#guest-photos [data-scene=gallery] img')).toBeVisible();
+  await expect(page.locator('.site-footer .den-scene')).toHaveCount(0);
 });
 
 test('Before You Book stays text only and nearby artwork leaves controls usable', async ({ page }) => {
@@ -250,6 +273,14 @@ test('Before You Book stays text only and nearby artwork leaves controls usable'
   await expect(faq.locator('dt')).toHaveCount(3);
   await expect(faq.locator('dd')).toHaveCount(3);
   await expect(faq.locator('img, svg, button, .den-scene')).toHaveCount(0);
+  const footer = page.locator('.site-footer');
+  await expect(footer.locator('.wordmark img')).toBeVisible();
+  await expect(footer.locator('button, .den-scene, img:not(.brand-mark)')).toHaveCount(0);
+  const links = footer.getByRole('navigation').getByRole('link');
+  await expect(links).toHaveCount(3);
+  for (const [i, label] of ['Contact', 'Rover', 'Nextdoor'].entries()) {
+    await expect(links.nth(i)).toHaveAccessibleName(label);
+  }
   const message = page.getByLabel('Your Message');
   await message.fill('Can we meet on Saturday?');
   for (const width of [320, 390, 760, 761, 1280]) {
@@ -259,13 +290,10 @@ test('Before You Book stays text only and nearby artwork leaves controls usable'
       const rect = (el: Element) => el.getBoundingClientRect();
       const controls = Array.from(document.querySelectorAll(
         '#contact a, #contact-message, .contact-form :is(label, p, .button), .site-footer a, .visit-questions dl'));
-      const scenes = Array.from(document.querySelectorAll('.contact-form, .footer-inner'));
-      const available = scenes.every(section => {
-        const r = rect(section.querySelector('.care-art-play')!);
-        return r.width >= 24 && r.height >= 24 && controls.every(control => {
-          const c = rect(control);
-          return c.right <= r.left || c.left >= r.right || c.bottom <= r.top || c.top >= r.bottom;
-        });
+      const r = rect(document.querySelector('.contact-form .care-art-play')!);
+      const available = r.width >= 24 && r.height >= 24 && controls.every(control => {
+        const c = rect(control);
+        return c.right <= r.left || c.left >= r.right || c.bottom <= r.top || c.top >= r.bottom;
       });
       const email = document.querySelector('.contact-checklist a')!;
       const dogs = rect(document.querySelector('[data-scene=peek]')!);

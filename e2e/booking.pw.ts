@@ -28,7 +28,12 @@ test('A full intervening day stays in the daycare range, price and pending reque
   const first = await day(page, 8).locator('time').getAttribute('datetime');
   const last = await day(page, 10).locator('time').getAttribute('datetime');
   await day(page, 8).press('Enter');
+  await expect(day(page, 8).locator('.calendar-paw')).toHaveCount(1);
+  await expect(day(page, 8).locator('.calendar-paw')).toHaveCSS('fill', 'rgb(150, 71, 31)');
+  await expect(day(page, 8).locator('.calendar-digit')).toHaveCSS('color', 'rgb(255, 250, 242)');
   await day(page, 10).press('Enter');
+  await expect(page.locator('.calendar-print .calendar-digit')).toHaveText(['8', '10']);
+  await expect(day(page, 9).locator('.calendar-paw')).toHaveCount(0);
   await expect(day(page, 9)).toHaveAttribute('data-range-position', 'inside');
   await expect(day(page, 9)).toHaveAttribute('aria-pressed', 'true');
   await expect(button(page, 'Add a Dog')).toBeEnabled();
@@ -116,6 +121,7 @@ test('Cross-month boarding charges by night and accepts a full pickup day', asyn
   await day(page, 2).press('Enter');
   await expect(day(page, 1)).toHaveAttribute('data-range-position', 'inside');
   await expect(day(page, 2)).toHaveAttribute('data-range-position', 'end');
+  await expect(page.locator('.calendar-print .calendar-digit')).toHaveText(['2']);
   await times(page);
   await expect(button(page, 'Add a Dog')).toBeEnabled();
   await expect(button(page, 'Continue')).toHaveAccessibleDescription(/\$60\.00/);
@@ -171,6 +177,8 @@ test('Skipped dates survive weekday edits and stay out of the actual weekly requ
   await expect(restore).toBeVisible();
   await expect(day(page, 15)).toHaveAttribute('aria-pressed', 'false');
   await expect(day(page, 15).locator('.calendar-series-mark')).toHaveCount(0);
+  await expect(day(page, 15).locator('.calendar-paw')).toHaveCount(0);
+  await expect(page.locator('.calendar-print .calendar-digit')).toHaveText(['1', '8', '22']);
   await expect(series(page)).toContainText('3 visits');
   await expect(next).toHaveAccessibleDescription(/\$120\.00/);
   await next.press('Enter');

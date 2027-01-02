@@ -65,6 +65,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await choose(page, 'day', 3);
       await day(page, 14).press('Enter');
       await expect(page.locator('[data-range-position]')).toHaveCount(4);
+      await expect(page.locator('.calendar-paw')).toHaveCount(2);
+      const widths = await page.locator('[data-range-position=inside]').evaluateAll(days => days.map(day =>
+        Math.abs(parseFloat(getComputedStyle(day, '::before').width) - day.getBoundingClientRect().width)));
+      expect(widths).toHaveLength(2);
+      expect(widths.every(difference => difference < 1)).toBe(true);
       await expect(button(page, 'Add a Dog')).toBeEnabled();
       await expect(price(page)).toContainText('$240.00');
       await capture(page, 'daycare-range');

@@ -43,6 +43,97 @@ test('Carousels wait for a guest and keep focus on the controls', async ({ page 
   await expect(button(page, 'Previous Review')).toBeFocused();
 });
 
+test('Deliberate links introduce each service and greet guests at the calendar once', async ({ page }) => {
+  await page.goto('/#availability', { waitUntil: 'networkidle' });
+  await page.locator('.den-scene img').evaluateAll(images => Promise.all(images.map(async image => {
+    const art = image as HTMLImageElement;
+    art.loading = 'eager';
+    await art.decode();
+  })));
+  const request = page.locator('.site-nav .nav-booking');
+  const rates = page.getByRole('link', { name: 'View Rates' });
+  await rates.scrollIntoViewIfNeeded();
+  await rates.focus();
+  expect(await cues(page)).toEqual([]);
+  await rates.click();
+  await expect.poll(() => names(page)).toContain('guest-tug');
+  await expect.poll(() => names(page)).toContain('guest-doze');
+  const serviceCues = await cues(page);
+  expect(serviceCues.filter(c => c.id === 'guest-tug')).toHaveLength(2);
+  expect(serviceCues.filter(c => c.id === 'guest-wag').map(c => c.delay)).toEqual([135, 180, 225, 270, 315, 360]);
+  expect(serviceCues.filter(c => c.id === 'guest-doze').map(c => c.delay)).toEqual([710, 845, 980]);
+  expect(serviceCues.every(c => c.ink && c.tag === (c.id === 'guest-doze' ? 'path' : 'g'))).toBe(true);
+  for (const [dog, color] of [['george', '#f3e0c9'], ['milo', '#cb6c31']]) {
+    const marks = page.locator('[data-ink=wag][data-dog=' + dog + '] path:last-child');
+    expect(await marks.evaluateAll(paths => paths.map(p => p.getAttribute('stroke')))).toEqual([color, color, color]);
+  }
+  await request.press('Enter');
+  await expect.poll(() => names(page)).toContain('guest-blink');
+  await expect(page.locator('.calendar-welcome')).toBeInViewport({ ratio: .95 });
+  await request.press('Enter');
+  await expect(page.locator('[data-ink=blink]')).toHaveCSS('opacity', '0');
+  await page.locator('.site-nav a[href="/#rates"]').press('Enter');
+  await expect(page.locator('[data-scene=daycare]')).toBeInViewport();
+  expect(await names(page)).toEqual([...serviceCues.map(c => c.id), 'guest-blink',
+    'guest-flick', 'guest-flick', 'guest-flick']);
+});
+
+test('Service drawings replay independently without choosing a service or moving the links', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#services', { waitUntil: 'networkidle' });
+  const wag = button(page, /Play George and Milo.*tail wags/);
+  const doze = button(page, /Play George and Milo.*sleepy/);
+  await expect(wag).toBeVisible();
+  await expect(doze).toBeVisible();
+  const positions = () => page.locator('.care-card a').evaluateAll(links => links.map(link => {
+    const { x, y, width, height } = link.getBoundingClientRect();
+    return [x + scrollX, y + scrollY, width, height];
+  }));
+  const before = await positions();
+  expect(await cues(page)).toEqual([]);
+  await doze.press('Enter');
+  await expect.poll(() => names(page)).toEqual(Array(3).fill('guest-doze'));
+  await expect(doze).toBeFocused();
+  expect((await cues(page)).map(c => c.delay)).toEqual([40, 175, 310]);
+  await wag.click();
+  await expect.poll(() => names(page)).toContain('guest-wag');
+  expect((await names(page)).slice(3)).toEqual(['guest-tug', 'guest-tug', ...Array(6).fill('guest-wag')]);
+  await expect.poll(() => page.locator('.care-picture').evaluateAll(nodes =>
+    nodes.flatMap(node => node.getAnimations({ subtree: true })).length)).toBe(0);
+  expect(await positions()).toEqual(before);
+  await expect(page).toHaveURL(/#services$/);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.care-art-play')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Request Boarding' }).press('Enter');
+  await expect(button(page, /Overnight Boarding/)).toHaveAttribute('aria-pressed', 'true');
+  expect(await names(page)).toHaveLength(11);
+});
+
+test('A guest gets a single paw on a successful copy, never on manual fallback', async ({ page }) => {
+  await pair(page, 'day');
+  await button(page, 'Send Request').press('Enter');
+  await expect(page.locator('#booking-receipt-title')).toBeFocused();
+  await page.evaluate(() => {
+    let attempts = 0;
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {
+      if (++attempts === 1) throw new DOMException('Denied', 'NotAllowedError');
+    } } });
+  });
+  const copy = button(page, 'Copy Message');
+  const feedback = page.locator('.copy-booking-message [role=status]');
+  await copy.press('Enter');
+  await expect(feedback).toContainText('message is selected');
+  expect(await names(page)).not.toContain('guest-stamp');
+  await copy.press('Space');
+  await expect(feedback).toHaveText('Message copied.');
+  await expect(copy).toBeFocused();
+  expect((await names(page)).filter(name => name === 'guest-stamp')).toHaveLength(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.copy-paw')).toBeHidden();
+  await copy.press('Enter');
+  expect((await names(page)).filter(name => name === 'guest-stamp')).toHaveLength(1);
+});
+
 test('Dog count, selected day and amount respond immediately without moving the grid', async ({ page }) => {
   await start(page);
   const plus = button(page, 'Add a Dog');
@@ -70,6 +161,51 @@ test('Dog count, selected day and amount respond immediately without moving the 
   await button(page, 'Remove a Dog').press('Enter');
   await expect(page.locator('.booking-paws svg')).toHaveCount(2);
   await expect(button(page, 'Continue')).toHaveAccessibleDescription(/\$40\.00/);
+});
+
+test('Only a directly selected paw presses in, with stationary digits and interruptible toes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await start(page);
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (this.closest('.calendar-paw')) animation.pause();
+      return animation;
+    };
+  });
+  const first = day(page, 8);
+  const last = day(page, 11);
+  const toes = async () => (await cues(page)).filter(c => c.id === 'guest-toes');
+  const held = (n: number) => day(page, n).evaluate(e => e.getAnimations({ subtree: true }).length);
+  await first.click();
+  const date = await first.locator('time').getAttribute('datetime');
+  expect((await toes()).map(c => [c.date, c.tag, c.duration, c.delay])).toEqual([
+    [date, 'g', 182, 0], [date, 'g', 182, 32],
+  ]);
+  expect(await held(8)).toBe(3);
+  const stable = await first.evaluate(day => {
+    const digit = day.querySelector('.calendar-digit')!;
+    const position = () => [digit, day].map(node => node.getBoundingClientRect().toJSON());
+    const before = position();
+    const animations = day.getAnimations({ subtree: true });
+    return [35, 80, 125].every(ms => {
+      animations.forEach(a => { a.currentTime = ms; });
+      return JSON.stringify(before) === JSON.stringify(position());
+    });
+  });
+  expect(stable).toBe(true);
+  await last.press('Enter');
+  await expect(last).toBeFocused();
+  await expect(page.locator('.calendar-digit')).toHaveText(['8', '11']);
+  expect(await held(8)).toBe(0);
+  expect(await held(11)).toBe(3);
+  expect((await toes()).map(c => c.date)).toEqual([date, date, ...Array(2).fill(await last.locator('time').getAttribute('datetime'))]);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(() => held(11)).toBe(0);
+  await day(page, 12).press('Space');
+  await expect(day(page, 12).locator('.calendar-digit')).toHaveText('12');
+  expect(await toes()).toHaveLength(4);
 });
 
 test('Reduced motion takes effect during an accent and leaves all controls usable', async ({ page }) => {
@@ -123,6 +259,8 @@ test('Weekly visits ripple in order only for newly added days in view', async ({
   const dates = await visible();
   expect(dates.length).toBeGreaterThanOrEqual(3);
   const first = await series();
+  const toes = async () => (await cues(page)).filter(c => c.id === 'guest-toes').map(c => c.date);
+  expect(await toes()).toEqual([dates[0], dates[0]]);
   expect(first.map(c => c.date)).toEqual(dates);
   expect(first.map(c => c.delay)).toEqual(dates.map((_, i) => i * 28));
   expect(first.every(c => c.tag === 'span' && c.duration + c.delay <= 312)).toBe(true);
@@ -137,6 +275,7 @@ test('Weekly visits ripple in order only for newly added days in view', async ({
   await button(page, 'Next Month').press('Enter');
   await button(page, 'Previous Month').press('Enter');
   expect(await visible()).toEqual(dates);
+  expect(await toes()).toEqual([dates[0], dates[0]]);
   expect(await series()).toEqual(prior);
 });
 
@@ -228,6 +367,10 @@ test('Mobile receipt leaves three brief prints only after a new request', async 
   await expect(heading).toBeFocused();
   await expect(heading).toHaveAccessibleName('Request Received');
   await expect(heading).toHaveAccessibleDescription(/Maple is pending/);
+  await expect.poll(() => names(page)).toContain('guest-letter');
+  expect((await names(page)).filter(id => ['guest-seal', 'guest-letter'].includes(id)))
+    .toEqual(['guest-seal', 'guest-letter']);
+  await expect(page.locator('[data-ink=letter]')).toHaveCSS('pointer-events', 'none');
   const prints = heading.locator('.booking-paw-trail svg');
   await expect(prints).toHaveCount(3);
   await expect(prints.first()).toBeVisible();

@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
+import { DenIllustration } from "./den-illustration";
+import { listenForIllustrationLinks } from "./illustration-motion";
 import { advanceBookingDate, bookingDateText as dateText, bookingDateWithYear, bookingWeekday as weekday, finalCalendarDate, isCalendarDay, omahaToday, validDogCount, stayLength, ongoingPreviewDays, weeklyVisitDates, type BookingStay, type CareService } from "@/lib/availability";
 import { BookingPriceSummary, estimateText } from "./booking-price-summary";
 import { BookingRequestForm } from "./booking-request-form";
@@ -23,6 +24,20 @@ const labels = { daycare: "Doggy Daycare", boarding: "Overnight Boarding" } as c
 const defaultChannel: BookingChannel = "text";
 
 const visitPageSize = 120;
+
+function DatePaw() {
+  return <svg className="calendar-paw" aria-hidden="true" focusable="false" viewBox="0 0 100 100">
+    <g>
+      <ellipse cx="34" cy="16" rx="10.5" ry="14" transform="rotate(-10 34 16)" />
+      <ellipse cx="61" cy="15" rx="10" ry="14" transform="rotate(9 61 15)" />
+    </g>
+    <g>
+      <ellipse cx="12.5" cy="34" rx="9" ry="13" transform="rotate(-20 12.5 34)" />
+      <ellipse cx="84" cy="29" rx="10" ry="13" transform="rotate(26 84 29)" />
+    </g>
+    <path d="M48 34 C68 32 68 44 82 52 C105 71 89 95 69 91 Q53 88 38 94 C14 101 3 76 19 59 C31 47 31 37 48 34Z" />
+  </svg>;
+}
 
 export function AvailabilityCalendar({ today, rates, prices, hours }: {
   hours: BookingHours | null;
@@ -103,6 +118,7 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
   // Only direct edits own the next response. A background refresh or another
   // tab forgetting saved dogs must update the values without playing anything.
   const beforeEdit = useRef<{ dogs: number; estimate: string; marks?: Set<Element> } | null>(null);
+  const pressedDay = useRef<HTMLButtonElement | null>(null);
   const ripple = useRef<Array<() => void>>([]);
   useLayoutEffect(() => () => {
     ripple.current.splice(0).forEach(stop => stop());
@@ -114,10 +130,23 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
   useLayoutEffect(() => {
     const before = beforeEdit.current;
     beforeEdit.current = null;
+    const pressed = pressedDay.current;
+    pressedDay.current = null;
     const form = dateForm.current;
     if (!before || !form) return;
     // Cells are keyed by date. Only greet visits added by this edit.
     ripple.current.splice(0).forEach(stop => stop());
+    // Wait for React to put the paw in the pressed cell. Never bounce the
+    // number, a restored month, or the other dates filled in by a series.
+    const paw = pressed?.querySelector<SVGSVGElement>(".calendar-paw");
+    if (paw && form.contains(paw) && !window.matchMedia?.("(forced-colors: active)").matches) {
+      const pad = respond(paw.querySelector("path"), "tap");
+      if (pad) ripple.current.push(pad);
+      paw.querySelectorAll("g").forEach((pair, i) => {
+        const stop = respond(pair, "toes", { delay: i * 32 });
+        if (stop) ripple.current.push(stop);
+      });
+    }
     const previous = before.marks;
     if (weeklyMode && previous) {
       const added = Array.from(form.querySelectorAll(".calendar-open:enabled .calendar-series-mark"))
@@ -135,6 +164,8 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
   });
   const canContinue = Boolean(length && hours);
   const guidance = dateGuidance(stay, today, weeklyMode, Boolean(ongoing), daysSelected.length, length);
+
+  useEffect(listenForIllustrationLinks, []);
 
   // A tab left open overnight needs a new local day, never a slot lookup.
   useEffect(() => {
@@ -329,8 +360,7 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
   return (
     <>
       {step === "dates" && <div className="availability-calendar">
-        <Image className="den-illustration calendar-welcome" alt="" src="/illustrations/welcome.webp"
-          width={420} height={242} unoptimized />
+        <DenIllustration scene="welcome" />
         <div className="booking-care-heading">
           <h3 ref={datesHeading} tabIndex={-1}>Choose Care<span>, Dates and Times</span></h3>
           <small><BookingIcon name="paw" />20 lb max per dog</small>
@@ -460,8 +490,11 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
                     seriesPosition ? `, visit ${seriesPosition} of ${visits.length} in your weekly series` : "";
                   const rangeLabel = rangePosition === "start" ? ", start of your selected range" :
                     rangePosition === "end" ? ", end of your selected range" : contiguous ? ", in your selected range" : "";
-                  const content = <time dateTime={date}>{day}{seriesVisit &&
-                    <span className="calendar-series-mark" aria-hidden="true">↻</span>}</time>;
+                  const paw = edge && !past && !omitted;
+                  const content = <time dateTime={date} className={paw ? "calendar-print" : undefined}>
+                    {paw ? <><DatePaw /><span className="calendar-digit">{day}</span></> : day}
+                    {seriesVisit && <span className="calendar-series-mark" aria-hidden="true">↻</span>}
+                  </time>;
                   return past ? <span className="calendar-day calendar-past" key={date}>{content}</span> :
                     <button className="calendar-day calendar-open" key={date} type="button"
                       aria-current={date === today ? "date" : undefined}
@@ -471,11 +504,11 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
                       data-range-after={rangeAfter || undefined} aria-pressed={edge || contiguous}
                       aria-label={`${date.slice(0, 4)}, ${dateText(date)}${seriesLabel}${rangeLabel}${omitted ? ", skipped" : ""}`}
                       onClick={event => {
+                        pressedDay.current = paw ? null : event.currentTarget;
                         if (canToggle) {
                           toggleVisit(date);
                           return;
                         }
-                        if (!weeklyMode) respond(event.currentTarget.querySelector("time"), "tap");
                         if (!ongoing && pickEnd && date >= stay.first && !(stay.service === "boarding" && date === stay.first)) {
                           updateStay({ ...stay, last: date });
                           setPickEnd(false);

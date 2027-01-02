@@ -1,5 +1,6 @@
 {
   "crons": [
+    { "path": "/api/sandbox-limits", "schedule": "* * * * *" },
     { "path": "/api/owner-briefing/daylight", "schedule": "0 12 * * *" },
     { "path": "/api/owner-briefing/standard", "schedule": "0 13 * * *" }
   ]

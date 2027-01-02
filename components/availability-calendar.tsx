@@ -541,7 +541,7 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
               <BookingTimeFields times={selectedTimes} hours={hours} ongoing={ongoing} weekly={weeklyMode} issue={timeIssue}
                 firstDate={<BookingDateField today={today} min={today} value={stay.first} onChange={startDate}
                   label={weeklyMode ? "Starts On" : stay.service === "boarding" ? "Drop-Off Date" : "First Day"} />}
-                lastDate={!ongoing && <BookingDateField today={today} min={stay.first || today}
+                lastDate={!ongoing && <BookingDateField pickup={!weeklyMode} today={today} min={stay.first || today}
                   value={stay.last}
                   label={weeklyMode ? "Repeats Through" : stay.service === "boarding" ? "Pickup Date" : "Last Day"}
                   onChange={last => { updateStay({ ...stay, last }); showDateMonth(last); setPickEnd(false); }} />}

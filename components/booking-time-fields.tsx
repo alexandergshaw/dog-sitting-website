@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import type { ReactNode } from "react";
 import { bookingDateText, isCalendarDay } from "@/lib/availability";
 import { BookingIcon } from "./booking-icon";
@@ -14,12 +15,17 @@ export function timeLabel(value: string) {
 
 const withYear = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 
-export function BookingDateField({ label, value, min, max, today, onChange }: {
+export function BookingDateField({ label, value, min, max, today, onChange, pickup }: {
   label: string; value: string; min: string; max?: string; today: string; onChange: (date: string) => void;
+  pickup?: boolean;
 }) {
   const text = !isCalendarDay(value) ? "Select date" : value.slice(0, 4) === today.slice(0, 4)
     ? bookingDateText(value) : withYear.format(new Date(value + "T00:00:00Z"));
   return <label className="booking-date-control">
+    {pickup && <>
+      <Image className="picker-george" alt="" src="/illustrations/picker-george.webp" width={404} height={321} unoptimized loading="eager" />
+      <Image className="picker-paws" alt="" src="/illustrations/picker-paws.webp" width={404} height={321} unoptimized loading="eager" />
+    </>}
     <span aria-hidden="true"><BookingIcon name="date" />{text}</span>
     <input type="date" aria-label={label} min={min} max={max} required value={value}
       onChange={event => onChange(event.target.value)} />
@@ -54,6 +60,8 @@ export function BookingTimeFields({ firstDate, lastDate, times, hours, ongoing, 
         {hours && timeOptions.filter(option => withinBookingHours(hours, field, option.value)).map(option => <option key={option.value} value={option.value}
           disabled={!ongoingHandoffTimeAllowed(ongoing, option.value)}>{option.label}</option>)}
       </select>
+      {!weekly && field === "dropoffTime" &&
+        <Image className="picker-milo" alt="" src="/illustrations/picker-milo.webp" width={366} height={363} unoptimized loading="eager" />}
       <BookingIcon name="down" />
     </label>;
   }

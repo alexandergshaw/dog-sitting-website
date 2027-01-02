@@ -3,6 +3,21 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Drop-off and pickup selectors
+
+On one-time daycare and overnight boarding, the drop-off date and time
+share the first row. Pickup uses the row below, including on desktop.
+Milo sits near the right corner of the drop-off time. The pickup date
+border passes between George's near and far paws. The artwork is decorative
+and leaves the native form controls available to touch and keyboard users.
+At single-column widths the drawings are hidden. Weekly daycare keeps its
+separate date and time rows, including Never Ends.
+
+Run `npm run test:booking` to check layering and alignment at seven widths
+and compare the Linux customer screenshots. Check both directions of text,
+enlarged text and the site with images unavailable. Confirm the date and
+time fields still take focus, retain values and show invalid pickup guidance.
+
 ## Opening photo
 
 The deck photo in the first slide shows George and Milo in separate chairs.

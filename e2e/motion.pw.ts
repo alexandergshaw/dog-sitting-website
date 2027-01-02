@@ -184,21 +184,23 @@ test('Resident drawings respond independently and stay on the edges of the right
 test('Service drawings stay above the titles and paired rates share aligned rows', async ({ page }) => {
   await page.goto('/', { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
-  for (const width of [320, 351, 352, 375, 390, 430, 540, 541, 760, 761, 900, 901, 1159, 1160, 1440, 1920]) {
+  for (const width of [320, 352, 355, 359, 360, 375, 390, 430, 540, 541, 760, 761, 900, 901, 1159, 1160, 1440, 1920]) {
     await page.setViewportSize({ width, height: 840 });
     const [daycare, boarding] = await page.locator('.care-card').evaluateAll(cards => cards.map(card => {
       const box = (selector: string) => card.querySelector(selector)!.getBoundingClientRect();
       const art = box('.care-picture');
       const rows = ['h3', 'p', 'dt', 'dd', 'a'].map(selector => box(selector).top);
       const inset = ['h3', 'p', 'dt', 'a'].every(selector => Math.abs(box(selector).left - art.left) < 1);
-      return { rows, above: art.bottom < rows[0], inset, overflow: card.scrollWidth > card.clientWidth,
+      const text = document.createRange();
+      text.selectNodeContents(card.querySelector('a')!);
+      return { rows, lines: text.getClientRects().length, above: art.bottom < rows[0], inset, overflow: card.scrollWidth > card.clientWidth,
         link: box('a').height, left: card.getBoundingClientRect().left };
     }));
     for (const card of [daycare, boarding]) {
-      expect(card, String(width)).toMatchObject({ above: true, inset: true, overflow: false });
+      expect(card, String(width)).toMatchObject({ above: true, inset: true, overflow: false, lines: 1 });
       expect(card.link).toBeGreaterThanOrEqual(44);
     }
-    if (width >= 352) {
+    if (width >= 360) {
       expect(boarding.left).toBeGreaterThan(daycare.left);
       daycare.rows.forEach((top, i) => expect(Math.abs(top - boarding.rows[i]), String(width)).toBeLessThan(1));
     } else {
@@ -207,7 +209,7 @@ test('Service drawings stay above the titles and paired rates share aligned rows
   }
   // A longer owner-configured rate can wrap while its neighbor still fits.
   await page.locator('.care-rate dd').last().evaluate(el => { el.textContent = '$9,999.99 per night'; });
-  for (const width of [352, 390, 480, 520, 560, 1160]) {
+  for (const width of [360, 390, 480, 520, 560, 1160]) {
     await page.setViewportSize({ width, height: 840 });
     const [first, second] = await page.locator('.care-rate dd').evaluateAll(els =>
       els.map(el => el.getBoundingClientRect().top));

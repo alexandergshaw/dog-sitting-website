@@ -153,7 +153,8 @@ tests. Use simulated notifications and calendar writes for submission tests.
   a paw only on success. Leave the manual fallback and status text usable.
   - Check both service drawings sit above their titles at every size. Check
     aligned title, description, rate and request rows on paired cards. With
-    less than 20rem of usable width, check that the cards stack in order.
+    less than 20.5rem of usable width, check that the cards stack in order.
+    At 360px and 200% text on desktop, check the link text itself for wrapping.
   - In Our Dogs, check the sleeping George along his photo's upper edge
     and Milo in a play bow at the lower right of his. Keep photo edges and
     captions aligned. Check three Zs and three wag marks independently.

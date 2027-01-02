@@ -119,7 +119,7 @@ main:has(.home-opening) :is(h1, h2, h3) { hyphens: auto; overflow-wrap: anywhere
   gap: .4rem clamp(.75rem, 1.7vw, 1.3rem);
 }
 .care-card {
-  --inset: clamp(.75rem, 2.6vw, 1.25rem);
+  --inset: clamp(.75rem, 3cqi, 1.25rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto 1fr auto auto;
@@ -150,10 +150,10 @@ main:has(.home-opening) :is(h1, h2, h3) { hyphens: auto; overflow-wrap: anywhere
 @container rates (width < 28rem) {
   .care-card h3 { max-width: 10ch; }
 }
-@container rates (20rem <= width < 32rem) {
+@container rates (20.5rem <= width < 32rem) {
   .care-card .care-rate { display: grid; align-content: start; gap: 0; line-height: 1.4; }
 }
-@container rates (width < 20rem) {
+@container rates (width < 20.5rem) {
   .care-list { grid-template-columns: minmax(0, 1fr); row-gap: .75rem; }
   .care-card { grid-row: auto; grid-template-rows: auto auto 1fr auto auto; row-gap: .3rem; }
   .care-picture { width: min(100%, 8.5rem); }

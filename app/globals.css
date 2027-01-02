@@ -125,6 +125,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-eligibility { margin-top: .45rem; font-weight: 650; }
 .host-band { background: var(--soft); }
 .host-layout.content-section { padding-bottom: clamp(1.35rem, 3vw, 2.5rem); }
+.resident-dogs h2 { margin-bottom: .85rem; }
 .visit-questions { border-top: 1px solid var(--line); padding-block: clamp(1.35rem, 3vw, 2.5rem); }
 .visit-questions dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem 1.6rem; margin: .85rem 0 0; }
 .visit-questions dt { font-weight: 650; }
@@ -705,7 +706,6 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .hero { display: flex; flex-direction: column; align-items: stretch; gap: .85rem; }
   .hero h1 { font-size: clamp(2.7rem, 8vw, 4rem); max-width: 16ch; }
   .hero-photo-frame { aspect-ratio: 5 / 3; }
-  .host-layout > .dog-grid { order: 1; }
   .guest-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 540px) {
@@ -746,6 +746,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 /* A larger text setting can need the single-column layout even on a wide screen. */
 @container site (width < 47.5rem) {
   .header-inner, .footer-inner, .hero, .services-section, .host-layout, .contact-layout { grid-template-columns: minmax(0, 1fr); }
+  .resident-dogs { border-top: 1px solid var(--line); padding-top: 1.35rem; }
   .header-inner { padding-block: .55rem .35rem; gap: .18rem; }
   .hero { grid-template-areas: "intro" "photo" "reviews"; grid-template-rows: auto; }
 }

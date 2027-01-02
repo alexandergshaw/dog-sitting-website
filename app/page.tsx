@@ -71,17 +71,20 @@ export default async function HomePage() {
       </section>
     ),
     about: (
-      <section id="about" tabIndex={-1} className="host-band" aria-labelledby="meet-title">
+      <section id="about" tabIndex={-1} className="host-band" aria-label="About Omaha Dog Den">
         <div className="site-wrap public-columns content-section host-layout">
           <div>
-            <h2 id="meet-title">Meet Alex and Sarah</h2>
+            <h2 id="meet-title">Your Sitters</h2>
             <p>
-              <span className="desktop-copy">Alex works from home, so we can plan breaks and meals around your dog’s routine. At a meet-and-greet, you can see the space and meet George and Milo.</span>
-              <span className="mobile-copy">In-home care around your dog’s routine.</span>
+              We’re <strong>Alex and Sarah</strong>. We care for your dog in our Elkhorn home.
+              <span className="desktop-copy"> Alex works from home, so we can keep meals and breaks on your dog’s usual schedule.</span>
             </p>
             <a className="text-link" href="#contact">Ask About a Meet-and-Greet</a>
           </div>
-          <MeetTheDogs george={photos.george} milo={photos.milo} />
+          <section className="resident-dogs" aria-labelledby="dogs-title">
+            <h2 id="dogs-title">Our Dogs</h2>
+            <MeetTheDogs george={photos.george} milo={photos.milo} />
+          </section>
         </div>
         <section className="site-wrap visit-questions" aria-labelledby="visit-questions-title">
           <h3 id="visit-questions-title">Before You Book</h3>

@@ -10,6 +10,13 @@ for (const width of [320, 390, 430, 768, 1024, 1440, 1920]) {
     await expect(page.locator('.site-nav .nav-booking')).toHaveCSS('background-color', 'rgb(150, 71, 31)');
     await expect(page.locator('.availability-band')).toHaveCSS('background-color', 'rgb(241, 223, 197)');
     await expect(page.locator('.availability-calendar')).toHaveCSS('background-color', 'rgb(255, 252, 246)');
+    const about = page.locator('#about');
+    await expect(about.getByRole('heading', { name: 'Your Sitters' })).toBeVisible();
+    await expect(about.locator('#meet-title + p')).toContainText('Alex and Sarah');
+    const residents = about.getByRole('region', { name: 'Our Dogs' });
+    await expect(residents.getByRole('heading', { name: 'Our Dogs' })).toBeVisible();
+    await expect(residents.locator('figcaption strong')).toHaveText(['George', 'Milo']);
+    await expect(residents.locator('figure img')).toHaveCount(2);
     const welcome = page.locator('.calendar-welcome');
     await expect(welcome).toHaveAttribute('alt', '');
     await expect(welcome).toHaveCSS('pointer-events', 'none');

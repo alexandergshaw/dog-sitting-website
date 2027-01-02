@@ -50,6 +50,7 @@ export const textBlocks = [
   ["booking-channel-hints", "Booking Channel Descriptions", ".booking-channel p"],
   ["about-title", "Hosts Heading", "#meet-title"],
   ["about-copy", "Hosts Description", "#meet-title + p"],
+  ["about-dogs-title", "Our Dogs Heading", "#dogs-title"],
   ["visit-questions-title", "Before You Book Heading", "#visit-questions-title"],
   ["visit-questions", "Before You Book Questions", ".visit-questions dt"],
   ["visit-answers", "Before You Book Answers", ".visit-questions dd"],

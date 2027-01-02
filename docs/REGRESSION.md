@@ -18,6 +18,23 @@ and compare the Linux customer screenshots. Check both directions of text,
 enlarged text and the site with images unavailable. Confirm the date and
 time fields still take focus, retain values and show invalid pickup guidance.
 
+## Sandbox schedule
+
+Run `npm test -- lib/sandbox-limits.test.ts`. The 14 cases use simulated
+API responses. They cover production-only authentication, status changes,
+pagination, the 30-minute boundary, concurrent starts and the single owner
+briefing. Each production deployment uses its own Vercel OIDC token and
+`CRON_SECRET`. Only the two Dog Den projects share the production
+`ODD_SANDBOX_PEER_SECRET` for read-only checks of the oldest start time.
+
+Every minute each project stops its own sessions aged 30 minutes or more.
+Of the remaining sessions, the earliest start wins. Exact cross-project
+ties favor the primary site. A failed peer check leaves the local survivor
+running and returns 503 for investigation. Each new scheduled run retries
+from current state. Schedule latency can permit brief overlaps or overruns.
+After release, verify both projects log successful scheduled requests to
+`/api/sandbox-limits`. Revert by PR if either site fails its live checks.
+
 ## Opening photo
 
 The deck photo in the first slide shows George and Milo in separate chairs.

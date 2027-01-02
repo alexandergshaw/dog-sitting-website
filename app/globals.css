@@ -134,6 +134,8 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .host-layout.content-section { padding-bottom: clamp(1.35rem, 3vw, 2.5rem); }
 .resident-dogs h2 { margin-bottom: .85rem; }
 .visit-questions { border-top: 1px solid var(--line); padding-block: clamp(1.35rem, 3vw, 2.5rem); }
+.questions-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.questions-heading .den-scene { flex: none; width: clamp(3.5rem, 17vw, 6rem); }
 .visit-questions dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem 1.6rem; margin: .85rem 0 0; }
 .visit-questions dt { font-weight: 650; }
 .visit-questions dd { margin: .2rem 0 0; color: var(--muted); font-size: .91rem; }
@@ -158,10 +160,42 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .site-footer { border-top: 1px solid var(--line); }
 .footer-inner { padding-block: 1.6rem; }
 .footer-inner p { margin-top: .25rem; color: var(--muted); font-size: .86rem; }
+.footer-inner:has(.den-scene) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.footer-inner .den-scene { width: min(18vw, 9.75rem); }
+.footer-inner:has(.den-scene) nav { justify-content: end; }
+.footer-inner :is(.wordmark, p) { overflow-wrap: anywhere; }
+@container site (width < 47.5rem) {
+  .footer-inner:has(.den-scene) { grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .5rem; }
+  .footer-inner:has(.den-scene) > div { display: contents; }
+  .footer-inner .den-scene { grid-area: 1 / 2; width: clamp(3.25rem, 100vw - 17.5rem, 6.5rem); }
+  .footer-inner:has(.den-scene) :is(nav, p) { grid-column: 1 / -1; justify-content: start; }
+  .footer-inner:has(.den-scene) nav { margin-top: .95rem; }
+}
 
 .inner-page { min-height: 57vh; padding-block: clamp(3.25rem, 8vw, 7rem); }
 .inner-page h1 { font-size: clamp(3rem, 6vw, 5.5rem); }
 .inner-page .intro { margin-bottom: 1.35rem; }
+.missing-page { text-align: center; overflow-wrap: anywhere; }
+.missing-page .den-scene { width: min(100%, 23.75rem); margin: 0 auto 1.5rem; }
+.missing-page h1 { font-size: clamp(2.125rem, 4vw, 3.125rem); margin-block: 1rem .75rem; }
+.missing-page .button { margin-top: 1.5rem; }
+.contact-layout > div { container: contact / inline-size; }
+.contact-methods {
+  --letter-width: min(40%, 12.375rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(var(--letter-width), max(0px, 100% - 13rem));
+  gap: .75rem;
+}
+.contact-methods a { max-width: 100%; overflow-wrap: anywhere; }
+.contact-methods .den-scene { align-self: end; margin-bottom: .8rem; }
+@media (max-width: 760px) {
+  .contact-methods { --letter-width: min(33%, 9rem); }
+  .contact-methods .den-scene { align-self: start; margin: 1.5rem 0 0; }
+}
+@container contact (width < 17rem) {
+  .contact-methods { grid-template-columns: minmax(0, 1fr); }
+  .contact-methods .den-scene { display: none; }
+}
 .contact-checklist { margin-top: .9rem; }
 .contact-checklist a { overflow-wrap: anywhere; }
 .contact-text-link { display: flex; flex-wrap: wrap; column-gap: .35rem; }

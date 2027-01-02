@@ -1,6 +1,6 @@
 import { respond } from "./interaction-motion";
 
-type Scene = "welcome" | "daycare" | "boarding" | "delivery";
+type Scene = "welcome" | "daycare" | "boarding" | "delivery" | "listening" | "contact" | "farewell" | "trail";
 
 // Wait briefly for the native anchor scroll and lazy image. Never scroll, move
 // focus, or replay a missed cue when someone later scrolls past the drawing.
@@ -43,7 +43,7 @@ export function illustrate(scene: Scene, onPlay?: () => void, lead = 0, direct?:
       const visible = direct ? bottom > header && top < window.innerHeight :
         settled >= 2 && top >= Math.max(header, 0) && bottom <= window.innerHeight;
       if (visible && height > 0) {
-        function ink(cue: "blink" | "flick" | "tug" | "wag" | "doze" | "seal" | "letter", delay: number, spacing = 35) {
+        function ink(cue: Parameters<typeof respond>[1], delay: number, spacing = 35) {
           art?.querySelectorAll(`[data-ink="${cue}"]`).forEach((part, i) => {
             const cancel = respond(part, cue, { delay: lead + delay + i * spacing });
             if (cancel) stops.push(cancel);
@@ -53,10 +53,18 @@ export function illustrate(scene: Scene, onPlay?: () => void, lead = 0, direct?:
           ink("blink", direct ? 0 : 80);
           ink("flick", direct ? 60 : 140);
         } else if (scene === "daycare") {
-          ink("tug", direct ? 0 : 60);
+          ink("ball", direct ? 0 : 60);
           ink("wag", direct ? 75 : 135, 45);
         } else if (scene === "boarding") {
           ink("doze", direct ? 0 : 40, 135);
+        } else if (scene === "listening") {
+          ink("flick", 0, 55);
+        } else if (scene === "contact") {
+          ink("glint", 0, 60);
+        } else if (scene === "farewell") {
+          ink("wag", 0, 85);
+        } else if (scene === "trail") {
+          ink("sniff", 0, 120);
         } else {
           // Follow the paw trail when the heading has room for it.
           const delay = !direct && document.querySelector(".booking-paw-trail svg")?.getClientRects().length ? 540 : 0;

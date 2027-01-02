@@ -147,15 +147,21 @@ tests. Use simulated notifications and calendar writes for submission tests.
   Existing reduced-motion visual references remain unchanged.
 - Follow Request Care and View Rates with pointer and keyboard. Check for
   one blink and one introduction per visible service. Replay each service
-  drawing separately. Check two rope accents, three rays per tail and three
+    drawing separately. Check three tennis ball rays, three rays per tail and three
   rising Z’s. Direct entry and scrolling stay still. Reduced motion hides
   all replay controls. A new saved request gets a seal and heart. Follow-up copy shows
   a paw only on success. Leave the manual fallback and status text usable.
-- Hover on the welcome, daycare, boarding and new receipt drawings. Verify one
+  - Hover on the welcome, daycare, boarding, listening, contact, farewell,
+    missing-page and new receipt drawings in `e2e/motion.pw.ts`. Verify one
   response per entry. Hold the primary mouse button over each after it settles.
   Look for immediate ink before release, without a second play on click. Check
   touch scroll versus tap, Space and Enter, preference changes, unchanged focus
   and service choices, and no additional requests. Duplicate receipts stay still.
+  - Check that Before You Book keeps all answers visible, the envelope leaves
+    typed text intact and the walking pair clears every footer link. Keep the
+    footer drawing on the homepage only. A missing page must return HTTP 404,
+    show the sniffing pair and lead home. Verify these states before release
+    and repeat read-only checks on the public domain.
 - For a single date check the tilted caramel paw with an upright cream number.
   For contiguous stays check just two paws and the full-width tan band on
   interior dates, including weekends and a change of month. A weekly visit

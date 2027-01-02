@@ -1,9 +1,9 @@
 import { SitePhoto } from "@/components/site-photo";
 import { roverUrl } from "@/lib/site";
-import type { CustomerReview } from "@/lib/site-editor";
+import type { PublicQuote } from "@/lib/public-quotes";
 import type { Photo } from "@/lib/site-photos";
 
-export function GuestsAndReviews({ photos, reviews }: { photos: Photo[]; reviews: CustomerReview[] }) {
+export function GuestsAndReviews({ photos, reviews }: { photos: Photo[]; reviews: PublicQuote[] }) {
   if (photos.length === 0 && reviews.length === 0) return null;
 
   return (
@@ -12,16 +12,11 @@ export function GuestsAndReviews({ photos, reviews }: { photos: Photo[]; reviews
         {reviews.length > 0 && <section id="reviews" tabIndex={-1} className="reviews-section" aria-labelledby="review-title">
           <header className="guest-header">
             <h2 id="review-title">Customer Reviews</h2>
-            <a className="text-link" href={roverUrl}>All Reviews on Rover</a>
           </header>
           <div className="review-grid">
             {reviews.map((review) => (
               <article className="review-card" key={review.id} id={`review-${review.id}`} tabIndex={-1} data-review-id={review.id}>
                 <blockquote>“{review.quote}”</blockquote>
-                <footer>
-                  <strong>{review.author}</strong>{review.service && <span>{review.service}</span>}
-                  {review.source && <a className="review-source" href={review.source}>{review.source === roverUrl ? "Rover Review" : "Review Source"}</a>}
-                </footer>
               </article>
             ))}
           </div>

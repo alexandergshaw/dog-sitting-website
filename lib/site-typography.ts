@@ -62,7 +62,6 @@ export const textBlocks = [
   ["guest-link", "Guest Photos Link", ".guest-gallery > .guest-header a"],
   ["guest-caption", "Guest Photo Captions", ".guest-photos figcaption"],
   ["reviews-title", "Reviews Heading", "#review-title"],
-  ["reviews-link", "All Reviews Link", ".reviews-section > .guest-header a"],
   ["contact-title", "Contact Heading", "#contact-title"],
   ["contact-label", "Contact Message Label", ".contact-form label"],
   ["contact-help", "Contact Form Instructions", "#message-help"],
@@ -85,10 +84,8 @@ const selectors = new Map<string, string>(textBlocks.map(([id, , selector]) => [
 export function textSelector(block: string) {
   const fixed = selectors.get(block);
   if (fixed) return fixed;
-  const review = /^review:([a-z0-9-]{1,50}):(quote|author|service|source)$/.exec(block);
-  if (!review) return null;
-  const parts = { quote: "blockquote", author: "strong", service: "footer span", source: "footer a" } as const;
-  return '[data-review-id="' + review[1] + '"] ' + parts[review[2] as keyof typeof parts];
+  const review = /^review:([a-z0-9-]{1,50}):quote$/.exec(block);
+  return review ? '[data-review-id="' + review[1] + '"] blockquote' : null;
 }
 
 export function textStyleFromForm(form: FormData): TextStyle | null {

@@ -3,6 +3,14 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Public review quotes
+
+The opening carousel, its spoken updates and the Customer Reviews section show
+the quoted text without a byline, service label or source. The admin retains
+the original review details. Check neutral public keys and saved quote styles
+in `lib/site-editor.test.ts`, then check the carousel, focus and full reviews in
+`e2e/motion.pw.ts`. Verify the published quotes on mobile and desktop.
+
 ## Dog age and breed
 
 Age and breed are optional per dog on site requests by text, email and

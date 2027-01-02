@@ -41,6 +41,13 @@ test('Carousels wait for a guest and keep focus on the controls', async ({ page 
   await button(page, 'Previous Review').press('Space');
   await expect.poll(() => names(page)).toContain('guest-previous');
   await expect(button(page, 'Previous Review')).toBeFocused();
+  const hero = page.locator('.hero-review');
+  const quote = await hero.locator('blockquote').innerText();
+  await expect(hero.locator('article')).toHaveText(quote);
+  await expect(hero.getByRole('status')).toHaveText(`Review 3 of 3. ${quote.slice(1, -1)}`);
+  await expect(page.locator('.review-card')).toHaveCount(3);
+  await expect(page.locator('.review-card blockquote').last()).toHaveText(quote);
+  await expect(page.locator('.review-card > :not(blockquote), .hero-review article > :not(blockquote)')).toHaveCount(0);
 });
 
 test('Deliberate links introduce each service and greet guests at the calendar once', async ({ page }) => {

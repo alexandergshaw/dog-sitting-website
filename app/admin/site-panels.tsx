@@ -135,10 +135,10 @@ export async function TypographyAdmin() {
   const [typography, reviews, appearance] = data;
   const blocks = [
     ...textBlocks.map(([id, label]) => ({ id: String(id), label: String(label) })),
-    ...reviews.data.flatMap(review => ["Quote", "Author", "Service", "Source"].map(part => ({
-      id: "review:" + review.id + ":" + part.toLowerCase(),
-      label: review.author + " · Review " + part,
-    }))),
+    ...reviews.data.map(review => ({
+      id: "review:" + review.id + ":quote",
+      label: review.author + " · Review Quote",
+    })),
   ];
   return (
     <form key={typography.revision} action={saveTypography} className="admin-form">

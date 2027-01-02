@@ -52,6 +52,31 @@ for (const width of [320, 390, 430, 768, 1024, 1440, 1920]) {
     expect(bounds.overflow).toBeLessThanOrEqual(0);
     expect(bounds.counter).toEqual(bounds.boarding);
     expect(bounds.frequency).toEqual(bounds.daycare);
+    // The dogs sit on the fields without changing their names or tap targets.
+    const handoffs = page.locator('.booking-handoffs');
+    const milo = handoffs.locator('.picker-milo');
+    const george = handoffs.locator('.picker-george');
+    const nearPaws = handoffs.locator('.picker-paws');
+    for (const art of [milo, george, nearPaws]) {
+      await expect(art).toBeVisible();
+      await expect(art).toHaveAttribute('alt', '');
+      await expect(art).toHaveCSS('pointer-events', 'none');
+      await art.evaluate((image: HTMLImageElement) => image.decode());
+    }
+    await expect(george).toHaveCSS('z-index', '-1');
+    await expect(nearPaws).toHaveCSS('z-index', '1');
+    expect(await nearPaws.boundingBox()).toEqual(await george.boundingBox());
+    const time = handoffs.getByLabel('Drop-Off Time');
+    const date = handoffs.getByLabel('Last Day');
+    for (const [art, field] of [[milo, time], [george, date]]) {
+      const dog = (await art.boundingBox())!;
+      const picker = (await field.boundingBox())!;
+      expect(dog.x + dog.width / 2).toBeGreaterThan(picker.x + picker.width / 2);
+      expect(dog.x + dog.width).toBeLessThanOrEqual(picker.x + picker.width);
+      expect(dog.y + dog.height - picker.y).toBeGreaterThan(3);
+      expect(dog.y + dog.height - picker.y).toBeLessThan(5);
+    }
+    expect((await date.boundingBox())!.y).toBeGreaterThan((await time.boundingBox())!.y);
     // Native font rasterization differs by OS. Linux is the required reference.
     if (process.platform === 'linux') {
       await expect(controls).toHaveScreenshot('controls-' + width + '.png', {

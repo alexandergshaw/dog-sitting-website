@@ -445,8 +445,28 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .booking-weekday-options label:has(:focus-visible), .booking-date-control:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .booking-schedule { display: flex; flex-direction: column; min-width: 0; gap: .85rem; }
 .booking-times, .booking-handoffs { display: grid; gap: .9rem; }
-.booking-handoffs > div { row-gap: .42rem; }
-.booking-handoffs strong { grid-column: 1 / -1; }
+.booking-handoffs { gap: .75rem; }
+.booking-handoffs > div { row-gap: .375rem; }
+.booking-handoffs strong { grid-column: 1 / -1; align-self: end; }
+.picker-milo, .picker-george, .picker-paws { display: none; }
+/* Only paired controls have a ledge for the two dogs. Single-column and
+   weekly forms keep the date, time and focus targets clear of decoration. */
+@container booking (width > 16rem) {
+  .booking-handoffs > div { grid-template-rows: minmax(48px, auto) auto; }
+  .booking-handoffs > div + div { grid-template-rows: minmax(51px, auto) auto; }
+  .booking-handoffs strong { padding-inline-end: 48%; }
+  .booking-handoffs label { isolation: isolate; }
+  .picker-milo, .picker-george, .picker-paws {
+    display: block; position: absolute; width: auto; pointer-events: none; user-select: none;
+  }
+  .picker-milo { height: 48px; bottom: calc(100% - 3.8px); left: 83.333%; transform: translateX(-83.333%); z-index: 1; }
+  /* Identically registered layers put only the two near paws in front. */
+  .picker-george, .picker-paws {
+    height: min(56px, 17.8cqi); inset-inline-end: 5%; bottom: calc(100% - 4.64px);
+  }
+  .picker-george { z-index: -1; }
+  .picker-paws { z-index: 1; }
+}
 .booking-dates > div { display: grid; align-content: end; gap: .42rem; min-width: 0; }
 .booking-date-control .booking-no-end { background: var(--paper); border-color: var(--line); color: var(--muted); cursor: default; }
 .booking-date-control, .booking-time-control { position: relative; display: block; min-width: 0; }
@@ -540,8 +560,13 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .booking-times { gap: .62rem; }
   .booking-schedule { gap: 1rem; }
   @container booking (min-width: 39rem) {
-    .booking-handoffs, .booking-check { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--column-gap); }
-    .booking-handoffs > div { column-gap: .5rem; }
+    .booking-handoffs { padding-top: 56px; gap: 74px; }
+    .booking-handoffs > div, .booking-handoffs > div + div {
+      grid-template: auto / 6rem repeat(2, minmax(0, 1fr)); align-items: center;
+    }
+    .booking-handoffs strong { grid-column: auto; align-self: center; padding: 0; }
+    .picker-milo { height: 53.76px; }
+    .booking-check { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--column-gap); }
     .booking-check { align-items: center; background: var(--paper); border: 0; padding: 1rem 1.1rem; border-radius: .5rem; }
     .booking-check > .button { min-height: 49px; }
     .booking-check-summary { padding-inline-end: .75rem; overflow-wrap: anywhere; }

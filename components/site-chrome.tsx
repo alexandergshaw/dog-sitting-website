@@ -2,7 +2,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import { HeaderScrollOffset } from "@/components/header-scroll-offset";
-import { FooterIllustration } from "@/components/den-illustration";
 import { nextdoorUrl, roverUrl, siteName } from "@/lib/site";
 import type { SectionId } from "@/lib/site-appearance";
 
@@ -53,7 +52,6 @@ export function SiteFooter({ logo }: { logo: string }) {
           <Wordmark logo={logo} />
           <p>In-home dog care in Elkhorn, Nebraska.</p>
         </div>
-        <FooterIllustration />
         <nav aria-label="Elsewhere">
           <a href="/#contact">Contact</a>
           <a href={roverUrl}>Rover <span aria-hidden="true">↗</span></a>

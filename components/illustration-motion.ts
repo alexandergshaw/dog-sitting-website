@@ -1,6 +1,6 @@
 import { respond } from "./interaction-motion";
 
-type Scene = "welcome" | "daycare" | "boarding" | "delivery" | "peek" | "farewell" | "trail" | "george" | "milo" | "gallery";
+type Scene = "welcome" | "daycare" | "boarding" | "delivery" | "peek" | "trail" | "george" | "milo" | "gallery";
 
 // Wait briefly for the native anchor scroll and lazy image. Never scroll, move
 // focus, or replay a missed cue when someone later scrolls past the drawing.
@@ -61,8 +61,6 @@ export function illustrate(scene: Scene, onPlay?: () => void, lead = 0, direct?:
           ink("wag", 0, 45);
         } else if (scene === "peek") {
           ink("flick", 0, 55);
-        } else if (scene === "farewell") {
-          ink("wag", 0, 85);
         } else if (scene === "trail" || scene === "gallery") {
           ink("sniff", 0, 120);
         } else {

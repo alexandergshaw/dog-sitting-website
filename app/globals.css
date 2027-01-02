@@ -140,6 +140,9 @@ main:has(.home-opening) :is(h1, h2, h3) { hyphens: auto; overflow-wrap: anywhere
 .care-art-play:focus-visible { outline: 2px solid var(--owner-ink, var(--accent)); outline-offset: 2px; }
 .care-picture .den-scene > svg { overflow: visible; }
 .care-card .den-illustration { aspect-ratio: 2 / 1; object-fit: contain; object-position: left bottom; }
+/* The sleeping pair fills 557 × 247 pixels versus 542 × 239 for daycare.
+   Scale the artwork and its Zs together, leaving the full hit area in place. */
+.care-picture [data-scene="boarding"] > :is(img, svg) { transform: scale(.97); transform-origin: center; }
 .care-rate { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .55rem; margin: .15rem 0 0; }
 .care-rate dt { font-size: .82rem; }
 .care-rate dd { margin: 0; font-size: .96rem; font-weight: 680; }
@@ -208,17 +211,7 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .site-footer { border-top: 1px solid var(--line); }
 .footer-inner { padding-block: 1.6rem; }
 .footer-inner p { margin-top: .25rem; color: var(--muted); font-size: .86rem; }
-.footer-inner:has(.den-scene) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
-.footer-inner .den-scene { width: min(18vw, 9.75rem); }
-.footer-inner:has(.den-scene) nav { justify-content: end; }
 .footer-inner :is(.wordmark, p) { overflow-wrap: anywhere; }
-@container site (width < 47.5rem) {
-  .footer-inner:has(.den-scene) { grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .5rem; }
-  .footer-inner:has(.den-scene) > div { display: contents; }
-  .footer-inner .den-scene { grid-area: 1 / 2; width: clamp(3.25rem, 100vw - 17.5rem, 6.5rem); }
-  .footer-inner:has(.den-scene) :is(nav, p) { grid-column: 1 / -1; justify-content: start; }
-  .footer-inner:has(.den-scene) nav { margin-top: .95rem; }
-}
 
 .inner-page { min-height: 57vh; padding-block: clamp(3.25rem, 8vw, 7rem); }
 .inner-page h1 { font-size: clamp(3rem, 6vw, 5.5rem); }

@@ -158,7 +158,9 @@ tests. Use simulated notifications and calendar writes for submission tests.
   - In Our Dogs, check the sleeping George along his photo's upper edge
     and Milo in a play bow at the lower right of his. Keep photo edges and
     captions aligned. Check three Zs and three wag marks independently.
-  - Hover on the welcome, daycare, boarding, George, Milo, peeking, farewell,
+  - Compare the visible size of the playing and sleeping pairs. Check that
+    the Zs stay aligned and the replay areas remain the same size.
+  - Hover on the welcome, daycare, boarding, George, Milo, peeking, gallery,
     missing-page and new receipt drawings in `e2e/motion.pw.ts`. Verify one
   response per entry. Hold the primary mouse button over each after it settles.
   Look for immediate ink before release, without a second play on click. Check
@@ -167,11 +169,12 @@ tests. Use simulated notifications and calendar writes for submission tests.
     Reverse Tab quickly across the boarding pair and the next link. Tap the
     exposed drawing when the sticky header obscures its top edge.
   - Check that Before You Book has only its heading and three visible questions
-    and answers, with no artwork or replay control. The walking pair clears
-    every footer link. The peeking pair is the only illustration
+    and answers, with no artwork or replay control. The footer keeps its
+    wordmark and three links without an illustration or replay button.
+    The peeking pair is the only illustration
     at Contact. Keep it centered at the left edge of the resizable text
-    field without changing typed text or submitting the form. Keep the
-    footer drawing on the homepage only. A missing page must return HTTP 404,
+    field without changing typed text or submitting the form.
+    A missing page must return HTTP 404,
     show the sniffing pair and lead home. Verify these states before release
     and repeat read-only checks on the public domain.
 - For a single date check the tilted caramel paw with an upright cream number.

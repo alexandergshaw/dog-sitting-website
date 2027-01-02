@@ -1,13 +1,12 @@
 "use client";
 
 import Image from "next/image";
-import { usePathname } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { illustrate } from "./illustration-motion";
 
 const sizes = {
   welcome: [420, 242], daycare: [576, 288], boarding: [576, 284], delivery: [320, 299],
-  farewell: [468, 234], trail: [960, 320],
+  trail: [960, 320],
   peek: [340, 544], george: [660, 220], milo: [540, 360], gallery: [320, 310],
 };
 const labels = {
@@ -19,7 +18,6 @@ const labels = {
   george: "Play George’s sleepy Z’s",
   milo: "Play Milo’s tail wag",
   gallery: "Play George’s curious sniff",
-  farewell: "Play George’s goodbye wag",
   trail: "Play George’s sniffing marks",
 };
 const preference = () => window.matchMedia?.("(prefers-reduced-motion: no-preference)");
@@ -96,10 +94,6 @@ function Streak({ dog, d }: { dog: "george" | "milo"; d: string }) {
   </g>;
 }
 
-export function FooterIllustration() {
-  return usePathname() === "/" ? <DenIllustration scene="farewell" /> : null;
-}
-
 // Coordinates follow the original drawings. Only these strokes ever move.
 export function DenIllustration({ scene, replay = true }: { scene: keyof typeof sizes; replay?: boolean }) {
   const enabled = useSyncExternalStore(subscribe, canReplay, () => false);
@@ -158,10 +152,6 @@ export function DenIllustration({ scene, replay = true }: { scene: keyof typeof 
       fill="none" stroke="#a34b1b" strokeWidth="10" strokeLinecap="round">
       <path data-ink="flick" d="M44 150l-24 -17" />
       <path data-ink="flick" d="M62 119l-14 -33" />
-    </svg>}
-    {scene === "farewell" && <svg aria-hidden="true" viewBox="0 0 468 234" fill="none" strokeLinecap="round">
-      <Streak dog="george" d="M51 96q2 -18 15 -29" />
-      <Streak dog="george" d="M25 124q-4 -18 3 -32" />
     </svg>}
     {scene === "gallery" && <svg aria-hidden="true" viewBox="0 0 320 310"
       fill="none" stroke="#96471f" strokeWidth="8" strokeLinecap="round">

@@ -181,23 +181,6 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .missing-page .den-scene { width: min(100%, 23.75rem); margin: 0 auto 1.5rem; }
 .missing-page h1 { font-size: clamp(2.125rem, 4vw, 3.125rem); margin-block: 1rem .75rem; }
 .missing-page .button { margin-top: 1.5rem; }
-.contact-layout > div { container: contact / inline-size; }
-.contact-methods {
-  --letter-width: min(40%, 12.375rem);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) min(var(--letter-width), max(0px, 100% - 13rem));
-  gap: .75rem;
-}
-.contact-methods a { max-width: 100%; overflow-wrap: anywhere; }
-.contact-methods .den-scene { align-self: end; margin-bottom: .8rem; }
-@media (max-width: 760px) {
-  .contact-methods { --letter-width: min(33%, 9rem); }
-  .contact-methods .den-scene { align-self: start; margin: 1.5rem 0 0; }
-}
-@container contact (width < 17rem) {
-  .contact-methods { grid-template-columns: minmax(0, 1fr); }
-  .contact-methods .den-scene { display: none; }
-}
 .contact-checklist { margin-top: .9rem; }
 .contact-checklist a { overflow-wrap: anywhere; }
 .contact-text-link { display: flex; flex-wrap: wrap; column-gap: .35rem; }

@@ -15,8 +15,6 @@ const cues = {
     opacity: [0, 1, 1, 0], offsets: [0, .22, .62, 1] },
   ball: { duration: 290, poses: ["translateY(8px) scale(.55)", "scale(1.08)", "none", "translateY(-6px)"],
     opacity: [0, 1, 1, 0] },
-  glint: { duration: 420, poses: ["translateY(4px) scale(.55)", "none", "none", "translateY(-4px) scale(.9)"],
-    opacity: [0, 1, 1, 0] },
   sniff: { duration: 465, poses: ["translate(-4px,-2px) scale(.75)", "none", "translate(2px,1px)", "translate(5px,3px) scale(.8)"],
     opacity: [0, 1, 1, 0] },
   wag: { duration: 350, poses: ["rotate(-12deg) scale(.65)", "rotate(6deg)", "none", "rotate(9deg) scale(.85)"],

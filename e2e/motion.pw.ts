@@ -96,7 +96,7 @@ test('Hover is once per visit and primary press plays before release without a s
   await page.goto('/', { waitUntil: 'networkidle' });
   for (const [scene, cue, batch] of [
     ['welcome', 'blink', 1], ['daycare', 'ball', 3], ['boarding', 'doze', 3],
-    ['listening', 'flick', 3], ['contact', 'glint', 3], ['peek', 'flick', 2], ['farewell', 'wag', 2],
+    ['listening', 'flick', 3], ['peek', 'flick', 2], ['farewell', 'wag', 2],
   ] as const) {
     const art = page.locator('[data-scene=' + scene + ']');
     const play = art.getByRole('button');
@@ -161,7 +161,7 @@ test('New artwork leaves answers, contact controls and footer links usable on sm
       const rect = (el: Element) => el.getBoundingClientRect();
       const controls = Array.from(document.querySelectorAll(
         '#contact a, #contact-message, .contact-form :is(label, p, .button), .site-footer a, .visit-questions dl'));
-      const scenes = Array.from(document.querySelectorAll('.questions-heading, .contact-methods, .contact-form, .footer-inner'));
+      const scenes = Array.from(document.querySelectorAll('.questions-heading, .contact-form, .footer-inner'));
       const available = scenes.every(section => {
         const r = rect(section.querySelector('.care-art-play')!);
         return r.width >= 24 && r.height >= 24 && controls.every(control => {
@@ -177,12 +177,11 @@ test('New artwork leaves answers, contact controls and footer links usable on sm
     });
     expect(layout, String(width)).toEqual({ available: true, centered: true, unbroken: true, overflow: false });
   }
-  await page.locator('[data-scene=contact] button').press('Space');
-  await expect.poll(() => names(page)).toEqual(Array(3).fill('guest-glint'));
+  await expect(page.locator('#contact .den-scene')).toHaveCount(1);
   const peek = page.locator('[data-scene=peek] button');
   await expect(peek).toHaveAttribute('type', 'button');
   await peek.press('Enter');
-  await expect.poll(() => names(page)).toEqual([...Array(3).fill('guest-glint'), 'guest-flick', 'guest-flick']);
+  await expect.poll(() => names(page)).toEqual(['guest-flick', 'guest-flick']);
   for (const requested of [320, 80]) {
     await message.evaluate((el, height) => { el.style.height = height + 'px'; }, requested);
     const drawing = (await peek.boundingBox())!;

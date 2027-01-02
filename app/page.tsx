@@ -108,19 +108,14 @@ export default async function HomePage() {
         <div className="site-wrap public-columns contact-layout content-section">
           <div>
             <h2 id="contact-title">Contact Alex and Sarah</h2>
-            <div className="contact-methods">
-              <div>
-                <aside className="contact-checklist">
-                  <h3>Email</h3>
-                  <a className="text-link" href={`mailto:${contactEmail}`}>{contactEmail}</a>
-                </aside>
-                <a className="text-link contact-text-link" href={contactPhone.sms}>
-                  Text Us <span>{contactPhone.display}</span>
-                </a>
-                <a className="text-link" href="#availability">Request Care</a>
-              </div>
-              <DenIllustration scene="contact" />
-            </div>
+            <aside className="contact-checklist">
+              <h3>Email</h3>
+              <a className="text-link" href={`mailto:${contactEmail}`}>{contactEmail}</a>
+            </aside>
+            <a className="text-link contact-text-link" href={contactPhone.sms}>
+              Text Us <span>{contactPhone.display}</span>
+            </a>
+            <a className="text-link" href="#availability">Request Care</a>
           </div>
           <ContactForm />
         </div>

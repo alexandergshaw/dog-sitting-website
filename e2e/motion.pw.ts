@@ -92,6 +92,37 @@ test('Deliberate links introduce each service and greet guests at the calendar o
     'guest-flick', 'guest-flick', 'guest-flick']);
 });
 
+test('Hover is once per visit and primary press plays before release without a second click replay', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  for (const [scene, cue] of [['welcome', 'blink'], ['daycare', 'tug'], ['boarding', 'doze']]) {
+    const art = page.locator('[data-scene=' + scene + ']');
+    const play = art.getByRole('button');
+    await page.mouse.move(2, 2);
+    await play.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const count = async () => (await names(page)).filter(n => n === 'guest-' + cue).length;
+    const batch = scene === 'welcome' ? 1 : scene === 'daycare' ? 2 : 3;
+    const finished = () => expect.poll(() => art.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+    await play.hover();
+    await expect.poll(count).toBe(batch);
+    await finished();
+    await play.hover({ position: { x: 6, y: 6 } });
+    await page.mouse.down();
+    await expect.poll(count).toBe(2 * batch);
+    await page.mouse.up();
+    await finished();
+    expect(await count()).toBe(2 * batch);
+    await play.press('Enter');
+    await expect.poll(count).toBe(3 * batch);
+    await expect(play).toBeFocused();
+    await finished();
+    await page.mouse.move(2, 2);
+    await play.hover();
+    await expect.poll(count).toBe(4 * batch);
+  }
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('.calendar-day[aria-pressed=true]')).toHaveCount(0);
+});
+
 test('Service drawings replay independently without choosing a service or moving the links', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#services', { waitUntil: 'networkidle' });
@@ -394,6 +425,18 @@ test('Mobile receipt leaves three brief prints only after a new request', async 
   await expect.poll(() => heading.evaluate(e => e.getAnimations({ subtree: true }).length)).toBe(0);
   await expect(prints.last()).toHaveCSS('opacity', '0');
   expect(await heading.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  const receiptArt = page.locator('[data-scene=delivery]');
+  await receiptArt.getByRole('button').hover();
+  const letters = async () => (await names(page)).filter(id => id === 'guest-letter').length;
+  await expect.poll(letters).toBe(2);
+  await expect.poll(() => receiptArt.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.mouse.down();
+  await expect.poll(letters).toBe(3);
+  await page.mouse.up();
+  await expect.poll(() => receiptArt.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+  expect(await letters()).toBe(3);
+  expect((await names(page)).filter(id => id === 'guest-print')).toHaveLength(3);
+  await expect(heading).toHaveAccessibleDescription(/Maple is pending/);
 });
 
 test('Unsupported animation never blocks a booking or keyboard focus', async ({ page }) => {

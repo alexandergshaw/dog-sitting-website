@@ -258,7 +258,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
             <BookingIcon name="paw" /><BookingIcon name="paw" /><BookingIcon name="paw" />
           </span>}
         </h3>
-        <DenIllustration scene="delivery" />
+        <DenIllustration scene="delivery" replay={receipt.status === "requested"} />
       </div>
       <p>{label} · {dates}{dogs > 1 && ` · ${dogs} dogs`}</p>
       {stay.visits && !stay.ongoing && stay.visits.length > 12 ? <details className="booking-visit-list">

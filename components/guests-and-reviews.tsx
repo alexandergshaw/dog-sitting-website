@@ -23,8 +23,8 @@ export function GuestsAndReviews({ photos, reviews }: { photos: Photo[]; reviews
           </div>
         </section>}
         {photos.length > 0 && <section id="guest-photos" tabIndex={-1} className="guest-gallery" aria-labelledby="guest-title">
-          <header className="guest-header">
-            <div>
+          <header className="guest-header" dir="ltr">
+            <div dir="auto">
               <h2 id="guest-title">Our Guests</h2>
               <a className="text-link" href={roverUrl}>More Photos on Rover</a>
             </div>

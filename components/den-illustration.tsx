@@ -8,7 +8,7 @@ import { illustrate } from "./illustration-motion";
 const sizes = {
   welcome: [420, 242], daycare: [576, 288], boarding: [576, 284], delivery: [320, 299],
   farewell: [468, 234], trail: [960, 320],
-  peek: [340, 544], george: [660, 220], milo: [540, 360],
+  peek: [340, 544], george: [660, 220], milo: [540, 360], gallery: [320, 310],
 };
 const labels = {
   welcome: "Play Milo’s welcome blink",
@@ -18,6 +18,7 @@ const labels = {
   peek: "Play George and Milo’s peeking marks",
   george: "Play George’s sleepy Z’s",
   milo: "Play Milo’s tail wag",
+  gallery: "Play George’s curious sniff",
   farewell: "Play George’s goodbye wag",
   trail: "Play George’s sniffing marks",
 };
@@ -161,6 +162,11 @@ export function DenIllustration({ scene, replay = true }: { scene: keyof typeof 
     {scene === "farewell" && <svg aria-hidden="true" viewBox="0 0 468 234" fill="none" strokeLinecap="round">
       <Streak dog="george" d="M51 96q2 -18 15 -29" />
       <Streak dog="george" d="M25 124q-4 -18 3 -32" />
+    </svg>}
+    {scene === "gallery" && <svg aria-hidden="true" viewBox="0 0 320 310"
+      fill="none" stroke="#96471f" strokeWidth="8" strokeLinecap="round">
+      <path data-ink="sniff" d="M-16 7q-20 3 -31 -15" />
+      <path data-ink="sniff" d="M-11 33q-30 8 -49 -6" />
     </svg>}
     {scene === "trail" && <svg aria-hidden="true" viewBox="0 0 960 320"
       fill="none" stroke="#96471f" strokeWidth="7" strokeLinecap="round">

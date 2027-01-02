@@ -96,7 +96,7 @@ test('Hover is once per visit and primary press plays before release without a s
   await page.goto('/', { waitUntil: 'networkidle' });
   for (const [scene, cue, batch] of [
     ['welcome', 'blink', 1], ['daycare', 'ball', 3], ['boarding', 'doze', 3],
-    ['peek', 'flick', 2], ['farewell', 'wag', 2],
+    ['gallery', 'sniff', 2], ['peek', 'flick', 2], ['farewell', 'wag', 2],
   ] as const) {
     const art = page.locator('[data-scene=' + scene + ']');
     const play = art.getByRole('button');
@@ -135,6 +135,16 @@ test('Resident drawings respond independently and stay on the edges of the right
   }));
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 844 });
+    const gallery = page.getByRole('region', { name: 'Our Guests' });
+    const watcher = gallery.getByRole('button', { name: 'Play George’s curious sniff' });
+    const dog = (await watcher.boundingBox())!;
+    const header = (await gallery.locator('header').boundingBox())!;
+    expect(dog.x + dog.width).toBeCloseTo(header.x + header.width, 0);
+    for (const item of [gallery.getByRole('heading'), gallery.getByRole('link')]) {
+      const bounds = (await item.boundingBox())!;
+      expect(bounds.x + bounds.width).toBeLessThan(dog.x);
+    }
+    expect(dog.y + dog.height).toBeLessThan((await gallery.getByRole('list').boundingBox())!.y);
     const [george, milo] = await frames();
     expect(Math.abs(george[1] - milo[1])).toBeLessThan(1);
     expect(Math.abs(george[3] - milo[3])).toBeLessThan(1);

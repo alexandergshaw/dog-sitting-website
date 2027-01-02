@@ -1,4 +1,5 @@
 import { SitePhoto } from "@/components/site-photo";
+import { DenIllustration } from "@/components/den-illustration";
 import { roverUrl } from "@/lib/site";
 import type { PublicQuote } from "@/lib/public-quotes";
 import type { Photo } from "@/lib/site-photos";
@@ -23,8 +24,11 @@ export function GuestsAndReviews({ photos, reviews }: { photos: Photo[]; reviews
         </section>}
         {photos.length > 0 && <section id="guest-photos" tabIndex={-1} className="guest-gallery" aria-labelledby="guest-title">
           <header className="guest-header">
-            <h2 id="guest-title">Our Guests</h2>
-            <a className="text-link" href={roverUrl}>More Photos on Rover</a>
+            <div>
+              <h2 id="guest-title">Our Guests</h2>
+              <a className="text-link" href={roverUrl}>More Photos on Rover</a>
+            </div>
+            <DenIllustration scene="gallery" />
           </header>
           <ul className="guest-photos" aria-label="Guest Dog Photos">
             {photos.map((photo) => (

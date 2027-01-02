@@ -230,7 +230,7 @@ export async function notifyGuestOfApproval(id: string) {
       ...(request.channel || declined ? [{ heading: "Request " + bookingReference(request.id), lines: declined ?
         ["We couldn’t accept this request for " + bookingDateSummary(request) + "."] : [] }] : []),
       ...(declined ? [] : cancelled ? [{ heading: "Calendar Update", lines: ["If you added the handoffs to your calendar, remove those events."] }] :
-        [{ heading: email.photoLayout === "exact-times" ? "Drop-off and Pickup" : "Your Handoff Windows",
+        [{ heading: email.photoLayout === "exact-times" || email.photoLayout === "milo" ? "Drop-off and Pickup" : "Your Handoff Windows",
           lines: handoffLines(request, details), action: calendarAction }]),
       ...(email.note ? [{ heading: "A Note From Alex and Sarah", lines: [email.note] }] : []),
       ...(payment ? [payment] : []),

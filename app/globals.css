@@ -190,6 +190,11 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .dog-card figcaption span { color: var(--muted); font-size: .8rem; }
 
 .guest-header { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: .35rem 1rem; margin-bottom: 1.15rem; }
+.guest-gallery .guest-header { grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.5rem; overflow-wrap: anywhere; }
+.guest-gallery .text-link { margin-top: .35rem; max-width: 100%; }
+.guest-gallery .den-scene { width: clamp(62px, 18vw, 88px); }
+.guest-gallery .den-illustration { transform: scaleX(-1); }
+.guest-gallery .den-scene > svg { overflow: visible; }
 .guest-photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(.5rem, 1.55vw, 1.2rem); margin: 0; padding: 0; list-style: none; }
 .guest-photos figure { min-width: 0; margin: 0; }
 .guest-photo-frame { position: relative; overflow: hidden; aspect-ratio: 1; background: #ddd6c9; }

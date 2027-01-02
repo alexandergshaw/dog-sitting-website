@@ -145,7 +145,10 @@ outbound HTML, subject, plain text, reply address and attachment presence.
 | Customer | Free care, quote later, declined request, updated times and cancellation. Verify that no payment link remains and that only applicable calendar actions appear. |
 
 Each message opens in a separate document. The browser can load only the
-expected logo, photograph and icons from local files. The tests verify the
+expected logo, illustration, photograph and icons from local files.
+New approvals place Milo above the deck photo. Check the fallback without
+transforms or images and keep updated, cancelled and declined messages
+free of the welcome artwork. The tests verify the
 generated booking reference and admin check time before substituting fixed
 display values. They check link targets without following them. No mail is
 delivered. These are Chromium renderings of HTML before inbox processing.

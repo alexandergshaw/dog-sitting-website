@@ -635,6 +635,7 @@ describe("private booking request queue", () => {
     expect(payload.html).toMatch(/Pickup<\/td>[\s\S]*?<strong>5:00 PM<\/strong>\s*<\/td>/);
     expect(payload.text).toContain("Drop-off · 1:00 PM\nPickup · 5:00 PM");
     expect(payload.html).toContain("Daycare · Tue, Dec 15, 2026");
+    expect(payload.html).toContain('src="https://omahadogden.com/email/milo.png" alt=""');
     expect(payload.html).toContain('src="https://omahadogden.com/email/george-and-milo.jpg"');
     expect(payload.html).toMatch(/Drop-off<\/td>[\s\S]*?<\/tr>\s*<tr>\s*<td[^>]*>Pickup<\/td>/);
     expect(payload.html).toMatch(/Add to Calendar[\s\S]*A Note From Alex and Sarah[\s\S]*Pay with Venmo/);
@@ -655,7 +656,7 @@ describe("private booking request queue", () => {
     expect(fetchMock.mock.calls[1][1].body).toBe(options.body);
   });
 
-  it.each([undefined, true])("keeps pre-rollout retries on the original layout with photoLayout=%s", async (photoLayout) => {
+  it.each([undefined, true, "exact-times"] as const)("keeps pre-rollout retries on the original layout with photoLayout=%s", async (photoLayout) => {
     vi.stubEnv("DOG_DEN_ADMIN_ACCESS_KEY", "fixture");
     vi.stubEnv("RESEND_API_KEY", "fixture");
     vi.stubEnv("DOG_DEN_BOOKING_FROM", "bookings@example.com");
@@ -668,6 +669,13 @@ describe("private booking request queue", () => {
     } }] };
     await retryGuestConfirmations();
     const message = JSON.parse(send.mock.calls[0][1].body);
+    expect(message.html).not.toContain("/email/milo.png");
+    if (photoLayout === "exact-times") {
+      expect(message.html).toContain("george-and-milo.jpg");
+      expect(message.html).toContain('aria-label="Drop-off and Pickup"');
+      expect(message.text).not.toMatch(/window/i);
+      return;
+    }
     if (photoLayout) {
       expect(message.html).toContain("george-and-milo.jpg");
       expect(message.html).toContain('aria-label="Your Handoff Windows"');

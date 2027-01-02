@@ -81,6 +81,9 @@ main:has(.home-opening) :is(h1, h2, h3) { hyphens: auto; overflow-wrap: anywhere
 .hero .actions { margin-top: 1rem; }
 .hero-review { grid-area: reviews; padding-inline-start: .75rem; border-inline-start: 2px solid #cf8b48; max-width: 34rem; overflow-wrap: anywhere; }
 .hero-review blockquote { margin: 0; font-size: .93rem; }
+@container site (width >= 47.5rem) {
+  .hero-review { padding-block: .75rem; }
+}
 .hero-swipe { touch-action: pan-y pinch-zoom; }
 .hero-carousel-bar, .hero-carousel-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .hero-carousel-bar { gap: .35rem .85rem; margin-top: .35rem; }

@@ -98,7 +98,6 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
   useEffect(() => {
     const target = heading.current;
     if (!stayIdentity || !target) return;
-    if (receipt) target.focus({ preventScroll: true });
     // Let the newly mounted heading and description reach the accessibility
     // tree before focusing. Never pull focus back from someone who moved on.
     const previous = document.activeElement;
@@ -107,10 +106,11 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
       frame = requestAnimationFrame(() => {
         if (document.activeElement !== previous || heading.current !== target) return;
         if (receipt) {
-          // Wait for the shorter receipt to replace the form. An in-flight
-          // scroll to Send Request can otherwise leave it under the header.
+          // Finish positioning the new card before handing off focus. A
+          // later scroll would override the guest's next navigation action.
           const card = target.closest(".booking-receipt") ?? target;
           card.scrollIntoView({ block: "start", behavior: "instant" });
+          target.focus({ preventScroll: true });
           return;
         }
         if (window.matchMedia("(max-width: 540px)").matches) {

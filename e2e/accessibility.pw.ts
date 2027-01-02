@@ -39,7 +39,14 @@ for (const width of [390, 1280]) {
     await guestAudit(page, 'correction');
     await page.locator('input[name=customerPhone]').clear();
     await send.press('Enter');
-    await expect(page.locator('#booking-receipt-title')).toBeFocused();
+    const receipt = page.locator('#booking-receipt-title');
+    await expect(receipt).toBeFocused();
+    // The guest can navigate away as soon as focus arrives. Do not wait for a later scroll.
+    expect(await receipt.evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      const header = document.querySelector('#site-header')!.getBoundingClientRect();
+      return bounds.top >= header.bottom && bounds.bottom <= innerHeight;
+    })).toBe(true);
     await guestAudit(page, 'receipt');
     await button(page, 'Save for Next Time').press('Enter');
     await button(page, 'Request Another Booking').press('Enter');

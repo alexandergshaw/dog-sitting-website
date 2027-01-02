@@ -211,7 +211,6 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 /* Keep the pair against the field edge even when the guest resizes it. */
 .contact-form .den-scene { grid-area: 2 / 1; align-self: center; }
 .contact-form .den-illustration { transform: scaleX(-1); }
-.contact-form textarea { grid-row: 2; min-width: 0; resize: vertical; }
 @media (max-width: 760px) {
   .contact-form { grid-template-columns: clamp(4rem, 21vw, 5.125rem) minmax(0, 1fr); }
 }
@@ -220,7 +219,18 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
   .contact-form .den-scene { display: none; }
 }
 .contact-form label { font-weight: 640; }
-.contact-form textarea { width: 100%; min-height: 8rem; padding: .7rem .85rem; border: 1px solid var(--control-border); border-radius: .18rem; background: var(--white); }
+.contact-form textarea {
+  grid-row: 2;
+  width: 100%;
+  min-width: 0;
+  /* The shared grid row is always at least as tall as the illustration. */
+  min-height: max(8rem, 100%);
+  resize: vertical;
+  padding: .7rem .85rem;
+  border: 1px solid var(--control-border);
+  border-radius: .18rem;
+  background: var(--white);
+}
 .contact-form textarea:focus-visible, .contact-form button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .contact-form p { color: var(--muted); font-size: .85rem; }
 .contact-form [role="alert"], .booking-details-form [role="alert"] { color: var(--error); }

@@ -179,14 +179,17 @@ test('New artwork leaves answers, contact controls and footer links usable on sm
   }
   await page.locator('[data-scene=contact] button').press('Space');
   await expect.poll(() => names(page)).toEqual(Array(3).fill('guest-glint'));
-  await message.evaluate(el => { el.style.height = '320px'; });
   const peek = page.locator('[data-scene=peek] button');
   await expect(peek).toHaveAttribute('type', 'button');
   await peek.press('Enter');
   await expect.poll(() => names(page)).toEqual([...Array(3).fill('guest-glint'), 'guest-flick', 'guest-flick']);
-  const drawing = (await peek.boundingBox())!;
-  const field = (await message.boundingBox())!;
-  expect(Math.abs(drawing.y + drawing.height / 2 - field.y - field.height / 2)).toBeLessThan(1);
+  for (const requested of [320, 80]) {
+    await message.evaluate((el, height) => { el.style.height = height + 'px'; }, requested);
+    const drawing = (await peek.boundingBox())!;
+    const field = (await message.boundingBox())!;
+    expect(field.height).toBeGreaterThanOrEqual(Math.max(requested, drawing.height) - 1);
+    expect(Math.abs(drawing.y + drawing.height / 2 - field.y - field.height / 2)).toBeLessThan(1);
+  }
   await expect(message).toHaveValue('Can we meet on Saturday?');
   await expect(page.getByRole('button', { name: 'Open Email Draft' })).toBeEnabled();
   await expect(page).toHaveURL('/');

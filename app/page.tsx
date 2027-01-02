@@ -3,7 +3,6 @@ import { Fragment, type ReactNode } from "react";
 import { AvailabilityCalendar } from "@/components/availability-calendar";
 import { CareOptions } from "@/components/care-options";
 import { ContactForm } from "@/components/contact-form";
-import { DenIllustration } from "@/components/den-illustration";
 import { GuestsAndReviews } from "@/components/guests-and-reviews";
 import { HeroPhotos, HeroReviews } from "@/components/hero-carousels";
 import { MeetTheDogs } from "@/components/meet-the-dogs";
@@ -90,10 +89,7 @@ export default async function HomePage() {
           </section>
         </div>
         <section className="site-wrap visit-questions" aria-labelledby="visit-questions-title">
-          <div className="questions-heading">
-            <h3 id="visit-questions-title">Before You Book</h3>
-            <DenIllustration scene="listening" />
-          </div>
+          <h3 id="visit-questions-title">Before You Book</h3>
           <dl>
             <div><dt>What Size Dogs Do You Accept?</dt><dd>{dogSizePolicy}</dd></div>
             <div><dt>Can I Meet You First?</dt><dd>Send us a message to arrange a visit at our home.</dd></div>

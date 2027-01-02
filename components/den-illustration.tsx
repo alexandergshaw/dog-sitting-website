@@ -7,7 +7,7 @@ import { illustrate } from "./illustration-motion";
 
 const sizes = {
   welcome: [420, 242], daycare: [576, 288], boarding: [576, 284], delivery: [320, 299],
-  listening: [288, 192], farewell: [468, 234], trail: [960, 320],
+  farewell: [468, 234], trail: [960, 320],
   peek: [340, 544],
 };
 const labels = {
@@ -15,7 +15,6 @@ const labels = {
   daycare: "Play George and Milo’s tail wags and tennis ball sparkle",
   boarding: "Play George and Milo’s sleepy Z’s",
   delivery: "Play the envelope heart",
-  listening: "Play Milo’s listening marks",
   peek: "Play George and Milo’s peeking marks",
   farewell: "Play George’s goodbye wag",
   trail: "Play George’s sniffing marks",
@@ -135,12 +134,6 @@ export function DenIllustration({ scene, replay = true }: { scene: keyof typeof 
       <path data-ink="doze" d="M54 103l22 -3 -18 24 22 -3" />
       <path data-ink="doze" d="M23 53l28 4 -30 22 28 4" />
       <path data-ink="doze" d="M72 22l32 -5 -28 37 34 -5" />
-    </svg>}
-    {scene === "listening" && <svg aria-hidden="true" viewBox="0 0 288 192"
-      fill="none" stroke="#b95923" strokeWidth="8" strokeLinecap="round">
-      <path data-ink="flick" d="M205 43l-4 -14" />
-      <path data-ink="flick" d="M220 40l6 -22" />
-      <path data-ink="flick" d="M235 49l13 -11" />
     </svg>}
     {scene === "peek" && <svg aria-hidden="true" viewBox="0 0 340 544"
       fill="none" stroke="#a34b1b" strokeWidth="10" strokeLinecap="round">

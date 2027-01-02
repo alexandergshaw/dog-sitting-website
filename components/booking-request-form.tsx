@@ -109,7 +109,8 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
         if (receipt) {
           // Wait for the shorter receipt to replace the form. An in-flight
           // scroll to Send Request can otherwise leave it under the header.
-          target.scrollIntoView({ block: "start", behavior: "instant" });
+          const card = target.closest(".booking-receipt") ?? target;
+          card.scrollIntoView({ block: "start", behavior: "instant" });
           return;
         }
         if (window.matchMedia("(max-width: 540px)").matches) {

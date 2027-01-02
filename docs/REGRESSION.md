@@ -3,6 +3,13 @@
 Record verified application behavior here as the site changes. Include the
 scenario, the command or observation that checked it, and any coverage gaps.
 
+## Opening photo
+
+The deck photo in the first slide shows George and Milo in separate chairs.
+Keep the existing deck selection key for saved placements. George's solo photo
+remains selectable in admin. Check the first photo, caption and navigation in
+`e2e/motion.pw.ts`, then verify the crop on narrow phones and wide screens.
+
 ## Public review quotes
 
 The opening carousel, its spoken updates and the Customer Reviews section show

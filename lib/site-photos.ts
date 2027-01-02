@@ -9,7 +9,8 @@ export type PhotoLibrary = {
 };
 
 export const defaultPhotos: Photo[] = [
-  { id: "george-on-deck", src: "/dogs/george-on-deck.webp", alt: "George, our Basset Hound, resting in a wicker chair on the deck", caption: "George on the deck at our home in Elkhorn.", focalPoint: "50% 43%" },
+  { id: "george-on-deck", src: "/dogs/george-and-milo.webp", alt: "George and Milo resting in two wicker chairs on the sunny deck", caption: "George and Milo on the deck.", focalPoint: "50% 30%" },
+  { id: "george-solo-on-deck", src: "/dogs/george-on-deck.webp", alt: "George, our Basset Hound, resting in a wicker chair on the deck", caption: "George on the deck at our home in Elkhorn.", focalPoint: "50% 43%" },
   { id: "george", src: "/dogs/george.webp", alt: "George, a brown-and-white Basset Hound, lying in the grass", caption: "George in the yard.", focalPoint: "50% 36%" },
   { id: "milo", src: "/dogs/milo.webp", alt: "Milo, a small white Maltese, standing on a cream cushion", caption: "Milo on his cushion.", focalPoint: "50% 33%" },
   { id: "guest-on-deck", src: "/dogs/guest-on-deck.webp", alt: "A small black-and-gray dog looking up from the deck", caption: "A guest out on the deck.", focalPoint: "65% 52%" },

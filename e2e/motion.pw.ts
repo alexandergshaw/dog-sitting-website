@@ -60,9 +60,13 @@ test('Deliberate links introduce each service and greet guests at the calendar o
   await expect.poll(() => names(page)).toContain('guest-doze');
   const serviceCues = await cues(page);
   expect(serviceCues.filter(c => c.id === 'guest-tug')).toHaveLength(2);
-  expect(serviceCues.filter(c => c.id === 'guest-wag').map(c => c.delay)).toEqual([135, 180, 225, 270]);
-  expect(serviceCues.filter(c => c.id === 'guest-doze').map(c => c.delay)).toEqual([600, 735, 870]);
-  expect(serviceCues.every(c => c.ink && c.tag === 'path')).toBe(true);
+  expect(serviceCues.filter(c => c.id === 'guest-wag').map(c => c.delay)).toEqual([135, 180, 225, 270, 315, 360]);
+  expect(serviceCues.filter(c => c.id === 'guest-doze').map(c => c.delay)).toEqual([710, 845, 980]);
+  expect(serviceCues.every(c => c.ink && c.tag === (c.id === 'guest-doze' ? 'path' : 'g'))).toBe(true);
+  for (const [dog, color] of [['george', '#f3e0c9'], ['milo', '#cb6c31']]) {
+    const marks = page.locator('[data-ink=wag][data-dog=' + dog + '] path:last-child');
+    expect(await marks.evaluateAll(paths => paths.map(p => p.getAttribute('stroke')))).toEqual([color, color, color]);
+  }
   await request.press('Enter');
   await expect.poll(() => names(page)).toContain('guest-blink');
   await expect(page.locator('.calendar-welcome')).toBeInViewport({ ratio: .95 });
@@ -93,7 +97,7 @@ test('Service drawings replay independently without choosing a service or moving
   expect((await cues(page)).map(c => c.delay)).toEqual([40, 175, 310]);
   await wag.click();
   await expect.poll(() => names(page)).toContain('guest-wag');
-  expect((await names(page)).slice(3)).toEqual(['guest-tug', 'guest-tug', ...Array(4).fill('guest-wag')]);
+  expect((await names(page)).slice(3)).toEqual(['guest-tug', 'guest-tug', ...Array(6).fill('guest-wag')]);
   await expect.poll(() => page.locator('.care-picture').evaluateAll(nodes =>
     nodes.flatMap(node => node.getAnimations({ subtree: true })).length)).toBe(0);
   expect(await positions()).toEqual(before);
@@ -102,7 +106,7 @@ test('Service drawings replay independently without choosing a service or moving
   await expect(page.locator('.care-art-play')).toHaveCount(0);
   await page.getByRole('link', { name: 'Request Boarding' }).press('Enter');
   await expect(button(page, /Overnight Boarding/)).toHaveAttribute('aria-pressed', 'true');
-  expect(await names(page)).toHaveLength(9);
+  expect(await names(page)).toHaveLength(11);
 });
 
 test('A guest gets a single paw on a successful copy, never on manual fallback', async ({ page }) => {

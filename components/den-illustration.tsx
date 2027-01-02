@@ -2,6 +2,17 @@ import Image from "next/image";
 
 const sizes = { welcome: [420, 242], daycare: [576, 265], boarding: [576, 270], delivery: [320, 299] };
 
+// Each dog borrows the other's coat color. A fine edge keeps the cream on
+// George's side visible against the equally light background.
+function Streak({ dog, d, cue = "wag" }: { dog: "george" | "milo"; d: string; cue?: "wag" | "tug" }) {
+  const cream = dog === "george";
+  const weight = cue === "wag" ? 11 : 7;
+  return <g data-ink={cue} data-dog={dog}>
+    <path d={d} stroke={cream ? "#85522e" : "#934419"} strokeWidth={weight + (cream ? 4.6 : 1.6)} />
+    <path d={d} stroke={cream ? "#f3e0c9" : "#cb6c31"} strokeWidth={weight} />
+  </g>;
+}
+
 // Coordinates follow the original drawings. Only these strokes ever move.
 export function DenIllustration({ scene }: { scene: keyof typeof sizes }) {
   const [width, height] = sizes[scene];
@@ -13,20 +24,22 @@ export function DenIllustration({ scene }: { scene: keyof typeof sizes }) {
         <path d="M290 163 Q293 141 310 155 L316 163 L292 177Z M322 143 Q325 121 345 133 L352 145 L332 157 L323 153Z" fill="#f6e1ca" />
         <path d="M293 166 Q299 171 307 162 M328 147 Q336 151 342 142" stroke="#50301e" strokeWidth="3.9" strokeLinecap="round" />
       </g>
-      <g stroke="#a45021" strokeWidth="6.2" strokeLinecap="round">
+      <g stroke="#cb6c31" strokeWidth="6.2" strokeLinecap="round">
         <path data-ink="flick" d="M318 54 Q314 41 309 35" />
         <path data-ink="flick" d="M343 53 Q346 38 353 26" />
         <path data-ink="flick" d="M365 64 Q375 55 386 52" />
       </g>
     </svg>}
     {scene === "daycare" && <svg viewBox="0 0 576 265" preserveAspectRatio="xMinYMax meet"
-      fill="none" stroke="#a45021" strokeWidth="8" strokeLinecap="round">
-      <path data-ink="tug" d="M339 154 Q337 138 329 126" />
-      <path data-ink="tug" d="M355 155 Q358 143 367 133" />
-      <path data-ink="wag" d="M128 12 Q148 26 144 51" />
-      <path data-ink="wag" d="M160 9 Q175 24 173 40" />
-      <path data-ink="wag" d="M511 94 Q533 78 559 91" />
-      <path data-ink="wag" d="M521 64 Q539 56 553 63" />
+      fill="none" strokeLinecap="round">
+      <Streak dog="george" cue="tug" d="M339 154 Q337 138 329 126" />
+      <Streak dog="milo" cue="tug" d="M355 155 Q358 143 367 133" />
+      <Streak dog="george" d="M131 12 L146 -6" />
+      <Streak dog="george" d="M141 26 L170 16" />
+      <Streak dog="george" d="M140 44 L157 52" />
+      <Streak dog="milo" d="M510 85 L496 68" />
+      <Streak dog="milo" d="M533 76 L535 47" />
+      <Streak dog="milo" d="M555 81 L570 64" />
     </svg>}
     {scene === "boarding" && <svg viewBox="0 0 576 270" preserveAspectRatio="xMinYMax meet"
       fill="none" stroke="#91441e" strokeWidth="7.5" strokeLinecap="round" strokeLinejoin="round">

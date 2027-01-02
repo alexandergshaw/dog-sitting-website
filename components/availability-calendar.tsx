@@ -25,6 +25,16 @@ const defaultChannel: BookingChannel = "text";
 
 const visitPageSize = 120;
 
+function DatePaw() {
+  return <svg className="calendar-paw" aria-hidden="true" focusable="false" viewBox="0 0 100 100">
+    <ellipse cx="12.5" cy="34" rx="9" ry="13" transform="rotate(-20 12.5 34)" />
+    <ellipse cx="34" cy="16" rx="10.5" ry="14" transform="rotate(-10 34 16)" />
+    <ellipse cx="61" cy="15" rx="10" ry="14" transform="rotate(9 61 15)" />
+    <ellipse cx="84" cy="29" rx="10" ry="13" transform="rotate(26 84 29)" />
+    <path d="M48 34 C68 32 68 44 82 52 C105 71 89 95 69 91 Q53 88 38 94 C14 101 3 76 19 59 C31 47 31 37 48 34Z" />
+  </svg>;
+}
+
 export function AvailabilityCalendar({ today, rates, prices, hours }: {
   hours: BookingHours | null;
   today: string;
@@ -462,8 +472,11 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
                     seriesPosition ? `, visit ${seriesPosition} of ${visits.length} in your weekly series` : "";
                   const rangeLabel = rangePosition === "start" ? ", start of your selected range" :
                     rangePosition === "end" ? ", end of your selected range" : contiguous ? ", in your selected range" : "";
-                  const content = <time dateTime={date}>{day}{seriesVisit &&
-                    <span className="calendar-series-mark" aria-hidden="true">↻</span>}</time>;
+                  const paw = edge && !past && !omitted;
+                  const content = <time dateTime={date} className={paw ? "calendar-print" : undefined}>
+                    {paw ? <><DatePaw /><span className="calendar-digit">{day}</span></> : day}
+                    {seriesVisit && <span className="calendar-series-mark" aria-hidden="true">↻</span>}
+                  </time>;
                   return past ? <span className="calendar-day calendar-past" key={date}>{content}</span> :
                     <button className="calendar-day calendar-open" key={date} type="button"
                       aria-current={date === today ? "date" : undefined}

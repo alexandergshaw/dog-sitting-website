@@ -132,10 +132,15 @@ tests. Use simulated notifications and calendar writes for submission tests.
   Existing reduced-motion visual references remain unchanged.
 - Follow Request Care and View Rates with pointer and keyboard. Check for
   one blink and one introduction per visible service. Replay each service
-  drawing separately. Check two rope accents, two arcs per tail and three
+  drawing separately. Check two rope accents, three rays per tail and three
   rising Z’s. Direct entry and scrolling stay still. Reduced motion hides
   both replay controls. A new saved request gets a seal and heart. Follow-up copy shows
   a paw only on success. Leave the manual fallback and status text usable.
+- For a single date check the tilted caramel paw with an upright cream number.
+  For contiguous stays check just two paws and the full-width tan band on
+  interior dates, including weekends and a change of month. A weekly visit
+  has a paw and a repeat mark. Skipping it removes both. Verify system colors
+  still show the selection and focus ring.
 - Check the [interaction plan](loop/interaction-motion.md). The local Chromium
   and WebKit checks cover the following behaviors. Rapid additions leave
   only the newest paw moving. A change to reduced motion cancels the response,

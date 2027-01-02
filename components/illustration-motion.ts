@@ -89,7 +89,7 @@ export function listenForIllustrationLinks() {
     if (href === "#services" || href === "#rates") {
       const together = !played.has("daycare");
       play("daycare");
-      play("boarding", together ? 560 : 0);
+      play("boarding", together ? 670 : 0);
     } else if (href === "#availability" || href === "#availability-daycare" || href === "#availability-boarding") {
       play("welcome");
     }

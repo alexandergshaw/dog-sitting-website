@@ -156,8 +156,8 @@ test('Resident drawings respond independently and stay on the edges of the right
       }
     }
   }
-  const before = await frames();
   await residents.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const before = await frames();
   for (const [name, cue, step] of [['george', 'guest-doze', 135], ['milo', 'guest-wag', 45]] as const) {
     const art = residents.locator('[data-scene=' + name + ']');
     const play = art.getByRole('button');
@@ -177,7 +177,8 @@ test('Resident drawings respond independently and stay on the edges of the right
   }
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(residents.getByRole('button')).toHaveCount(0);
-  expect(await frames()).toEqual(before);
+  // Firefox can vary fractional DOMRect coordinates by ~0.00006 CSS px after scrolling.
+  expect(await frames()).toEqual(before.map(frame => frame.map(value => expect.closeTo(value, 2))));
   await expect(page).toHaveURL('/');
 });
 

@@ -151,14 +151,18 @@ tests. Use simulated notifications and calendar writes for submission tests.
   rising Z’s. Direct entry and scrolling stay still. Reduced motion hides
   all replay controls. A new saved request gets a seal and heart. Follow-up copy shows
   a paw only on success. Leave the manual fallback and status text usable.
-  - Hover on the welcome, daycare, boarding, listening, contact, farewell,
+  - Hover on the welcome, daycare, boarding, listening, contact, peeking, farewell,
     missing-page and new receipt drawings in `e2e/motion.pw.ts`. Verify one
   response per entry. Hold the primary mouse button over each after it settles.
   Look for immediate ink before release, without a second play on click. Check
   touch scroll versus tap, Space and Enter, preference changes, unchanged focus
   and service choices, and no additional requests. Duplicate receipts stay still.
+    Reverse Tab quickly across the listening pair and the next link. Tap the
+    exposed drawing when the sticky header obscures its top edge.
   - Check that Before You Book keeps all answers visible, the envelope leaves
-    typed text intact and the walking pair clears every footer link. Keep the
+    typed text intact and the walking pair clears every footer link. The
+    peeking pair must stay centered at the left edge of the resizable text
+    field without intercepting input or submitting the form. Keep the
     footer drawing on the homepage only. A missing page must return HTTP 404,
     show the sniffing pair and lead home. Verify these states before release
     and repeat read-only checks on the public domain.

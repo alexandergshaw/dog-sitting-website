@@ -47,6 +47,8 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 main:focus { outline: none; }
 section[tabindex="-1"], .booking-service-target { scroll-margin-top: 1rem; }
 html:has(.home-opening) { scroll-behavior: smooth; --site-header-fallback: 5rem; }
+/* Keep keyboard focus in view even if Tab changes direction mid-scroll. */
+html:has(:is(a, button, input, select, textarea, summary):focus-visible) { scroll-behavior: auto; }
 @media (min-height: 560px) {
   html:has(.home-opening) { scroll-padding-top: calc(var(--site-header-height, var(--site-header-fallback)) + .35rem); }
   body:has(.home-opening) .site-header:not([data-tall]) { position: sticky; top: 0; z-index: 5; background: var(--owner-background, var(--paper)); }
@@ -200,13 +202,29 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .contact-checklist a { overflow-wrap: anywhere; }
 .contact-text-link { display: flex; flex-wrap: wrap; column-gap: .35rem; }
 .contact-text-link span { font-weight: 500; }
-.contact-form { display: grid; gap: .4rem; }
+.contact-form {
+  display: grid;
+  grid-template-columns: clamp(4rem, 21vw, 6.75rem) minmax(0, 1fr);
+  row-gap: .4rem;
+}
+.contact-form > * { grid-column: 2; }
+/* Keep the pair against the field edge even when the guest resizes it. */
+.contact-form .den-scene { grid-area: 2 / 1; align-self: center; }
+.contact-form .den-illustration { transform: scaleX(-1); }
+.contact-form textarea { grid-row: 2; min-width: 0; resize: vertical; }
+@media (max-width: 760px) {
+  .contact-form { grid-template-columns: clamp(4rem, 21vw, 5.125rem) minmax(0, 1fr); }
+}
+@container site (width < 20rem) {
+  .contact-form { grid-template-columns: 0 minmax(0, 1fr); }
+  .contact-form .den-scene { display: none; }
+}
 .contact-form label { font-weight: 640; }
 .contact-form textarea { width: 100%; min-height: 8rem; padding: .7rem .85rem; border: 1px solid var(--control-border); border-radius: .18rem; background: var(--white); }
 .contact-form textarea:focus-visible, .contact-form button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .contact-form p { color: var(--muted); font-size: .85rem; }
 .contact-form [role="alert"], .booking-details-form [role="alert"] { color: var(--error); }
-.contact-form button { margin-top: .55rem; cursor: pointer; }
+.contact-form .button { margin-top: .55rem; cursor: pointer; }
 .availability-calendar { min-width: 0; }
 .calendar-heading { background: var(--paper); border-radius: .3rem; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
 .calendar-heading h4 { font-size: 1.06rem; letter-spacing: -.02em; font-weight: 650; }

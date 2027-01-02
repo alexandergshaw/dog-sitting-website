@@ -8,6 +8,7 @@ import { illustrate } from "./illustration-motion";
 const sizes = {
   welcome: [420, 242], daycare: [576, 288], boarding: [576, 284], delivery: [320, 299],
   listening: [288, 192], contact: [600, 300], farewell: [468, 234], trail: [960, 320],
+  peek: [340, 544],
 };
 const labels = {
   welcome: "Play Milo’s welcome blink",
@@ -16,6 +17,7 @@ const labels = {
   delivery: "Play the envelope heart",
   listening: "Play Milo’s listening marks",
   contact: "Play a glint on George and Milo’s envelope",
+  peek: "Play George and Milo’s peeking marks",
   farewell: "Play George’s goodbye wag",
   trail: "Play George’s sniffing marks",
 };
@@ -42,7 +44,7 @@ function Replay({ scene }: { scene: keyof typeof sizes }) {
     clearHover();
     stop.current?.();
   }, []);
-  function play(button?: HTMLButtonElement) {
+  function play(button: HTMLButtonElement) {
     clearHover();
     stop.current?.();
     stop.current = illustrate(scene, undefined, 0, button);
@@ -78,7 +80,7 @@ function Replay({ scene }: { scene: keyof typeof sizes }) {
     }}
     onClick={event => {
       // Keyboard, assistive activation and touch still work on normal activation.
-      if (!event.detail || (!pressed.current && !event.ctrlKey && event.button === 0)) play();
+      if (!event.detail || (!pressed.current && !event.ctrlKey && event.button === 0)) play(event.currentTarget);
       pressed.current = false;
     }} />;
 }
@@ -146,6 +148,11 @@ export function DenIllustration({ scene, replay = true }: { scene: keyof typeof 
       <path data-ink="glint" d="M336 148l-12 -17" />
       <path data-ink="glint" d="M351 141l1 -27" />
       <path data-ink="glint" d="M367 148l14 -17" />
+    </svg>}
+    {scene === "peek" && <svg aria-hidden="true" viewBox="0 0 340 544"
+      fill="none" stroke="#a34b1b" strokeWidth="10" strokeLinecap="round">
+      <path data-ink="flick" d="M44 150l-24 -17" />
+      <path data-ink="flick" d="M62 119l-14 -33" />
     </svg>}
     {scene === "farewell" && <svg aria-hidden="true" viewBox="0 0 468 234" fill="none" strokeLinecap="round">
       <Streak dog="george" d="M51 96q2 -18 15 -29" />

@@ -96,7 +96,7 @@ test('Hover is once per visit and primary press plays before release without a s
   await page.goto('/', { waitUntil: 'networkidle' });
   for (const [scene, cue, batch] of [
     ['welcome', 'blink', 1], ['daycare', 'ball', 3], ['boarding', 'doze', 3],
-    ['listening', 'flick', 3], ['contact', 'glint', 3], ['farewell', 'wag', 2],
+    ['listening', 'flick', 3], ['contact', 'glint', 3], ['peek', 'flick', 2], ['farewell', 'wag', 2],
   ] as const) {
     const art = page.locator('[data-scene=' + scene + ']');
     const play = art.getByRole('button');
@@ -159,8 +159,9 @@ test('New artwork leaves answers, contact controls and footer links usable on sm
     await page.setViewportSize({ width, height: 800 });
     const layout = await page.evaluate(() => {
       const rect = (el: Element) => el.getBoundingClientRect();
-      const controls = Array.from(document.querySelectorAll('#contact a, .contact-form, .site-footer a, .visit-questions dl'));
-      const scenes = Array.from(document.querySelectorAll('.questions-heading, .contact-methods, .footer-inner'));
+      const controls = Array.from(document.querySelectorAll(
+        '#contact a, #contact-message, .contact-form :is(label, p, .button), .site-footer a, .visit-questions dl'));
+      const scenes = Array.from(document.querySelectorAll('.questions-heading, .contact-methods, .contact-form, .footer-inner'));
       const available = scenes.every(section => {
         const r = rect(section.querySelector('.care-art-play')!);
         return r.width >= 24 && r.height >= 24 && controls.every(control => {
@@ -169,15 +170,62 @@ test('New artwork leaves answers, contact controls and footer links usable on sm
         });
       });
       const email = document.querySelector('.contact-checklist a')!;
-      return { available, unbroken: rect(email).height <= 45, overflow: document.documentElement.scrollWidth > innerWidth };
+      const dogs = rect(document.querySelector('[data-scene=peek]')!);
+      const field = rect(document.querySelector('#contact-message')!);
+      const centered = Math.abs(dogs.top + dogs.height / 2 - field.top - field.height / 2) < 1 && dogs.right === field.left;
+      return { available, centered, unbroken: rect(email).height <= 45, overflow: document.documentElement.scrollWidth > innerWidth };
     });
-    expect(layout, String(width)).toEqual({ available: true, unbroken: true, overflow: false });
+    expect(layout, String(width)).toEqual({ available: true, centered: true, unbroken: true, overflow: false });
   }
   await page.locator('[data-scene=contact] button').press('Space');
   await expect.poll(() => names(page)).toEqual(Array(3).fill('guest-glint'));
+  await message.evaluate(el => { el.style.height = '320px'; });
+  const peek = page.locator('[data-scene=peek] button');
+  await expect(peek).toHaveAttribute('type', 'button');
+  await peek.press('Enter');
+  await expect.poll(() => names(page)).toEqual([...Array(3).fill('guest-glint'), 'guest-flick', 'guest-flick']);
+  const drawing = (await peek.boundingBox())!;
+  const field = (await message.boundingBox())!;
+  expect(Math.abs(drawing.y + drawing.height / 2 - field.y - field.height / 2)).toBeLessThan(1);
   await expect(message).toHaveValue('Can we meet on Saturday?');
   await expect(page.getByRole('button', { name: 'Open Email Draft' })).toBeEnabled();
   await expect(page).toHaveURL('/');
+});
+
+test('Reversing Tab immediately keeps the listening drawing visible below the header', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const listen = page.locator('[data-scene=listening] button');
+  await listen.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await listen.press('Tab');
+  await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'auto');
+  await page.keyboard.press('Shift+Tab');
+  await expect(listen).toBeFocused();
+  await expect(listen).toBeInViewport({ ratio: .99 });
+  expect(await listen.evaluate(el => el.getBoundingClientRect().top >=
+    document.getElementById('site-header')!.getBoundingClientRect().bottom)).toBe(true);
+});
+
+test.describe('Touch replay', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test('A tap on the exposed part of a drawing plays just once', async ({ page }) => {
+    await page.goto('/', { waitUntil: 'networkidle' });
+    const listen = page.locator('[data-scene=listening] button');
+    const header = page.locator('#site-header');
+    await page.locator('[data-scene=listening] img').evaluate(async (el: HTMLImageElement) => {
+      el.loading = 'eager';
+      await el.decode();
+    });
+    await listen.evaluate(el => {
+      const edge = document.getElementById('site-header')!.getBoundingClientRect().bottom;
+      window.scrollBy({ top: el.getBoundingClientRect().top - edge + 8, behavior: 'instant' });
+    });
+    const box = (await listen.boundingBox())!;
+    expect(box.y).toBeLessThan((await header.boundingBox())!.height);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height * .68);
+    await expect.poll(() => names(page)).toEqual(Array(3).fill('guest-flick'));
+    await expect(page).toHaveURL('/');
+  });
 });
 
 test('Service drawings replay independently without choosing a service or moving the links', async ({ page }) => {
@@ -196,7 +244,7 @@ test('Service drawings replay independently without choosing a service or moving
   await doze.press('Enter');
   await expect.poll(() => names(page)).toEqual(Array(3).fill('guest-doze'));
   await expect(doze).toBeFocused();
-  expect((await cues(page)).map(c => c.delay)).toEqual([40, 175, 310]);
+  expect((await cues(page)).map(c => c.delay)).toEqual([0, 135, 270]);
   await wag.click();
   await expect.poll(() => names(page)).toContain('guest-wag');
   expect((await names(page)).slice(3)).toEqual([...Array(3).fill('guest-ball'), ...Array(6).fill('guest-wag')]);

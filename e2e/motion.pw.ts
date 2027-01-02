@@ -33,11 +33,18 @@ test('Carousels wait for a guest and keep focus on the controls', async ({ page 
   await page.goto('/');
   const photo = button(page, 'Next Photo');
   await expect(photo).toBeVisible();
+  const opening = page.locator('.hero-photo');
+  await expect(opening.locator('img')).toHaveAttribute('alt', /George and Milo resting in two wicker chairs/);
+  await expect(opening.locator('figcaption')).toHaveText('George and Milo on the deck.');
+  await expect(opening.locator('.hero-photo-slide')).toHaveAttribute('aria-label', /^1 of /);
   await photo.focus();
   expect(await cues(page)).toEqual([]);
   await photo.press('Enter');
   await expect.poll(() => names(page)).toContain('guest-photoNext');
   await expect(photo).toBeFocused();
+  await expect(opening.locator('.hero-photo-slide')).toHaveAttribute('aria-label', /^2 of /);
+  await button(page, 'Previous Photo').press('Enter');
+  await expect(opening.locator('img')).toHaveAttribute('alt', /George and Milo resting in two wicker chairs/);
   await button(page, 'Previous Review').press('Space');
   await expect.poll(() => names(page)).toContain('guest-previous');
   await expect(button(page, 'Previous Review')).toBeFocused();

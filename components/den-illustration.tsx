@@ -1,15 +1,24 @@
 "use client";
 
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { illustrate } from "./illustration-motion";
 
-const sizes = { welcome: [420, 242], daycare: [576, 265], boarding: [576, 270], delivery: [320, 299] };
+const sizes = {
+  welcome: [420, 242], daycare: [576, 288], boarding: [576, 284], delivery: [320, 299],
+  listening: [288, 192], farewell: [468, 234], trail: [960, 320],
+  peek: [340, 544],
+};
 const labels = {
   welcome: "Play Milo’s welcome blink",
-  daycare: "Play George and Milo’s tail wags",
+  daycare: "Play George and Milo’s tail wags and tennis ball sparkle",
   boarding: "Play George and Milo’s sleepy Z’s",
   delivery: "Play the envelope heart",
+  listening: "Play Milo’s listening marks",
+  peek: "Play George and Milo’s peeking marks",
+  farewell: "Play George’s goodbye wag",
+  trail: "Play George’s sniffing marks",
 };
 const preference = () => window.matchMedia?.("(prefers-reduced-motion: no-preference)");
 function subscribe(notify: () => void) {
@@ -34,7 +43,7 @@ function Replay({ scene }: { scene: keyof typeof sizes }) {
     clearHover();
     stop.current?.();
   }, []);
-  function play(button?: HTMLButtonElement) {
+  function play(button: HTMLButtonElement) {
     clearHover();
     stop.current?.();
     stop.current = illustrate(scene, undefined, 0, button);
@@ -70,20 +79,23 @@ function Replay({ scene }: { scene: keyof typeof sizes }) {
     }}
     onClick={event => {
       // Keyboard, assistive activation and touch still work on normal activation.
-      if (!event.detail || (!pressed.current && !event.ctrlKey && event.button === 0)) play();
+      if (!event.detail || (!pressed.current && !event.ctrlKey && event.button === 0)) play(event.currentTarget);
       pressed.current = false;
     }} />;
 }
 
 // Each dog borrows the other's coat color. A fine edge keeps the cream on
 // George's side visible against the equally light background.
-function Streak({ dog, d, cue = "wag" }: { dog: "george" | "milo"; d: string; cue?: "wag" | "tug" }) {
+function Streak({ dog, d }: { dog: "george" | "milo"; d: string }) {
   const cream = dog === "george";
-  const weight = cue === "wag" ? 11 : 7;
-  return <g data-ink={cue} data-dog={dog}>
-    <path d={d} stroke={cream ? "#85522e" : "#934419"} strokeWidth={weight + (cream ? 4.6 : 1.6)} />
-    <path d={d} stroke={cream ? "#f3e0c9" : "#cb6c31"} strokeWidth={weight} />
+  return <g data-ink="wag" data-dog={dog}>
+    <path d={d} stroke={cream ? "#85522e" : "#934419"} strokeWidth={cream ? 14 : 11} />
+    <path d={d} stroke={cream ? "#f3e0c9" : "#cb6c31"} strokeWidth="9" />
   </g>;
+}
+
+export function FooterIllustration() {
+  return usePathname() === "/" ? <DenIllustration scene="farewell" /> : null;
 }
 
 // Coordinates follow the original drawings. Only these strokes ever move.
@@ -104,22 +116,45 @@ export function DenIllustration({ scene, replay = true }: { scene: keyof typeof 
         <path data-ink="flick" d="M365 64 Q375 55 386 52" />
       </g>
     </svg>}
-    {scene === "daycare" && <svg aria-hidden="true" viewBox="0 0 576 265" preserveAspectRatio="xMinYMax meet"
+    {scene === "daycare" && <svg aria-hidden="true" viewBox="0 0 576 288"
       fill="none" strokeLinecap="round">
-      <Streak dog="george" cue="tug" d="M339 154 Q337 138 329 126" />
-      <Streak dog="milo" cue="tug" d="M355 155 Q358 143 367 133" />
-      <Streak dog="george" d="M131 12 L146 -6" />
-      <Streak dog="george" d="M141 26 L170 16" />
-      <Streak dog="george" d="M140 44 L157 52" />
-      <Streak dog="milo" d="M510 85 L496 68" />
-      <Streak dog="milo" d="M533 76 L535 47" />
-      <Streak dog="milo" d="M555 81 L570 64" />
+      <g stroke="#b9661d" strokeWidth="8">
+        <path data-ink="ball" d="M347 206l-11 -14" />
+        <path data-ink="ball" d="M362 199v-24" />
+        <path data-ink="ball" d="M375 205l7 -11" />
+      </g>
+      <Streak dog="george" d="M171 37l9 -19" />
+      <Streak dog="george" d="M183 51l25 -12" />
+      <Streak dog="george" d="M187 69l18 3" />
+      <Streak dog="milo" d="M476 96l-11 -17" />
+      <Streak dog="milo" d="M496 87l-2 -26" />
+      <Streak dog="milo" d="M515 88l10 -17" />
     </svg>}
-    {scene === "boarding" && <svg aria-hidden="true" viewBox="0 0 576 270" preserveAspectRatio="xMinYMax meet"
+    {scene === "boarding" && <svg aria-hidden="true" viewBox="0 0 576 284" preserveAspectRatio="xMinYMax meet"
       fill="none" stroke="#91441e" strokeWidth="7.5" strokeLinecap="round" strokeLinejoin="round">
-      <path data-ink="doze" d="M30 81 L52 78 L34 102 L56 99" />
-      <path data-ink="doze" d="M10 35 L38 39 L8 61 L36 65" />
-      <path data-ink="doze" d="M56 17 L88 12 L60 49 L94 44" />
+      <path data-ink="doze" d="M54 103l22 -3 -18 24 22 -3" />
+      <path data-ink="doze" d="M23 53l28 4 -30 22 28 4" />
+      <path data-ink="doze" d="M72 22l32 -5 -28 37 34 -5" />
+    </svg>}
+    {scene === "listening" && <svg aria-hidden="true" viewBox="0 0 288 192"
+      fill="none" stroke="#b95923" strokeWidth="8" strokeLinecap="round">
+      <path data-ink="flick" d="M205 43l-4 -14" />
+      <path data-ink="flick" d="M220 40l6 -22" />
+      <path data-ink="flick" d="M235 49l13 -11" />
+    </svg>}
+    {scene === "peek" && <svg aria-hidden="true" viewBox="0 0 340 544"
+      fill="none" stroke="#a34b1b" strokeWidth="10" strokeLinecap="round">
+      <path data-ink="flick" d="M44 150l-24 -17" />
+      <path data-ink="flick" d="M62 119l-14 -33" />
+    </svg>}
+    {scene === "farewell" && <svg aria-hidden="true" viewBox="0 0 468 234" fill="none" strokeLinecap="round">
+      <Streak dog="george" d="M51 96q2 -18 15 -29" />
+      <Streak dog="george" d="M25 124q-4 -18 3 -32" />
+    </svg>}
+    {scene === "trail" && <svg aria-hidden="true" viewBox="0 0 960 320"
+      fill="none" stroke="#96471f" strokeWidth="7" strokeLinecap="round">
+      <path data-ink="sniff" d="M105 234q-29 -1 -32 -24" />
+      <path data-ink="sniff" d="M76 250q-20 4 -34 -10" />
     </svg>}
     {scene === "delivery" && <svg aria-hidden="true" viewBox="0 0 320 299" fill="none">
       <circle data-ink="seal" cx="143" cy="148" r="9" stroke="#ab541e" strokeWidth="2.4" />

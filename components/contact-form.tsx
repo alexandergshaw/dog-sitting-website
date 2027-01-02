@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { contactEmail } from "@/lib/site";
+import { DenIllustration } from "./den-illustration";
 
 export function ContactForm() {
   const [error, setError] = useState("");
@@ -22,6 +23,7 @@ export function ContactForm() {
   return (
     <form className="contact-form" action={`mailto:${contactEmail}`} method="post" encType="text/plain" onSubmit={openDraft}>
       <label htmlFor="contact-message">Your Message</label>
+      <DenIllustration scene="peek" />
       <textarea
         id="contact-message"
         name="message"

@@ -70,15 +70,15 @@ test('Deliberate links introduce each service and greet guests at the calendar o
   await rates.focus();
   expect(await cues(page)).toEqual([]);
   await rates.click();
-  await expect.poll(() => names(page)).toContain('guest-tug');
+  await expect.poll(() => names(page)).toContain('guest-ball');
   await expect.poll(() => names(page)).toContain('guest-doze');
   const serviceCues = await cues(page);
-  expect(serviceCues.filter(c => c.id === 'guest-tug')).toHaveLength(2);
+  expect(serviceCues.filter(c => c.id === 'guest-ball').map(c => c.delay)).toEqual([60, 95, 130]);
   expect(serviceCues.filter(c => c.id === 'guest-wag').map(c => c.delay)).toEqual([135, 180, 225, 270, 315, 360]);
   expect(serviceCues.filter(c => c.id === 'guest-doze').map(c => c.delay)).toEqual([710, 845, 980]);
-  expect(serviceCues.every(c => c.ink && c.tag === (c.id === 'guest-doze' ? 'path' : 'g'))).toBe(true);
+  expect(serviceCues.every(c => c.ink && c.tag === (c.id === 'guest-wag' ? 'g' : 'path'))).toBe(true);
   for (const [dog, color] of [['george', '#f3e0c9'], ['milo', '#cb6c31']]) {
-    const marks = page.locator('[data-ink=wag][data-dog=' + dog + '] path:last-child');
+    const marks = page.locator('[data-scene=daycare] [data-ink=wag][data-dog=' + dog + '] path:last-child');
     expect(await marks.evaluateAll(paths => paths.map(p => p.getAttribute('stroke')))).toEqual([color, color, color]);
   }
   await request.press('Enter');
@@ -94,13 +94,16 @@ test('Deliberate links introduce each service and greet guests at the calendar o
 
 test('Hover is once per visit and primary press plays before release without a second click replay', async ({ page }) => {
   await page.goto('/', { waitUntil: 'networkidle' });
-  for (const [scene, cue] of [['welcome', 'blink'], ['daycare', 'tug'], ['boarding', 'doze']]) {
+  for (const [scene, cue, batch] of [
+    ['welcome', 'blink', 1], ['daycare', 'ball', 3], ['boarding', 'doze', 3],
+    ['listening', 'flick', 3], ['peek', 'flick', 2], ['farewell', 'wag', 2],
+  ] as const) {
     const art = page.locator('[data-scene=' + scene + ']');
     const play = art.getByRole('button');
     await page.mouse.move(2, 2);
     await play.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    const count = async () => (await names(page)).filter(n => n === 'guest-' + cue).length;
-    const batch = scene === 'welcome' ? 1 : scene === 'daycare' ? 2 : 3;
+    const start = (await names(page)).length;
+    const count = async () => (await names(page)).slice(start).filter(n => n === 'guest-' + cue).length;
     const finished = () => expect.poll(() => art.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
     await play.hover();
     await expect.poll(count).toBe(batch);
@@ -123,6 +126,110 @@ test('Hover is once per visit and primary press plays before release without a s
   await expect(page.locator('.calendar-day[aria-pressed=true]')).toHaveCount(0);
 });
 
+test('Missing pages stay 404 and let guests replay the sniff before returning home', async ({ page }) => {
+  const response = await page.goto('/lost-a-tennis-ball', { waitUntil: 'networkidle' });
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole('heading', { name: 'Page Not Found' })).toBeVisible();
+  await expect(page.locator('[data-scene=farewell]')).toHaveCount(0);
+  const sniff = button(page, 'Play George’s sniffing marks');
+  await expect(sniff).toBeVisible();
+  expect(await names(page)).toEqual([]);
+  await sniff.hover();
+  await expect.poll(() => names(page)).toEqual(['guest-sniff', 'guest-sniff']);
+  await expect.poll(() => page.locator('[data-scene=trail]').evaluate(el =>
+    el.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.mouse.down();
+  await expect.poll(() => names(page)).toHaveLength(4);
+  await page.mouse.up();
+  await sniff.press('Space');
+  await expect.poll(() => names(page)).toEqual(Array(6).fill('guest-sniff'));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(sniff).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to Home' }).press('Enter');
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('[data-scene=farewell] img')).toBeVisible();
+});
+
+test('New artwork leaves answers, contact controls and footer links usable on small screens', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.evaluate(() => document.fonts.ready);
+  const message = page.getByLabel('Your Message');
+  await message.fill('Can we meet on Saturday?');
+  for (const width of [320, 390, 760, 761, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const layout = await page.evaluate(() => {
+      const rect = (el: Element) => el.getBoundingClientRect();
+      const controls = Array.from(document.querySelectorAll(
+        '#contact a, #contact-message, .contact-form :is(label, p, .button), .site-footer a, .visit-questions dl'));
+      const scenes = Array.from(document.querySelectorAll('.questions-heading, .contact-form, .footer-inner'));
+      const available = scenes.every(section => {
+        const r = rect(section.querySelector('.care-art-play')!);
+        return r.width >= 24 && r.height >= 24 && controls.every(control => {
+          const c = rect(control);
+          return c.right <= r.left || c.left >= r.right || c.bottom <= r.top || c.top >= r.bottom;
+        });
+      });
+      const email = document.querySelector('.contact-checklist a')!;
+      const dogs = rect(document.querySelector('[data-scene=peek]')!);
+      const field = rect(document.querySelector('#contact-message')!);
+      const centered = Math.abs(dogs.top + dogs.height / 2 - field.top - field.height / 2) < 1 && dogs.right === field.left;
+      return { available, centered, unbroken: rect(email).height <= 45, overflow: document.documentElement.scrollWidth > innerWidth };
+    });
+    expect(layout, String(width)).toEqual({ available: true, centered: true, unbroken: true, overflow: false });
+  }
+  await expect(page.locator('#contact .den-scene')).toHaveCount(1);
+  const peek = page.locator('[data-scene=peek] button');
+  await expect(peek).toHaveAttribute('type', 'button');
+  await peek.press('Enter');
+  await expect.poll(() => names(page)).toEqual(['guest-flick', 'guest-flick']);
+  for (const requested of [320, 80]) {
+    await message.evaluate((el, height) => { el.style.height = height + 'px'; }, requested);
+    const drawing = (await peek.boundingBox())!;
+    const field = (await message.boundingBox())!;
+    expect(field.height).toBeGreaterThanOrEqual(Math.max(requested, drawing.height) - 1);
+    expect(Math.abs(drawing.y + drawing.height / 2 - field.y - field.height / 2)).toBeLessThan(1);
+  }
+  await expect(message).toHaveValue('Can we meet on Saturday?');
+  await expect(page.getByRole('button', { name: 'Open Email Draft' })).toBeEnabled();
+  await expect(page).toHaveURL('/');
+});
+
+test('Reversing Tab immediately keeps the listening drawing visible below the header', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const listen = page.locator('[data-scene=listening] button');
+  await listen.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await listen.press('Tab');
+  await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'auto');
+  await page.keyboard.press('Shift+Tab');
+  await expect(listen).toBeFocused();
+  await expect(listen).toBeInViewport({ ratio: .99 });
+  expect(await listen.evaluate(el => el.getBoundingClientRect().top >=
+    document.getElementById('site-header')!.getBoundingClientRect().bottom)).toBe(true);
+});
+
+test.describe('Touch replay', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test('A tap on the exposed part of a drawing plays just once', async ({ page }) => {
+    await page.goto('/', { waitUntil: 'networkidle' });
+    const listen = page.locator('[data-scene=listening] button');
+    const header = page.locator('#site-header');
+    await page.locator('[data-scene=listening] img').evaluate(async (el: HTMLImageElement) => {
+      el.loading = 'eager';
+      await el.decode();
+    });
+    await listen.evaluate(el => {
+      const edge = document.getElementById('site-header')!.getBoundingClientRect().bottom;
+      window.scrollBy({ top: el.getBoundingClientRect().top - edge + 8, behavior: 'instant' });
+    });
+    const box = (await listen.boundingBox())!;
+    expect(box.y).toBeLessThan((await header.boundingBox())!.height);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height * .68);
+    await expect.poll(() => names(page)).toEqual(Array(3).fill('guest-flick'));
+    await expect(page).toHaveURL('/');
+  });
+});
+
 test('Service drawings replay independently without choosing a service or moving the links', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#services', { waitUntil: 'networkidle' });
@@ -139,10 +246,10 @@ test('Service drawings replay independently without choosing a service or moving
   await doze.press('Enter');
   await expect.poll(() => names(page)).toEqual(Array(3).fill('guest-doze'));
   await expect(doze).toBeFocused();
-  expect((await cues(page)).map(c => c.delay)).toEqual([40, 175, 310]);
+  expect((await cues(page)).map(c => c.delay)).toEqual([0, 135, 270]);
   await wag.click();
   await expect.poll(() => names(page)).toContain('guest-wag');
-  expect((await names(page)).slice(3)).toEqual(['guest-tug', 'guest-tug', ...Array(6).fill('guest-wag')]);
+  expect((await names(page)).slice(3)).toEqual([...Array(3).fill('guest-ball'), ...Array(6).fill('guest-wag')]);
   await expect.poll(() => page.locator('.care-picture').evaluateAll(nodes =>
     nodes.flatMap(node => node.getAnimations({ subtree: true })).length)).toBe(0);
   expect(await positions()).toEqual(before);
@@ -151,7 +258,7 @@ test('Service drawings replay independently without choosing a service or moving
   await expect(page.locator('.care-art-play')).toHaveCount(0);
   await page.getByRole('link', { name: 'Request Boarding' }).press('Enter');
   await expect(button(page, /Overnight Boarding/)).toHaveAttribute('aria-pressed', 'true');
-  expect(await names(page)).toHaveLength(11);
+  expect(await names(page)).toHaveLength(12);
 });
 
 test('A guest gets a single paw on a successful copy, never on manual fallback', async ({ page }) => {

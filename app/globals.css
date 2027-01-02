@@ -47,6 +47,8 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 main:focus { outline: none; }
 section[tabindex="-1"], .booking-service-target { scroll-margin-top: 1rem; }
 html:has(.home-opening) { scroll-behavior: smooth; --site-header-fallback: 5rem; }
+/* Keep keyboard focus in view even if Tab changes direction mid-scroll. */
+html:has(:is(a, button, input, select, textarea, summary):focus-visible) { scroll-behavior: auto; }
 @media (min-height: 560px) {
   html:has(.home-opening) { scroll-padding-top: calc(var(--site-header-height, var(--site-header-fallback)) + .35rem); }
   body:has(.home-opening) .site-header:not([data-tall]) { position: sticky; top: 0; z-index: 5; background: var(--owner-background, var(--paper)); }
@@ -134,6 +136,8 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .host-layout.content-section { padding-bottom: clamp(1.35rem, 3vw, 2.5rem); }
 .resident-dogs h2 { margin-bottom: .85rem; }
 .visit-questions { border-top: 1px solid var(--line); padding-block: clamp(1.35rem, 3vw, 2.5rem); }
+.questions-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.questions-heading .den-scene { flex: none; width: clamp(3.5rem, 17vw, 6rem); }
 .visit-questions dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem 1.6rem; margin: .85rem 0 0; }
 .visit-questions dt { font-weight: 650; }
 .visit-questions dd { margin: .2rem 0 0; color: var(--muted); font-size: .91rem; }
@@ -158,21 +162,62 @@ body:not([data-custom-background]) .availability-band { background: var(--soft);
 .site-footer { border-top: 1px solid var(--line); }
 .footer-inner { padding-block: 1.6rem; }
 .footer-inner p { margin-top: .25rem; color: var(--muted); font-size: .86rem; }
+.footer-inner:has(.den-scene) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.footer-inner .den-scene { width: min(18vw, 9.75rem); }
+.footer-inner:has(.den-scene) nav { justify-content: end; }
+.footer-inner :is(.wordmark, p) { overflow-wrap: anywhere; }
+@container site (width < 47.5rem) {
+  .footer-inner:has(.den-scene) { grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .5rem; }
+  .footer-inner:has(.den-scene) > div { display: contents; }
+  .footer-inner .den-scene { grid-area: 1 / 2; width: clamp(3.25rem, 100vw - 17.5rem, 6.5rem); }
+  .footer-inner:has(.den-scene) :is(nav, p) { grid-column: 1 / -1; justify-content: start; }
+  .footer-inner:has(.den-scene) nav { margin-top: .95rem; }
+}
 
 .inner-page { min-height: 57vh; padding-block: clamp(3.25rem, 8vw, 7rem); }
 .inner-page h1 { font-size: clamp(3rem, 6vw, 5.5rem); }
 .inner-page .intro { margin-bottom: 1.35rem; }
+.missing-page { text-align: center; overflow-wrap: anywhere; }
+.missing-page .den-scene { width: min(100%, 23.75rem); margin: 0 auto 1.5rem; }
+.missing-page h1 { font-size: clamp(2.125rem, 4vw, 3.125rem); margin-block: 1rem .75rem; }
+.missing-page .button { margin-top: 1.5rem; }
 .contact-checklist { margin-top: .9rem; }
 .contact-checklist a { overflow-wrap: anywhere; }
 .contact-text-link { display: flex; flex-wrap: wrap; column-gap: .35rem; }
 .contact-text-link span { font-weight: 500; }
-.contact-form { display: grid; gap: .4rem; }
+.contact-form {
+  display: grid;
+  grid-template-columns: clamp(4rem, 21vw, 6.75rem) minmax(0, 1fr);
+  row-gap: .4rem;
+}
+.contact-form > * { grid-column: 2; }
+/* Keep the pair against the field edge even when the guest resizes it. */
+.contact-form .den-scene { grid-area: 2 / 1; align-self: center; }
+.contact-form .den-illustration { transform: scaleX(-1); }
+@media (max-width: 760px) {
+  .contact-form { grid-template-columns: clamp(4rem, 21vw, 5.125rem) minmax(0, 1fr); }
+}
+@container site (width < 20rem) {
+  .contact-form { grid-template-columns: 0 minmax(0, 1fr); }
+  .contact-form .den-scene { display: none; }
+}
 .contact-form label { font-weight: 640; }
-.contact-form textarea { width: 100%; min-height: 8rem; padding: .7rem .85rem; border: 1px solid var(--control-border); border-radius: .18rem; background: var(--white); }
+.contact-form textarea {
+  grid-row: 2;
+  width: 100%;
+  min-width: 0;
+  /* The shared grid row is always at least as tall as the illustration. */
+  min-height: max(8rem, 100%);
+  resize: vertical;
+  padding: .7rem .85rem;
+  border: 1px solid var(--control-border);
+  border-radius: .18rem;
+  background: var(--white);
+}
 .contact-form textarea:focus-visible, .contact-form button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .contact-form p { color: var(--muted); font-size: .85rem; }
 .contact-form [role="alert"], .booking-details-form [role="alert"] { color: var(--error); }
-.contact-form button { margin-top: .55rem; cursor: pointer; }
+.contact-form .button { margin-top: .55rem; cursor: pointer; }
 .availability-calendar { min-width: 0; }
 .calendar-heading { background: var(--paper); border-radius: .3rem; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
 .calendar-heading h4 { font-size: 1.06rem; letter-spacing: -.02em; font-weight: 650; }

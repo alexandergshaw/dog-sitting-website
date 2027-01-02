@@ -43,6 +43,57 @@ test('Carousels wait for a guest and keep focus on the controls', async ({ page 
   await expect(button(page, 'Previous Review')).toBeFocused();
 });
 
+test('Only deliberate links wake the calendar and tug drawings, once each', async ({ page }) => {
+  await page.goto('/#availability', { waitUntil: 'networkidle' });
+  await page.locator('.den-scene img').evaluateAll(images => Promise.all(images.map(async image => {
+    const art = image as HTMLImageElement;
+    art.loading = 'eager';
+    await art.decode();
+  })));
+  const request = page.locator('.site-nav .nav-booking');
+  const rates = page.getByRole('link', { name: 'View Rates' });
+  await rates.scrollIntoViewIfNeeded();
+  await rates.focus();
+  expect(await cues(page)).toEqual([]);
+  await rates.click();
+  await expect.poll(() => names(page)).toContain('guest-tug');
+  await request.press('Enter');
+  await expect.poll(() => names(page)).toContain('guest-blink');
+  await expect(page.locator('.calendar-welcome')).toBeInViewport({ ratio: .95 });
+  await request.press('Enter');
+  await expect(page.locator('[data-ink=blink]')).toHaveCSS('opacity', '0');
+  await page.locator('.site-nav a[href="/#rates"]').press('Enter');
+  await expect(page.locator('[data-scene=daycare]')).toBeInViewport();
+  expect(await names(page)).toEqual(['guest-tug', 'guest-tug', 'guest-blink',
+    'guest-flick', 'guest-flick', 'guest-flick']);
+  await expect(page.locator('[data-scene=boarding] svg')).toHaveCount(0);
+});
+
+test('A guest gets a single paw on a successful copy, never on manual fallback', async ({ page }) => {
+  await pair(page, 'day');
+  await button(page, 'Send Request').press('Enter');
+  await expect(page.locator('#booking-receipt-title')).toBeFocused();
+  await page.evaluate(() => {
+    let attempts = 0;
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {
+      if (++attempts === 1) throw new DOMException('Denied', 'NotAllowedError');
+    } } });
+  });
+  const copy = button(page, 'Copy Message');
+  const feedback = page.locator('.copy-booking-message [role=status]');
+  await copy.press('Enter');
+  await expect(feedback).toContainText('message is selected');
+  expect(await names(page)).not.toContain('guest-stamp');
+  await copy.press('Space');
+  await expect(feedback).toHaveText('Message copied.');
+  await expect(copy).toBeFocused();
+  expect((await names(page)).filter(name => name === 'guest-stamp')).toHaveLength(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.copy-paw')).toBeHidden();
+  await copy.press('Enter');
+  expect((await names(page)).filter(name => name === 'guest-stamp')).toHaveLength(1);
+});
+
 test('Dog count, selected day and amount respond immediately without moving the grid', async ({ page }) => {
   await start(page);
   const plus = button(page, 'Add a Dog');
@@ -228,6 +279,10 @@ test('Mobile receipt leaves three brief prints only after a new request', async 
   await expect(heading).toBeFocused();
   await expect(heading).toHaveAccessibleName('Request Received');
   await expect(heading).toHaveAccessibleDescription(/Maple is pending/);
+  await expect.poll(() => names(page)).toContain('guest-letter');
+  expect((await names(page)).filter(id => ['guest-seal', 'guest-letter'].includes(id)))
+    .toEqual(['guest-seal', 'guest-letter']);
+  await expect(page.locator('[data-ink=letter]')).toHaveCSS('pointer-events', 'none');
   const prints = heading.locator('.booking-paw-trail svg');
   await expect(prints).toHaveCount(3);
   await expect(prints.first()).toBeVisible();

@@ -12,6 +12,8 @@ import { contactPhone, nextdoorUrl, roverUrl } from "@/lib/site";
 import { BookingPriceSummary, estimateText } from "./booking-price-summary";
 import { BookingIcon } from "./booking-icon";
 import { respond } from "./interaction-motion";
+import { DenIllustration } from "./den-illustration";
+import { illustrate } from "./illustration-motion";
 import { SavedBookingDetails, type DogShortcut } from "./saved-booking-details";
 import { bookingPhone, bookingPhoneError, bookingPhoneExample } from "@/lib/booking-phone";
 import { CopyBookingMessage } from "./copy-booking-message";
@@ -102,6 +104,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
     // tree before focusing. Never pull focus back from someone who moved on.
     const previous = document.activeElement;
     let announce: number | undefined;
+    let stopLetter: (() => void) | undefined;
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         if (document.activeElement !== previous || heading.current !== target) return;
@@ -111,6 +114,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
           const card = target.closest(".booking-receipt") ?? target;
           card.scrollIntoView({ block: "start", behavior: "instant" });
           target.focus({ preventScroll: true });
+          if (receipt.status === "requested") stopLetter = illustrate("delivery");
           return;
         }
         if (window.matchMedia("(max-width: 540px)").matches) {
@@ -132,6 +136,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(announce);
+      stopLetter?.();
     };
   }, [stayIdentity, receipt]);
   useEffect(() => { if (message) error.current?.focus(); }, [message]);
@@ -253,8 +258,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
             <BookingIcon name="paw" /><BookingIcon name="paw" /><BookingIcon name="paw" />
           </span>}
         </h3>
-        <Image className="den-illustration" alt="" src="/illustrations/delivery.webp"
-          width={320} height={299} unoptimized />
+        <DenIllustration scene="delivery" />
       </div>
       <p>{label} · {dates}{dogs > 1 && ` · ${dogs} dogs`}</p>
       {stay.visits && !stay.ongoing && stay.visits.length > 12 ? <details className="booking-visit-list">
@@ -271,7 +275,7 @@ export function BookingRequestForm({ stay, duration, price, shortcut, initialDog
       {receipt.reference && followUp && <div className="booking-receipt-follow-up">
         <h4>Follow Up {channel === "text" ? "by Text" : "on Nextdoor"}</h4>
         <p>{followUp.help}</p>
-        <CopyBookingMessage key={receipt.reference} message={bookingFollowUp(receipt.reference)} />
+        <CopyBookingMessage key={receipt.reference} message={bookingFollowUp(receipt.reference)} showPaw />
         {channel === "text" ? <a className="button" href={followUp.href}>{followUp.label}</a> :
           <a className="button" href={followUp.href} target="_blank" rel="noopener noreferrer">{followUp.label}</a>}
       </div>}

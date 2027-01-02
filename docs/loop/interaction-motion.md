@@ -2,7 +2,7 @@
 
 ## Goal
 
-Help a guest see what changed while booking a stay. Reuse the site's own ink-blue paw and existing controls. Let the guest move at their own speed. No motion on page load, on a timer, on scroll or simply because a field received focus. No changes to the admin tools, email, pricing, storage or request semantics.
+Help a guest see what changed while booking a stay. Reuse the site's own paw and existing controls. Let the guest move at their own speed. No motion on page load, on a timer, on scroll or simply because a field received focus. No changes to the admin tools, email, pricing, storage or request semantics.
 
 ## Research and decisions
 
@@ -31,6 +31,19 @@ The first pass already covers taps, counts, prices, photo navigation and receipt
 | Save or replace dog settings on this device | Pop a small heart alongside the existing success text. Leave actions stationary. Ignore failures, stale data, removal and other tabs. | A [91-person controlled website study](https://iadisportal.org/digital-library/to-animate-or-not-website-interface-micro-animation-and-user-perceptions) found perceived distraction moderated design ratings. Use spare space and avoid persistent decorations or simultaneous effects on the same button. |
 
 Keep Request Your Stay plain and still on a successful date check. No feedback delays input or the first paint of the result ([web.dev on responsiveness](https://web.dev/articles/inp)). Omit the heart where space is tight, preserve screen-reader output and respect [reduced motion](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) even mid-gesture. Verify with real browser animations, rapid re-selection, failed checks, a failed save, exact final layout, keyboard and mobile navigation. These sources inform the design. None establish a conversion lift for this site.
+
+## George and Milo
+
+Keep the four original drawings as still images. Place small ink marks in the same coordinate space. Only the marks animate. Never delay an action, change the dogs' posture or move a control.
+
+| Guest action | Response | Reference |
+| --- | --- | --- |
+| Follow Request Care, Request Daycare or Request Boarding | After the scroll settles, Milo blinks and three strokes rise above his ears in 460 ms. | [Luckydog](https://celerart.com/case-study/luckydog) combines photographs and drawn details. [Das Futterhaus](https://www.nadineesche.de/projects/futterhaus) turns its dog toward the visitor for a greeting. |
+| Follow Services or Rates | Two short lines above the daycare rope suggest a tug. Leave the boarding pair asleep. | [Nulo's design study](https://www.marcatostudio.com/work/nulo-pet-food-website) plays with a familiar object. Use a link activation here so touch and keyboard users get the same gesture. |
+| Receive a new saved request | A ring at the seal leads into a small heart as the paw trail ends. Keep the decision visibly pending. No celebration on duplicate requests, errors or Rover handoffs. | [Mailchimp](https://mailchimp.com/resources/designing-the-freddie-high-five-animation-for-facebook-ads/) distinguishes submission from a later outcome. |
+| Copy the follow-up message | Only a successful clipboard write triggers a 420 ms paw beside Copy Message. Keep the ordinary status text and manual fallback. | [Evernote's save feedback](https://design.google/library/evernote-ideas-action) acknowledges a completed action close to its control. |
+
+Limit the two navigation gestures to once each per page in memory. Discard late arrivals after 1.4 seconds. Cancel when a guest acts again, scrolls away, hides the tab or changes the motion preference. No storage, tracking or extra image requests.
 
 ## Verification plan
 

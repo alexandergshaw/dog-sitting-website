@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
+import { DenIllustration } from "./den-illustration";
+import { listenForIllustrationLinks } from "./illustration-motion";
 import { advanceBookingDate, bookingDateText as dateText, bookingDateWithYear, bookingWeekday as weekday, finalCalendarDate, isCalendarDay, omahaToday, validDogCount, stayLength, ongoingPreviewDays, weeklyVisitDates, type BookingStay, type CareService } from "@/lib/availability";
 import { BookingPriceSummary, estimateText } from "./booking-price-summary";
 import { BookingRequestForm } from "./booking-request-form";
@@ -135,6 +136,8 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
   });
   const canContinue = Boolean(length && hours);
   const guidance = dateGuidance(stay, today, weeklyMode, Boolean(ongoing), daysSelected.length, length);
+
+  useEffect(listenForIllustrationLinks, []);
 
   // A tab left open overnight needs a new local day, never a slot lookup.
   useEffect(() => {
@@ -329,8 +332,7 @@ export function AvailabilityCalendar({ today, rates, prices, hours }: {
   return (
     <>
       {step === "dates" && <div className="availability-calendar">
-        <Image className="den-illustration calendar-welcome" alt="" src="/illustrations/welcome.webp"
-          width={420} height={242} unoptimized />
+        <DenIllustration scene="welcome" />
         <div className="booking-care-heading">
           <h3 ref={datesHeading} tabIndex={-1}>Choose Care<span>, Dates and Times</span></h3>
           <small><BookingIcon name="paw" />20 lb max per dog</small>
